@@ -152,6 +152,7 @@ const STRINGS: Dictionary = {
 	"lbl_spawn": { "EN": "SPAWN", "VI": "XUẤT PHÁT" },
 	"lbl_core_fmt": { "EN": "CORE %d/%d", "VI": "LÕI %d/%d" },
 	"wave_hdr_fmt": { "EN": "WAVE %d: %s", "VI": "ĐỢT %d: %s" },
+	"hp_short": { "EN": "HP", "VI": "Máu" },
 	"arm_short_fmt": { "EN": " | %d Arm", "VI": " | %d Giáp" },
 
 	# --- Pause Menu ---

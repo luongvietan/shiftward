@@ -40,3 +40,11 @@
 - **Iteration 3:** 2 New Tactical Enemies (`aegis_weaver`, `rift_stalker` + 2.5D voxels), 8 Synergistic Relics (`R01–R08`), Tectonic Hazard Tiers `0–3`, Endless Overdrive Mode (`Wave 6+`), & Re-Tuned Balance verified by 300-run Monte Carlo Sim (`PURE_BUILD` cracked ~20–40%, `TACTICAL_OVERCLOCK` ~80–95%).
 - **Iteration 4:** Multi-Element Procedural SFX (6 distinct elemental weapons + Booster/Awaken/Boss audio), Adaptive 2-Layer Prep/Combat BGM Crossfade, Mid-Run Autosave & Continue Run, Career Milestones/Achievements & Seed Display, Full Pro Hotkeys.
 - **Iteration 5:** Final Red-Team Steam Readiness Audit, Fix Remaining `< 9.0` Items, Full QA + Balance + GPU Showcase + 3s Hook GIF + Win64/WebGL2 Release Exports + Live Chrome Verification.
+
+---
+
+## Iteration 1 — Completed (`20220b0`)
+- **Upgrades Shipped:** Luxury Baroque Obsidian-Gold Spell/Rune cards (`C05–C10`) with 4-map G-Buffers + `ArtRegistry`/`CardWidget` integration; `relight_holo_card.gdshader` chalk-glare elimination; Tectonic Seal repositioned cleanly below `SR`/`SSR`; `L06` serial fixed `006/006`; 100% pure VI/EN localization (zero dev jargon, zero mixed Inspector/Log/Title/Victory text); de-cluttered Left Sidebar (`SynergyPanel` + `? Field Guide (H)`); crisp Top Bar toggles with zero status truncation; vertically staggered non-overlapping center banners (`spawn_big_callout`).
+- **QA Gates:** Shaders `10/10`, Core `109/109`, UI Layout `0 failures` across 3 viewports VI & EN, OpenGL3 `--capture` EXIT=0.
+- **Score Progression (Iter 0 -> Iter 1):** Dim 1 `6.5->8.6`, Dim 2 `6.8->9.1`, Dim 3 `6.0->9.2`, Dim 7 `7.8->8.3`, Overall **`7.03 -> 7.82 / 10`**.
+- **Visual Audit Catch:** Re-importing `C05..C10_frame.png` with `mipmaps/generate=true` & refreshing `L06_frame.png` `.ctex` cache so hand-scale Spell typography renders razor-smooth.

@@ -75,6 +75,7 @@ var _btn_start_wave: Button
 var _wave_pb: ProgressBar
 var _hand_layer: Control
 var _card_widgets: Array[CardWidget] = []
+var _hand_layout_snapped: bool = false
 
 # Gameplay / Input State
 var _sim_accum: float = 0.0
@@ -798,6 +799,7 @@ func _build_bottom_dock() -> void:
 	_hand_layer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hand_layer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_hand_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hand_layer.resized.connect(func(): _update_hand_layout(0.0, true))
 	row.add_child(_hand_layer)
 
 	var act_vb := VBoxContainer.new()
@@ -897,6 +899,7 @@ func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 
 	_push_log(Loc.t("log_bastion_ready"))
 	_rebuild_hand_widgets()
+	_update_hand_layout(0.0, true)
 	_sync_tutorial_highlights()
 	_sync_overlay_setting_labels()
 	_refresh_all_hud()
@@ -1415,17 +1418,29 @@ func _rebuild_hand_widgets() -> void:
 		w.card_hovered.connect(_on_card_hovered)
 		_hand_layer.add_child(w)
 		_card_widgets.append(w)
+	_hand_layout_snapped = false
+	_update_hand_layout(0.0, true)
 
 
-func _update_hand_layout(delta: float) -> void:
+func _update_hand_layout(delta: float, snap_instant: bool = false) -> void:
 	var n := _card_widgets.size()
 	if n == 0:
 		return
+	var instant := snap_instant or not _hand_layout_snapped
 	var hand_w := maxf(480.0, _hand_layer.size.x)
 	var spacing := minf(138.0, (hand_w - 40.0) / maxf(1.0, float(n)))
 	var total_w := float(n - 1) * spacing + CardWidget.CARD_W
 	var start_x := (hand_w - total_w) * 0.5
 	var mpos := _synthetic_mouse_pos if _capture_mode != "" else get_viewport().get_mouse_position()
+	var lerp_t := 1.0 if instant else minf(1.0, delta * 15.0)
+
+	# Locate hovered card index for silky Balatro-style Neighbor Parting!
+	var hovered_idx := -1
+	for i in range(n):
+		var cw := _card_widgets[i]
+		if cw.is_hovered and cw.card_uid != _dragging_card_uid:
+			hovered_idx = i
+			break
 
 	for i in range(n):
 		var w := _card_widgets[i]
@@ -1436,30 +1451,43 @@ func _update_hand_layout(delta: float) -> void:
 		w.tutorial_pulse = (_tut_step == 0 and w.card_id == "L06") or (_tut_step == 1 and _tut_slowmo_nudge and i == 0)
 
 		var target_morph := 1.0 if (w.is_selected and _drag_in_shift_zone) else 0.0
-		w.shift_morph = lerpf(w.shift_morph, target_morph, minf(1.0, delta * 14.0))
+		w.shift_morph = target_morph if instant else lerpf(w.shift_morph, target_morph, minf(1.0, delta * 14.0))
 
-		var norm := 0.0 if n <= 1 else (float(i) / float(n - 1) * 2.0 - 1.0)
-		var fan_rot := norm * 0.065
-		var fan_arc_y := norm * norm * 12.0
+		var norm_idx := 0.0 if n <= 1 else (float(i) / float(n - 1) * 2.0 - 1.0)
+		var fan_rot_deg := norm_idx * 2.8
+		var arc_y := absf(norm_idx) * absf(norm_idx) * 7.0
 
 		if w.card_uid == _dragging_card_uid:
 			var local_m := mpos - _hand_layer.global_position
 			var target_pos := local_m + Vector2(-114.0, 26.0)
-			w.position = w.position.lerp(target_pos, minf(1.0, delta * 24.0))
-			w.scale = w.scale.lerp(Vector2(0.68, 0.68), minf(1.0, delta * 16.0))
-			w.rotation = lerpf(w.rotation, -0.05 if _drag_in_shift_zone else 0.0, minf(1.0, delta * 14.0))
+			w.position = target_pos if instant else w.position.lerp(target_pos, minf(1.0, delta * 24.0))
+			w.scale = Vector2(0.68, 0.68) if instant else w.scale.lerp(Vector2(0.68, 0.68), minf(1.0, delta * 16.0))
+			var drag_rot := -2.86 if _drag_in_shift_zone else 0.0
+			w.rotation_degrees = drag_rot if instant else lerpf(w.rotation_degrees, drag_rot, minf(1.0, delta * 14.0))
 			w.modulate.a = 0.92
 			w.z_index = 40
 		else:
 			w.modulate.a = 1.0
-			var base_x := start_x + float(i) * spacing
+			var part_x := 0.0
+			if hovered_idx != -1 and i != hovered_idx:
+				var dist_h := i - hovered_idx
+				if absi(dist_h) == 1:
+					part_x = 14.0 * signf(float(dist_h))
+				elif absi(dist_h) == 2:
+					part_x = 6.0 * signf(float(dist_h))
+			var base_x := start_x + float(i) * spacing + part_x
 			var lifted := w.is_hovered or w.is_selected
-			var target_y := -42.0 if lifted else (-15.0 + fan_arc_y * 0.75)
-			w.position = w.position.lerp(Vector2(base_x, target_y), minf(1.0, delta * 15.0))
-			var sc := 1.10 if lifted else 0.98
-			w.scale = w.scale.lerp(Vector2(sc, sc), minf(1.0, delta * 15.0))
-			w.rotation = lerpf(w.rotation, 0.0 if lifted else fan_rot, minf(1.0, delta * 15.0))
-			w.z_index = 25 if lifted else i
+			var target_y := -34.0 if lifted else (-15.0 + arc_y)
+			var target_pos := Vector2(base_x, target_y)
+			var sc := 1.12 if lifted else 0.98
+			var target_rot_deg := 0.0 if lifted else fan_rot_deg
+			w.position = target_pos if instant else w.position.lerp(target_pos, lerp_t)
+			w.scale = Vector2(sc, sc) if instant else w.scale.lerp(Vector2(sc, sc), lerp_t)
+			w.rotation_degrees = target_rot_deg if instant else lerpf(w.rotation_degrees, target_rot_deg, lerp_t)
+			w.z_index = 20 if lifted else i
+
+	if _hand_layer.size.x > 0.0:
+		_hand_layout_snapped = true
 
 
 func _on_card_pressed(card_uid: int) -> void:
@@ -1542,9 +1570,9 @@ func _refresh_all_hud() -> void:
 	for eid in counts.keys():
 		var edef: Dictionary = sim.enemy_defs[eid]
 		var hp_val := int(floor(float(edef["max_hp"]) * float(wdef.get("hp_mult", 1.0))))
-		lines.append("• [color=%s][b]%dx %s[/b][/color] (%d HP%s)" % [
+		lines.append("• [color=%s][b]%dx %s[/b][/color] (%d %s%s)" % [
 			String(edef["color"]), int(counts[eid]), Loc.enemy_short_name(eid, String(edef["name"])),
-			hp_val, Loc.tf("arm_short_fmt", [int(edef["armor"])]) if float(edef["armor"]) > 0.0 else ""
+			hp_val, Loc.t("hp_short"), Loc.tf("arm_short_fmt", [int(edef["armor"])]) if float(edef["armor"]) > 0.0 else ""
 		])
 	_lbl_wave_roster.text = "\n".join(lines)
 	if _lbl_next_wave != null:
@@ -1799,6 +1827,8 @@ func _toggle_reduce_flashing() -> void:
 	juice.reduce_flashing = next_val
 	if board_diorama != null:
 		board_diorama.reduce_flashing = next_val
+	if cutin_banner != null:
+		cutin_banner.reduce_flashing = next_val
 	_sync_overlay_setting_labels()
 
 
@@ -2171,6 +2201,7 @@ func _tick_capture_driver(delta: float) -> void:
 					overlays.hide_overlay()
 					_set_hud_modal_locked(false)
 					sim.phase = SimEngine.Phase.WAVE_COMBAT
+					sim.wave_index = 5 # Scale Anchor Brute authentically to Wave 5 so Boss survives for Eclipse showcase!
 					sim._spawn_enemy("anchor_brute")
 					sim._spawn_enemy("golem")
 					sim._spawn_enemy("crawler")

@@ -7,6 +7,8 @@ shader_type canvas_item;
 
 uniform vec2 world_size = vec2(426.0, 240.0);
 uniform float sim_time = 0.0;
+// 0.0 = Sunlit Morning (W1-2), 1.0 = Golden Tectonic Dusk (W3-4), 2.0 = Obsidian Crimson Eclipse (W5/Boss)
+uniform float wave_mood = 0.0;
 
 // Dynamic Shockwave Wind Eyes: xy = logical pixel pos, z = radius, w = strength (0..1)
 uniform vec4 wind_eye_0 = vec4(-999.0, -999.0, 1.0, 0.0);
@@ -136,6 +138,8 @@ void fragment() {
 	vec2 px = floor(UV * world_size);
 	float t = sim_time;
 	float bayer = bayer4(px);
+	float m1 = clamp(wave_mood, 0.0, 1.0);
+	float m2 = clamp(wave_mood - 1.0, 0.0, 1.0);
 
 	// 1. Unified Vector Wind Field (Rolling Spring Breeze + 4 Live Shockwave Wind Eyes)
 	float breeze_phase = px.x * 0.036 + px.y * 0.028 - t * 2.55;
@@ -175,11 +179,11 @@ void fragment() {
 		vec2 peb_local = fract(px / vec2(4.0, 3.0)) - 0.5;
 		float is_pebble = step(length(peb_local), 0.36) * step(0.42, peb_h);
 
-		vec3 col_deep = vec3(0.082, 0.285, 0.375);      // Deep mountain cobalt-teal
-		vec3 col_mid = vec3(0.145, 0.455, 0.530);       // Clear mid water
-		vec3 col_shallow = vec3(0.245, 0.615, 0.640);   // Sunlit turquoise shallow bank
-		vec3 col_peb_dark = vec3(0.20, 0.34, 0.38);
-		vec3 col_peb_warm = vec3(0.46, 0.54, 0.50);
+		vec3 col_deep = mix(mix(vec3(0.082, 0.285, 0.375), vec3(0.090, 0.205, 0.295), m1), vec3(0.055, 0.066, 0.145), m2);
+		vec3 col_mid = mix(mix(vec3(0.145, 0.455, 0.530), vec3(0.185, 0.330, 0.380), m1), vec3(0.098, 0.112, 0.220), m2);
+		vec3 col_shallow = mix(mix(vec3(0.245, 0.615, 0.640), vec3(0.375, 0.455, 0.435), m1), vec3(0.165, 0.158, 0.295), m2);
+		vec3 col_peb_dark = mix(mix(vec3(0.20, 0.34, 0.38), vec3(0.22, 0.24, 0.28), m1), vec3(0.11, 0.11, 0.19), m2);
+		vec3 col_peb_warm = mix(mix(vec3(0.46, 0.54, 0.50), vec3(0.58, 0.46, 0.35), m1), vec3(0.25, 0.22, 0.33), m2);
 
 		if (water_depth > 0.62) {
 			col = mix(col_deep, col_peb_dark, is_pebble * 0.48);
@@ -193,8 +197,9 @@ void fragment() {
 		float flow_u = (px.x - scx) * 0.45;
 		float flow_v = px.y * 0.22 - t * 2.2;
 		float streak = value_noise(vec2(floor(flow_u), floor(flow_v * 0.5)));
+		vec3 streak_col = mix(mix(vec3(0.54, 0.86, 0.90), vec3(0.95, 0.74, 0.46), m1), vec3(0.54, 0.46, 0.80), m2);
 		if (streak > 0.78 && water_depth > 0.22) {
-			col = mix(col, vec3(0.54, 0.86, 0.90), 0.55);
+			col = mix(col, streak_col, 0.55);
 		}
 
 		// Layer 4: Shoreline bank foam + crisp world-locked 1px sunlit wave-crest sparkle glints
@@ -204,29 +209,38 @@ void fragment() {
 		float in_crest = smoothstep(0.54, 0.94, crest_phase) * step(0.10, water_depth);
 		float g_seed = hash21(px + vec2(7.3, 13.7));
 		float g_twinkle = 0.5 + 0.5 * sin(t * (2.4 + g_seed * 2.6) + g_seed * 41.0);
-		float sunlit = 1.0 - cloud;
+		float sunlit = mix(1.0 - cloud, max(1.0 - cloud, 0.72), m2);
 		float glint_core = step(0.958, g_seed) * step(0.82, g_twinkle * in_crest) * sunlit;
 		float glint_soft = step(0.922, g_seed) * step(0.68, g_twinkle * in_crest) * sunlit * (1.0 - glint_core);
-		col = mix(col, vec3(0.84, 0.96, 0.98), foam_edge * 0.88);
-		col = mix(col, vec3(0.78, 0.97, 0.98), glint_soft * 0.62);
-		col = mix(col, vec3(0.99, 1.0, 0.95), glint_core * 0.96);
+		vec3 foam_col = mix(mix(vec3(0.84, 0.96, 0.98), vec3(0.98, 0.82, 0.60), m1), vec3(0.68, 0.62, 0.86), m2);
+		vec3 glint_soft_col = mix(mix(vec3(0.78, 0.97, 0.98), vec3(1.0, 0.82, 0.52), m1), vec3(0.78, 0.70, 0.96), m2);
+		vec3 glint_core_col = mix(mix(vec3(0.99, 1.0, 0.95), vec3(1.0, 0.92, 0.72), m1), vec3(0.95, 0.90, 1.0), m2);
+		col = mix(col, foam_col, foam_edge * 0.88);
+		col = mix(col, glint_soft_col, glint_soft * 0.62);
+		col = mix(col, glint_core_col, glint_core * 0.96);
 
 		// Layer 5: Dynamic Wind-Eye Concentric White-Cyan Water Ripples + Whipped Foam!
+		vec3 ripple_col = mix(mix(vec3(0.76, 0.97, 1.0), vec3(1.0, 0.86, 0.66), m1), vec3(0.82, 0.76, 1.0), m2);
 		if (eye_energy > 0.08) {
 			float ripple_wave = 0.5 + 0.5 * sin((px.x * 0.5 + px.y * 0.8) + eye_crest * 6.5 - t * 16.0);
 			float ripple_mask = step(0.56, ripple_wave * eye_energy);
-			col = mix(col, vec3(0.76, 0.97, 1.0), ripple_mask * 0.86);
+			col = mix(col, ripple_col, ripple_mask * 0.86);
 		}
 
 		// Cloud shadow cools stream into deeper alpine indigo
-		col *= mix(vec3(1.0), vec3(0.66, 0.75, 0.88), cloud);
+		vec3 water_cloud_tint = mix(mix(vec3(0.66, 0.75, 0.88), vec3(0.62, 0.59, 0.74), m1), vec3(0.62, 0.58, 0.76), m2);
+		col *= mix(vec3(1.0), water_cloud_tint, cloud);
 	} else if (on_bank > 0.5) {
 		// Wet mossy river stones lining the mountain stream bank
 		vec2 stone_id = floor(px / vec2(3.0, 2.0));
 		float sh = hash21(stone_id);
-		col = mix(vec3(0.24, 0.33, 0.27), vec3(0.45, 0.50, 0.42), step(0.45, sh));
-		col = mix(col, vec3(0.18, 0.28, 0.22), step(0.78, sh));
-		col *= mix(vec3(1.0), vec3(0.68, 0.74, 0.84), cloud);
+		vec3 b_a = mix(mix(vec3(0.24, 0.33, 0.27), vec3(0.26, 0.26, 0.20), m1), vec3(0.12, 0.11, 0.18), m2);
+		vec3 b_b = mix(mix(vec3(0.45, 0.50, 0.42), vec3(0.50, 0.43, 0.32), m1), vec3(0.22, 0.19, 0.28), m2);
+		vec3 b_c = mix(mix(vec3(0.18, 0.28, 0.22), vec3(0.19, 0.19, 0.16), m1), vec3(0.08, 0.08, 0.14), m2);
+		col = mix(b_a, b_b, step(0.45, sh));
+		col = mix(col, b_c, step(0.78, sh));
+		vec3 bank_cloud_tint = mix(mix(vec3(0.68, 0.74, 0.84), vec3(0.64, 0.60, 0.70), m1), vec3(0.64, 0.60, 0.72), m2);
+		col *= mix(vec3(1.0), bank_cloud_tint, cloud);
 	} else {
 		// === 100K-DENSITY CLUSTERED WILDFLOWER MEADOW GRASS (3-6px Organic Clusters!) ===
 		// Warp grass blade lookup subtly with wind vector while keeping roots anchored!
@@ -239,11 +253,11 @@ void fragment() {
 		float macro_patch = value_noise(px * 0.045 + vec2(3.1, 7.4));
 		float micro_tuft = hash21(floor(sway_px / vec2(2.0, 2.0)));
 
-		vec3 c_root_dark = vec3(0.135, 0.335, 0.235);  // Deep emerald root
-		vec3 c_teal_back = vec3(0.115, 0.305, 0.295);  // Dark-teal flattened underside in wind eye!
-		vec3 c_mid_green = vec3(0.235, 0.515, 0.285);  // Rich spring highland grass
-		vec3 c_lit_green = vec3(0.415, 0.690, 0.315);  // Sunlit bright turf
-		vec3 c_kajiya_gold = vec3(0.845, 0.885, 0.390); // Kajiya-Kay golden-yellow rim crest!
+		vec3 c_root_dark = mix(mix(vec3(0.135, 0.335, 0.235), vec3(0.115, 0.225, 0.145), m1), vec3(0.068, 0.072, 0.138), m2);
+		vec3 c_teal_back = mix(mix(vec3(0.115, 0.305, 0.295), vec3(0.095, 0.210, 0.200), m1), vec3(0.055, 0.070, 0.148), m2);
+		vec3 c_mid_green = mix(mix(vec3(0.235, 0.515, 0.285), vec3(0.265, 0.390, 0.190), m1), vec3(0.112, 0.120, 0.212), m2);
+		vec3 c_lit_green = mix(mix(vec3(0.415, 0.690, 0.315), vec3(0.565, 0.560, 0.220), m1), vec3(0.190, 0.162, 0.278), m2);
+		vec3 c_kajiya_gold = mix(mix(vec3(0.845, 0.885, 0.390), vec3(0.990, 0.725, 0.270), m1), vec3(0.780, 0.255, 0.320), m2);
 
 		// Base clustered meadow tone (clean stepped 3-6px clusters, never noisy static!)
 		float tone = clamp(macro_patch * 0.55 + c_hash * 0.45, 0.0, 1.0);
@@ -276,19 +290,22 @@ void fragment() {
 		float flw_seed = hash21(cluster_id + vec2(19.3, 47.1));
 		vec2 in_cl = mod(sway_px, vec2(4.0, 3.0));
 		if (flw_seed > 0.915 && in_cl.x >= 1.0 && in_cl.x <= 2.0 && in_cl.y == 1.0) {
+			vec3 flw_col = vec3(0.80, 0.73, 0.96); // Pale lavender
 			if (flw_seed > 0.978) {
-				col = vec3(1.0, 0.97, 0.88);      // Ivory daisy
+				flw_col = vec3(1.0, 0.97, 0.88);      // Ivory daisy
 			} else if (flw_seed > 0.955) {
-				col = vec3(0.98, 0.74, 0.83);     // Sakura blossom petal cluster
+				flw_col = vec3(0.98, 0.74, 0.83);     // Sakura blossom petal cluster
 			} else if (flw_seed > 0.935) {
-				col = vec3(1.0, 0.87, 0.36);      // Highland buttercup
-			} else {
-				col = vec3(0.80, 0.73, 0.96);     // Pale lavender
+				flw_col = vec3(1.0, 0.87, 0.36);      // Highland buttercup
 			}
+			flw_col = mix(flw_col, flw_col * vec3(1.06, 0.88, 0.68), m1);
+			flw_col = mix(flw_col, mix(vec3(0.68, 0.20, 0.34), vec3(0.56, 0.38, 0.82), step(0.95, flw_seed)), m2);
+			col = flw_col;
 		}
 
 		// Subtle sunlit highland meadow stepping under drifting cloud shadows
-		col *= mix(vec3(1.0), vec3(0.65, 0.73, 0.84), cloud);
+		vec3 grass_cloud_tint = mix(mix(vec3(0.65, 0.73, 0.84), vec3(0.62, 0.58, 0.68), m1), vec3(0.62, 0.56, 0.72), m2);
+		col *= mix(vec3(1.0), grass_cloud_tint, cloud);
 	}
 
 	// 4. ANTI-PITFALL #2: Firelight / Overclock Glow using EXACT V = m / (1 + 0.68 * m)
@@ -305,27 +322,42 @@ void fragment() {
 		// Strictly world-locked Bayer dithering threshold!
 		float dither_hi = step(bayer, clamp(v * 1.08, 0.0, 1.0));
 		float dither_core = step(bayer, clamp((v - 0.52) * 1.85, 0.0, 1.0));
-		// Warm honey-gold on grass, shimmering amber-gold on water!
-		vec3 honey_gold = mix(vec3(0.98, 0.76, 0.30), vec3(1.0, 0.90, 0.54), dither_core);
+		// Warm honey-gold on grass, shimmering amber-gold on water (amber-crimson rim in Eclipse)!
+		vec3 fire_lo = mix(vec3(0.98, 0.76, 0.30), vec3(1.0, 0.46, 0.22), m2 * 0.45);
+		vec3 honey_gold = mix(fire_lo, vec3(1.0, 0.90, 0.54), dither_core);
 		// Preserve deep emerald roots on bottom blade row so grass stays lush & tactile!
-		float root_keep = (in_water < 0.5 && mod(px.y, 3.0) < 0.5) ? 0.45 : 0.88;
+		float root_keep = (in_water < 0.5 && mod(px.y, 3.0) < 0.5) ? 0.45 : mix(0.88, 0.96, m2);
 		col = mix(col, honey_gold, dither_hi * root_keep * clamp(v * 1.15, 0.0, 1.0));
 	}
 
-	// 5. Sparse Drifting Highland Petals & Warm Sunlit Golden Dust Motes (3 parallax grid layers)
+	// 5. Sparse Drifting Highland Petals, Dusk Embers & Eclipse Crimson-Violet Ash + Volcanic Viaduct Rim Glow
 	//    Subdued across the 6x6 stone viaduct footprint so tactical units & pickups stay razor-sharp.
 	vec2 bd = (px - vec2(213.0, 95.0)) / vec2(106.0, 56.0);
-	float outside_board = smoothstep(0.82, 1.18, abs(bd.x) + abs(bd.y));
-	float mote_sun = mix(0.28, 1.0, 1.0 - cloud);
+	float board_d = abs(bd.x) + abs(bd.y);
+	float outside_board = smoothstep(0.82, 1.18, board_d);
+
+	// Subtle crimson-amber volcanic rim glow hugging the stone viaduct perimeter in Wave 5 Eclipse!
+	float rim_band = exp(-pow((board_d - 1.07) / 0.24, 2.0));
+	float rim_pulse = 0.84 + 0.16 * sin(t * 2.2 + px.x * 0.045 + px.y * 0.03);
+	float rim_dither = step(bayer * 0.65, rim_band * rim_pulse);
+	vec3 dusk_rim = vec3(0.96, 0.62, 0.20) * (m1 * (1.0 - m2) * 0.20 * rim_band);
+	vec3 eclipse_rim = mix(vec3(0.84, 0.14, 0.24), vec3(1.0, 0.46, 0.18), rim_dither) * (m2 * 0.64 * rim_band * rim_pulse);
+	col += dusk_rim + eclipse_rim;
+
+	float mote_sun = mix(0.28, 1.0, max(1.0 - cloud, m2 * 0.90));
 	float mote_mask = mix(0.18, 1.0, outside_board) * mote_sun;
 
 	float mote_far = eval_ambient_mote(px, t, vec2(28.0, 22.0), vec2(-4.5, -1.8), vec2(5.1, 13.7), 0.86);
 	float mote_mid = eval_ambient_mote(px, t, vec2(21.0, 18.0), vec2(-7.8, -2.9), vec2(23.4, 8.9), 0.88);
 	float petal_near = eval_ambient_mote(px, t, vec2(32.0, 26.0), vec2(-11.2, -4.4), vec2(41.2, 17.5), 0.90);
 
-	col = mix(col, vec3(0.98, 0.88, 0.54), mote_far * 0.48 * mote_mask);
-	col = mix(col, vec3(1.0, 0.93, 0.68), mote_mid * 0.56 * mote_mask);
-	col = mix(col, vec3(1.0, 0.93, 0.90), petal_near * 0.62 * mote_mask);
+	vec3 mote_col_far = mix(mix(vec3(0.98, 0.88, 0.54), vec3(1.0, 0.72, 0.28), m1), vec3(0.76, 0.34, 0.94), m2);
+	vec3 mote_col_mid = mix(mix(vec3(1.0, 0.93, 0.68), vec3(1.0, 0.84, 0.42), m1), vec3(0.98, 0.26, 0.38), m2);
+	vec3 mote_col_near = mix(mix(vec3(1.0, 0.93, 0.90), vec3(1.0, 0.68, 0.36), m1), vec3(1.0, 0.52, 0.26), m2);
+
+	col = mix(col, mote_col_far, mote_far * mix(0.48, 0.78, m2) * mote_mask);
+	col = mix(col, mote_col_mid, mote_mid * mix(0.56, 0.88, m2) * mote_mask);
+	col = mix(col, mote_col_near, petal_near * mix(0.62, 0.86, m2) * mote_mask);
 
 	COLOR = vec4(col, 1.0);
 }
