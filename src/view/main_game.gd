@@ -892,8 +892,7 @@ func _process(delta: float) -> void:
 	juice.update_juice(delta)
 	_decal_cooldown = maxf(0.0, _decal_cooldown - delta)
 	_world_display.position = juice.shake_offset
-	var zoom_gate := 1.0 if (juice.shake_enabled and juice.shake_strength > 0.0) else 0.0
-	var zoom_amt := juice.zoom_offset * zoom_gate
+	var zoom_amt := juice.zoom_offset * (juice.shake_strength if juice.shake_enabled else 0.0)
 	_world_display.pivot_offset = _world_display.size * 0.5
 	if absf(zoom_amt) <= 0.0001:
 		_world_display.scale = Vector2.ONE
@@ -1062,7 +1061,7 @@ func _consume_sim_events() -> void:
 			"enemy_killed":
 				var wp := board_diorama.grid_to_iso(float(ev["fx"]), float(ev["fy"]), 4.0)
 				var sp := world_to_screen(wp)
-				var is_boss := bool(ev.get("is_boss", false)) or str(ev.get("def_id", "")) == "anchor_brute"
+				var is_boss := bool(ev.get("is_boss", false))
 				board_diorama.spawn_physical_burst(wp, 3.0, COL_AMBER if is_boss else COL_DANGER, 22 if is_boss else 9, 44.0, 48.0, 0, 0.60)
 				board_diorama.spawn_fire_light(wp, 72.0 if is_boss else 36.0, 3.0 if is_boss else 1.2, 0.65)
 				if is_boss:
@@ -1208,10 +1207,16 @@ func _input(event: InputEvent) -> void:
 				_dragging_card_uid = -1
 				_selected_card_uid = -1
 				_clear_board_preview()
-			elif event.pressed and _selected_card_uid != -1 and event.position.y < dock_y:
-				_try_execute_active_card_at(event.position, _selected_card_uid)
-				_selected_card_uid = -1
-				_clear_board_preview()
+			elif event.pressed and _selected_card_uid != -1 and in_board_playfield:
+				var on_hand_card := false
+				for cw in _card_widgets:
+					if cw != null and cw.is_visible_in_tree() and cw.get_global_rect().has_point(event.position):
+						on_hand_card = true
+						break
+				if not on_hand_card:
+					_try_execute_active_card_at(event.position, _selected_card_uid)
+					_selected_card_uid = -1
+					_clear_board_preview()
 			elif event.pressed and _selected_card_uid == -1 and in_board_playfield:
 				_handle_board_hover(event.position)
 				var hit := board_diorama.screen_to_hit(screen_to_world(event.position))
@@ -1710,9 +1715,7 @@ func _on_bgm_volume_changed(val: float) -> void:
 
 
 func _on_sfx_volume_changed(val: float) -> void:
-	AudioManager.set_bus_volume_slider("SFX_Tactile", val)
-	AudioManager.set_bus_volume_slider("SFX_Combat", val)
-	AudioManager.set_bus_volume_slider("SFX_Combo", val)
+	AudioManager.set_bus_volume_slider("SFX_Bus", val)
 	_sync_overlay_setting_labels()
 
 
@@ -1791,15 +1794,16 @@ func _on_legend_targeting_pressed() -> void:
 	if _selected_tower_id == -1 or not sim.towers.has(_selected_tower_id):
 		_select_tower(-1)
 		return
-	var t_name := String(sim.towers[_selected_tower_id]["name"])
-	var c_idx := int(sim.towers[_selected_tower_id]["cell_idx"])
+	var t: Dictionary = sim.towers[_selected_tower_id]
+	var t_name := String(t["name"])
+	var c_idx := int(t["cell_idx"])
+	var lift := String(t.get("deploy_slot", "HIGH")) != "PATH"
 	var new_mode := sim.cycle_tower_targeting(_selected_tower_id)
 	if new_mode == "":
 		return
 	AudioManager.play_sfx("card_draw", "SFX_Tactile", -4.0, 1.35)
-	_refresh_legend_action_pill()
 	var msg := Loc.tf("toast_targeting_changed", [t_name, Loc.targeting_mode_label(new_mode)])
-	var sp := world_to_screen(board_diorama.cell_center_iso(c_idx, true))
+	var sp := world_to_screen(board_diorama.cell_center_iso(c_idx, lift))
 	juice.spawn_popup(sp + Vector2(0, -40), msg, COL_TEAL, 0.95, 22.0, 0.9)
 	_push_log("[color=#2EE6D6]%s[/color]" % msg)
 	_consume_sim_events()
@@ -1812,12 +1816,13 @@ func _on_legend_recall_pressed() -> void:
 	var t: Dictionary = sim.towers[_selected_tower_id]
 	var t_name := String(t["name"])
 	var c_idx := int(t["cell_idx"])
+	var lift := String(t.get("deploy_slot", "HIGH")) != "PATH"
 	var tag := String(t["tag"])
 	var res := sim.recall_legend(_selected_tower_id)
 	if not bool(res.get("ok", false)):
 		return
 	_select_tower(-1)
-	var sp := world_to_screen(board_diorama.cell_center_iso(c_idx, true))
+	var sp := world_to_screen(board_diorama.cell_center_iso(c_idx, lift))
 	juice.feedback(JuiceController.FeedbackTier.SMALL, sp, ShiftwardTheme.element_color(tag))
 	AudioManager.play_sfx("card_draw", "SFX_Tactile", -1.5, 0.92)
 	var e_ref := int(res.get("energy_refund", 0))

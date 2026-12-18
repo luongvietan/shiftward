@@ -1,7 +1,7 @@
 extends Node
 ## AudioManager Autoload for SHIFTWARD Prototype v0.1.
 ## Implements procedural tactile SFX playback with:
-## - Dedicated buses: Master, BGM_Duck -> Master, BGM_Bus -> BGM_Duck (with LowPassFilter), SFX_Tactile, SFX_Combat, SFX_Combo
+## - Dedicated buses: Master, BGM_Duck -> Master, BGM_Bus -> BGM_Duck (with LowPassFilter), SFX_Bus -> Master, SFX_Tactile/SFX_Combat/SFX_Combo -> SFX_Bus
 ## - Perceptual squared-gain 0..1 volume sliders via set_bus_volume_slider(bus_name, slider01)
 ## - Smooth non-pumping BGM ducking on BGM_Duck (leaves BGM_Bus untouched!)
 ## - Voice limiting (max 4 combat voices per 50ms window) + ±1.5 dB SFX_Combat volume jitter
@@ -104,9 +104,11 @@ func _setup_audio_buses() -> void:
 	# BGM_Bus starts at 0.0 dB to match bgm_slider = 1.0; nominal -9.0 dB mix headroom lives on _bgm_player.volume_db.
 	_bgm_duck_bus_idx = _ensure_bus("BGM_Duck", 0.0, "Master")
 	_bgm_bus_idx = _ensure_bus("BGM_Bus", 0.0, "BGM_Duck")
-	_ensure_bus("SFX_Tactile", -1.5, "Master")
-	_ensure_bus("SFX_Combat", -4.0, "Master")
-	_ensure_bus("SFX_Combo", 0.0, "Master")
+	# Create SFX_Bus BEFORE child SFX buses so bus send DAG index order is strictly decreasing (SFX_* -> SFX_Bus -> Master)
+	_ensure_bus("SFX_Bus", 0.0, "Master")
+	_ensure_bus("SFX_Tactile", -1.5, "SFX_Bus")
+	_ensure_bus("SFX_Combat", -4.0, "SFX_Bus")
+	_ensure_bus("SFX_Combo", 0.0, "SFX_Bus")
 
 	if _bgm_bus_idx >= 0:
 		_lowpass_effect = null
@@ -141,7 +143,7 @@ func set_bus_volume_slider(bus_name: String, slider01: float) -> void:
 	var g := clampf(slider01, 0.0, 1.0)
 	if bus_name == "BGM_Bus":
 		bgm_slider = g
-	elif bus_name in ["SFX_Tactile", "SFX_Combat", "SFX_Combo"]:
+	elif bus_name in ["SFX_Bus", "SFX_Tactile", "SFX_Combat", "SFX_Combo"]:
 		sfx_slider = g
 	var bus_idx := AudioServer.get_bus_index(bus_name)
 	if bus_idx == -1:

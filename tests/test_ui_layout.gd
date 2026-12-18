@@ -52,9 +52,7 @@ func _initialize() -> void:
 			loc_node.set_language("VI")
 		if audio_node != null:
 			audio_node.set_bus_volume_slider("BGM_Bus", 1.0)
-			audio_node.set_bus_volume_slider("SFX_Tactile", 1.0)
-			audio_node.set_bus_volume_slider("SFX_Combat", 1.0)
-			audio_node.set_bus_volume_slider("SFX_Combo", 1.0)
+			audio_node.set_bus_volume_slider("SFX_Bus", 1.0)
 
 		var ui := scene.instantiate()
 		vp.add_child(ui)
@@ -164,6 +162,21 @@ func _initialize() -> void:
 					if terr != "":
 						failed += 1
 						push_error("[FAIL] " + terr)
+					if tgt_btn != null:
+						var saw_strongest := false
+						for _step in range(4):
+							tgt_btn.pressed.emit()
+							await process_frame
+							var cur_mode := String(ui.sim.towers[garrison_tid].get("targeting_mode", ""))
+							if cur_mode == "STRONGEST":
+								saw_strongest = true
+								var serr := _check_button_text_fits(tgt_btn, "LegendTargetingBtn(STRONGEST)[%s/%s]" % [str(sz), lang])
+								if serr != "":
+									failed += 1
+									push_error("[FAIL] " + serr)
+						if not saw_strongest:
+							failed += 1
+							push_error("[FAIL] LegendTargetingBtn failed to cycle through STRONGEST at %s (%s)!" % [str(sz), lang])
 					var rerr := _check_button_text_fits(rec_btn, "LegendRecallBtn(Garrison)[%s/%s]" % [str(sz), lang])
 					if rerr != "":
 						failed += 1
@@ -281,7 +294,7 @@ func _initialize() -> void:
 						if berr != "":
 							failed += 1
 							push_error("[FAIL] " + berr)
-					# Verify modal focus trap neighbors stay strictly inside overlays!
+					# Verify ALL 12 nodes of the modal focus_next / focus_previous ring stay closed inside overlays!
 					if res_btn.focus_neighbor_top.is_empty() or res_btn.focus_neighbor_bottom.is_empty():
 						failed += 1
 						push_error("[FAIL] ResumeButton missing focus trap neighbors at %s (%s)!" % [str(sz), lang])
@@ -290,8 +303,32 @@ func _initialize() -> void:
 						if top_n == null or not ui.overlays.is_ancestor_of(top_n):
 							failed += 1
 							push_error("[FAIL] ResumeButton focus_neighbor_top escapes Pause modal at %s (%s)!" % [str(sz), lang])
+					var fwd_seen: Array[Control] = []
+					var cur_fwd: Control = res_btn
+					var fwd_ok := true
+					for _fi in range(12):
+						if cur_fwd == null or not ui.overlays.is_ancestor_of(cur_fwd) or fwd_seen.has(cur_fwd):
+							fwd_ok = false
+							break
+						fwd_seen.append(cur_fwd)
+						cur_fwd = cur_fwd.get_node_or_null(cur_fwd.focus_next) as Control
+					if not fwd_ok or cur_fwd != res_btn or fwd_seen.size() != 12:
+						failed += 1
+						push_error("[FAIL] Pause modal focus_next ring broken at %s (%s): visited=%d closed=%s!" % [str(sz), lang, fwd_seen.size(), str(cur_fwd == res_btn)])
+					var bwd_seen: Array[Control] = []
+					var cur_bwd: Control = res_btn
+					var bwd_ok := true
+					for _bi in range(12):
+						if cur_bwd == null or not ui.overlays.is_ancestor_of(cur_bwd) or bwd_seen.has(cur_bwd):
+							bwd_ok = false
+							break
+						bwd_seen.append(cur_bwd)
+						cur_bwd = cur_bwd.get_node_or_null(cur_bwd.focus_previous) as Control
+					if not bwd_ok or cur_bwd != res_btn or bwd_seen.size() != 12:
+						failed += 1
+						push_error("[FAIL] Pause modal focus_previous ring broken at %s (%s): visited=%d closed=%s!" % [str(sz), lang, bwd_seen.size(), str(cur_bwd == res_btn)])
 
-					# Exercise sliders & accessibility toggles once per resolution (on EN pass)
+					# Exercise sliders, SFX_Bus mix preservation, firelight reduce_flashing & accessibility toggles (on EN pass)
 					if lang == "EN":
 						var flash_before: bool = ui.juice.reduce_flashing
 						fls_btn.pressed.emit()
@@ -302,6 +339,21 @@ func _initialize() -> void:
 						# Restore reduce_flashing
 						fls_btn.pressed.emit()
 						await process_frame
+
+						# Verify BoardDiorama.spawn_fire_light() centralizes 0.48x reduce_flashing attenuation
+						var bd: BoardDiorama = ui.board_diorama
+						bd.reset_visuals()
+						bd.reduce_flashing = false
+						bd.spawn_fire_light(Vector2(213.0, 120.0), 72.0, 3.0, 0.65)
+						var fl_norm: float = float(bd._fire_lights[bd._fire_lights.size() - 1]["max_intensity"])
+						bd.reduce_flashing = true
+						bd.spawn_fire_light(Vector2(213.0, 120.0), 72.0, 3.0, 0.65)
+						var fl_dim: float = float(bd._fire_lights[bd._fire_lights.size() - 1]["max_intensity"])
+						bd.reduce_flashing = false
+						bd.reset_visuals()
+						if not (is_equal_approx(fl_norm, 3.0) and is_equal_approx(fl_dim, 3.0 * 0.48)):
+							failed += 1
+							push_error("[FAIL] BoardDiorama.spawn_fire_light reduce_flashing mismatch at %s (norm=%.3f dim=%.3f)!" % [str(sz), fl_norm, fl_dim])
 
 						var s0: float = ui.juice.shake_strength
 						shk_btn.pressed.emit()
@@ -316,15 +368,39 @@ func _initialize() -> void:
 						bgm_sl.value = 0.5
 						sfx_sl.value = 0.75
 						await process_frame
-						if audio_node != null and (not is_equal_approx(float(audio_node.bgm_slider), 0.5) or not is_equal_approx(float(audio_node.sfx_slider), 0.75)):
-							failed += 1
-							push_error("[FAIL] Volume sliders did not propagate to AudioManager at %s!" % str(sz))
-						print("  [PASS] %s Pause Settings (BGM/SFX/Shake/ReduceFlash + FocusTrap) OK!" % str(sz))
+						if audio_node != null:
+							if not is_equal_approx(float(audio_node.bgm_slider), 0.5) or not is_equal_approx(float(audio_node.sfx_slider), 0.75):
+								failed += 1
+								push_error("[FAIL] Volume sliders did not propagate to AudioManager at %s!" % str(sz))
+							var sfx_bus_idx := AudioServer.get_bus_index("SFX_Bus")
+							var tac_idx := AudioServer.get_bus_index("SFX_Tactile")
+							var cbt_idx := AudioServer.get_bus_index("SFX_Combat")
+							var cmb_idx := AudioServer.get_bus_index("SFX_Combo")
+							var exp_sfx_db := linear_to_db(0.75 * 0.75)
+							if sfx_bus_idx == -1 or not is_equal_approx(AudioServer.get_bus_volume_db(sfx_bus_idx), exp_sfx_db):
+								failed += 1
+								push_error("[FAIL] SFX_Bus volume mismatch at %s (got %.3f dB, expected %.3f dB)!" % [str(sz), AudioServer.get_bus_volume_db(sfx_bus_idx) if sfx_bus_idx != -1 else -999.0, exp_sfx_db])
+							if tac_idx == -1 or AudioServer.get_bus_send(tac_idx) != "SFX_Bus" or not is_equal_approx(AudioServer.get_bus_volume_db(tac_idx), -1.5):
+								failed += 1
+								push_error("[FAIL] SFX_Tactile mix offset/send mismatch at %s!" % str(sz))
+							if cbt_idx == -1 or AudioServer.get_bus_send(cbt_idx) != "SFX_Bus" or not is_equal_approx(AudioServer.get_bus_volume_db(cbt_idx), -4.0):
+								failed += 1
+								push_error("[FAIL] SFX_Combat mix offset/send mismatch at %s!" % str(sz))
+							if cmb_idx == -1 or AudioServer.get_bus_send(cmb_idx) != "SFX_Bus" or not is_equal_approx(AudioServer.get_bus_volume_db(cmb_idx), 0.0):
+								failed += 1
+								push_error("[FAIL] SFX_Combo mix offset/send mismatch at %s!" % str(sz))
+						print("  [PASS] %s Pause Settings (SFX_Bus Mix/Firelight/Shake/ReduceFlash + 12-Node FocusTrap) OK!" % str(sz))
 
 		# Restore defaults before next viewport size
 		if loc_node != null:
 			loc_node.set_language("VI")
 			await process_frame
+		if audio_node != null:
+			audio_node.set_bus_volume_slider("BGM_Bus", 1.0)
+			audio_node.set_bus_volume_slider("SFX_Bus", 1.0)
+		ui.juice.shake_strength = 1.0
+		ui.juice.reduce_flashing = false
+		ui.board_diorama.reduce_flashing = false
 
 		vp.queue_free()
 		await process_frame

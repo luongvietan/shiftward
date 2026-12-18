@@ -374,11 +374,12 @@ func spawn_wind_eye(world_px: Vector2, max_radius: float = 52.0, strength: float
 func spawn_fire_light(world_px: Vector2, radius: float = 58.0, intensity: float = 2.4, life: float = 0.70) -> void:
 	if _fire_lights.size() >= 4:
 		_fire_lights.pop_front()
+	var effective_intensity := intensity * (0.48 if reduce_flashing else 1.0)
 	_fire_lights.append({
 		"pos": world_px,
 		"radius": radius,
-		"intensity": intensity,
-		"max_intensity": intensity,
+		"intensity": effective_intensity,
+		"max_intensity": effective_intensity,
 		"age": 0.0,
 		"life": life,
 	})
@@ -511,7 +512,7 @@ func notify_tower_recoil(tower_id: int) -> void:
 		var t: Dictionary = sim.towers[tower_id]
 		var p := cell_center_iso(int(t["cell_idx"]), String(t.get("deploy_slot", t.get("placement", "HIGH"))) != "PATH")
 		if String(t["tag"]) == "PYRO" or float(t["overclock_timer"]) > 0.0:
-			spawn_fire_light(p, 44.0, 0.85 if reduce_flashing else 1.65, 0.35)
+			spawn_fire_light(p, 44.0, 1.65, 0.35)
 
 
 func notify_boss_slam_telegraph(row: int, duration: float = 2.0) -> void:
@@ -553,28 +554,26 @@ func reset_visuals() -> void:
 
 func notify_overclock_cells(cells: PackedInt32Array) -> void:
 	var sum_p := Vector2.ZERO
-	var cell_light_int := 1.4 if reduce_flashing else 3.2
-	var avg_light_int := 1.7 if reduce_flashing else 3.6
 	var outer_ring_col := COL_AMBER if reduce_flashing else COL_OC_GOLD
 	for c in cells:
 		_oc_flash_cells[int(c)] = 1.35
 		var p := cell_center_iso(int(c), true)
 		sum_p += p
-		spawn_fire_light(p, 68.0, cell_light_int, 1.15)
+		spawn_fire_light(p, 68.0, 3.2, 1.15)
 		spawn_physical_burst(p, 4.0, COL_AMBER, 12, 46.0, 52.0, 2, 0.62)
 		spawn_pixel_ring(p, COL_AMBER, 44.0, 0.48)
 	if cells.size() > 0:
 		var avg := sum_p / float(cells.size())
 		# Massive counter-rotating wind eye + honey-gold Bayer firelight across the valley & stream!
 		spawn_wind_eye(avg, 118.0, 1.35, 1.25)
-		spawn_fire_light(avg, 96.0, avg_light_int, 1.35)
+		spawn_fire_light(avg, 96.0, 3.6, 1.35)
 		spawn_pixel_ring(avg, outer_ring_col, 68.0, 0.62)
 
 
 func notify_row_blast(row: int) -> void:
 	_row_blast_flashes.append({ "row": row, "timer": 0.48 })
 	var p_mid := grid_to_iso(3.0, float(row) + 0.5, 2.0)
-	spawn_fire_light(p_mid, 88.0, 1.8 if reduce_flashing else 3.4, 0.72)
+	spawn_fire_light(p_mid, 88.0, 3.4, 0.72)
 	spawn_wind_eye(p_mid, 84.0, 1.1, 0.85)
 	for x in range(6):
 		var cp := grid_to_iso(float(x) + 0.5, float(row) + 0.5, 2.0)
