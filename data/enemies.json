@@ -1,0 +1,58 @@
+{
+  "enemies": [
+    {
+      "id": "crawler",
+      "name": "Basalt Crawler",
+      "max_hp": 68.0,
+      "speed": 1.05,
+      "armor": 4.0,
+      "core_damage": 1,
+      "gold_reward": 5,
+      "color": "#E63946",
+      "radius": 13.0,
+      "shape": "CIRCLE",
+      "is_boss": false
+    },
+    {
+      "id": "sprinter",
+      "name": "Cinder Sprinter",
+      "max_hp": 46.0,
+      "speed": 1.72,
+      "armor": 0.0,
+      "core_damage": 1,
+      "gold_reward": 6,
+      "color": "#FF6B35",
+      "radius": 11.0,
+      "shape": "DIAMOND",
+      "is_boss": false
+    },
+    {
+      "id": "golem",
+      "name": "Ironclad Golem",
+      "max_hp": 215.0,
+      "speed": 0.68,
+      "armor": 28.0,
+      "core_damage": 2,
+      "gold_reward": 12,
+      "color": "#A8B2C1",
+      "radius": 17.0,
+      "shape": "HEX",
+      "is_boss": false
+    },
+    {
+      "id": "anchor_brute",
+      "name": "Anchor Brute (Mini-Boss)",
+      "max_hp": 1050.0,
+      "speed": 0.50,
+      "armor": 26.0,
+      "core_damage": 6,
+      "gold_reward": 40,
+      "color": "#C1121F",
+      "radius": 24.0,
+      "shape": "OCTAGON",
+      "is_boss": true,
+      "slam_hp_threshold": 0.5,
+      "slam_lock_duration": 4.0
+    }
+  ]
+}

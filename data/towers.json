@@ -1,0 +1,72 @@
+{
+  "towers": [
+    {
+      "id": "T01",
+      "name": "Ember Ballista",
+      "tag": "PYRO",
+      "color": "#FF5A1F",
+      "shape": "TRIANGLE",
+      "damage": 13.0,
+      "attack_rate": 0.95,
+      "range": 2.5,
+      "splash_radius": 0.72,
+      "burn_stacks": 3,
+      "chain_bounces": 0,
+      "slow_pct": 0.0,
+      "armor_pierce": 0.0,
+      "conduit_desc": "+3 Burn & +15% DMG to adjacent different-tag towers",
+      "desc": "Fires molten bolts (small AOE) applying 3 [Burn]."
+    },
+    {
+      "id": "T04",
+      "name": "Arc Pylon",
+      "tag": "VOLT",
+      "color": "#00F0FF",
+      "shape": "ZIGZAG",
+      "damage": 9.5,
+      "attack_rate": 1.32,
+      "range": 2.4,
+      "splash_radius": 0.0,
+      "burn_stacks": 0,
+      "chain_bounces": 2,
+      "slow_pct": 0.0,
+      "armor_pierce": 0.0,
+      "conduit_desc": "+1 Chain target & +15% DMG to adjacent different-tag towers",
+      "desc": "Zaps target & chains to 2 nearby foes (55% DMG). Bonus vs [Slow]."
+    },
+    {
+      "id": "T07",
+      "name": "Frost Spire",
+      "tag": "CRYO",
+      "color": "#6EC1FF",
+      "shape": "HEXAGON",
+      "damage": 8.0,
+      "attack_rate": 1.05,
+      "range": 2.7,
+      "splash_radius": 0.82,
+      "burn_stacks": 0,
+      "chain_bounces": 0,
+      "slow_pct": 0.30,
+      "armor_pierce": 0.0,
+      "conduit_desc": "+15% DMG vs Slowed foes & +15% DMG to adjacent towers",
+      "desc": "Chilling shard slows foes by 30% for 2.5s in small radius."
+    },
+    {
+      "id": "T10",
+      "name": "Stone Trebuchet",
+      "tag": "KINETIC",
+      "color": "#F4C430",
+      "shape": "SQUARE",
+      "damage": 28.0,
+      "attack_rate": 0.56,
+      "range": 3.2,
+      "splash_radius": 0.48,
+      "burn_stacks": 0,
+      "chain_bounces": 0,
+      "slow_pct": 0.0,
+      "armor_pierce": 0.55,
+      "conduit_desc": "+20% Attack Speed & +15% DMG to adjacent different-tag towers",
+      "desc": "Heavy siege boulder ignoring 55% Armor. Crushes armored Golems."
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+; Engine configuration file.
+; SHIFTWARD Prototype v0.1 — Godot 4.7.2 Stable (Forward+ / Compatibility WebGL)
+
+config_version=5
+
+[application]
+
+config/name="SHIFTWARD"
+config/description="Tectonic Sliding-Slab Roguelike Deckbuilder Tower Defense — 7-Day Playable Prototype"
+config/version="0.1.0-prototype"
+run/main_scene="res://src/view/main_game.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+
+[autoload]
+
+DataRegistry="*res://src/autoloads/data_registry.gd"
+AudioManager="*res://src/autoloads/audio_manager.gd"
+TelemetryLogger="*res://src/autoloads/telemetry_logger.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/canvas_textures/default_texture_filter=1
+environment/defaults/default_clear_color=Color(0.054902, 0.0666667, 0.0901961, 1)
+anti_aliasing/quality/msaa_2d=2

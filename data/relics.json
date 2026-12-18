@@ -1,0 +1,25 @@
+{
+  "relics": [
+    {
+      "id": "R01",
+      "name": "Tectonic Grease",
+      "color": "#2EE6D6",
+      "short": "+1 Shift",
+      "desc": "Start every wave with +1 Shift Charge (2 -> 3)."
+    },
+    {
+      "id": "R02",
+      "name": "Amber Capacitor",
+      "color": "#FF9E2C",
+      "short": "+24 Pulse",
+      "desc": "Every [Overclock] trigger deals +24 Faultline Pulse DMG to nearby foes & grants +6 Gold."
+    },
+    {
+      "id": "R03",
+      "name": "Resonance Stone",
+      "color": "#FFD166",
+      "short": "+25% Link",
+      "desc": "Passive Conduit bonus increases from +15% to +25% DMG per adjacent different-tag tower."
+    }
+  ]
+}

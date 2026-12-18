@@ -1,0 +1,59 @@
+{
+  "waves": [
+    {
+      "wave": 1,
+      "title": "First Breach",
+      "hp_mult": 1.0,
+      "intent_summary": "10 Basalt Crawlers — Learn Build + Tectonic Shift",
+      "groups": [
+        { "enemy_id": "crawler", "count": 10, "interval": 1.05, "delay": 0.4 }
+      ]
+    },
+    {
+      "wave": 2,
+      "title": "Cinder Rush",
+      "hp_mult": 1.30,
+      "intent_summary": "10 Crawlers + 8 Fast Sprinters — Slow & Redirect!",
+      "groups": [
+        { "enemy_id": "crawler", "count": 10, "interval": 0.85, "delay": 0.3 },
+        { "enemy_id": "sprinter", "count": 8, "interval": 0.58, "delay": 4.8 }
+      ]
+    },
+    {
+      "wave": 3,
+      "title": "Iron Vanguard",
+      "hp_mult": 1.85,
+      "intent_summary": "10 Crawlers + 5 Armored Golems + 6 Sprinters — Overclock x3 Breaks Armor!",
+      "groups": [
+        { "enemy_id": "crawler", "count": 6, "interval": 0.78, "delay": 0.3 },
+        { "enemy_id": "golem", "count": 5, "interval": 1.65, "delay": 2.5 },
+        { "enemy_id": "sprinter", "count": 6, "interval": 0.52, "delay": 7.0 },
+        { "enemy_id": "crawler", "count": 4, "interval": 0.65, "delay": 10.0 }
+      ]
+    },
+    {
+      "wave": 4,
+      "title": "Faultline Siege",
+      "hp_mult": 2.75,
+      "intent_summary": "14 Sprinters + 8 Heavy Golems + 12 Crawlers — Static Towers Will Crack!",
+      "groups": [
+        { "enemy_id": "sprinter", "count": 14, "interval": 0.42, "delay": 0.3 },
+        { "enemy_id": "golem", "count": 8, "interval": 1.25, "delay": 2.6 },
+        { "enemy_id": "crawler", "count": 12, "interval": 0.48, "delay": 7.8 }
+      ]
+    },
+    {
+      "wave": 5,
+      "title": "BOSS: Anchor Brute",
+      "hp_mult": 3.45,
+      "intent_summary": "14 Crawlers + 10 Sprinters + 5 Golems + ANCHOR BRUTE (Locks 1 Row @ 50% HP!)",
+      "groups": [
+        { "enemy_id": "crawler", "count": 8, "interval": 0.52, "delay": 0.3 },
+        { "enemy_id": "golem", "count": 5, "interval": 1.40, "delay": 1.8 },
+        { "enemy_id": "anchor_brute", "count": 1, "interval": 1.0, "delay": 3.6 },
+        { "enemy_id": "sprinter", "count": 10, "interval": 0.40, "delay": 5.2 },
+        { "enemy_id": "crawler", "count": 6, "interval": 0.48, "delay": 9.8 }
+      ]
+    }
+  ]
+}

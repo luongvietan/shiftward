@@ -1,0 +1,8 @@
+# Godot 4 generated cache & binary exports (artifacts kept locally in builds/)
+.godot/
+builds/
+*.import
+__pycache__/
+*.pyc
+media/_tmp_*
+media/frames/
