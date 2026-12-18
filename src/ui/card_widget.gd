@@ -50,6 +50,7 @@ var _art_is_sprite: bool = false
 
 func _ready() -> void:
 	_font = ThemeDB.fallback_font
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	custom_minimum_size = Vector2(CARD_W, CARD_H)
 	size = Vector2(CARD_W, CARD_H)
 	pivot_offset = Vector2(CARD_W * 0.5, CARD_H * 0.85)

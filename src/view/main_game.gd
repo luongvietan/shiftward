@@ -1,11 +1,11 @@
 extends Control
-## Main Game Scene Controller for SHIFTWARD v0.2 (Hand-Painted Nano Banana 3 Art + Studio UI/UX).
-## Implements awesome-gamedev-agent-skills best practices:
-## - Anchor-responsive HUD under dedicated CanvasLayer (scales across 1280x720, 1280x800, 1536x720)
-## - Unified Obsidian-Brass Theme (ShiftwardTheme) with distinct keyboard/gamepad focus styles
-## - True Screen Stack (Title -> Gameplay -> Pause / How-To-Play / Draft / Relic / Victory) + Godot 4.7 Modal Focus Trap
-## - Curved Slay-the-Spire Bezier targeting arrow & arced collectible Dual-Cast card fan
-## - Auto Slow-Mo (0.25x / Pause / Off), Live Boss HP Bar, Wave Progress Bar, 60s Interactive Tutorial
+## Main Game Scene Controller for SHIFTWARD v0.3 (@BeyondTheBoxCN Pure-2D Voxel Sprite-Stacking Edition).
+## Architecture:
+## - Pure-2D 426x240 logical pixel canvas SubViewport upscaled 3x nearest-neighbor (zero 3D meshes!)
+## - Living Highland Wildflower Meadow + 5-Layer Pebbled Mountain Stream + Unified Vector Wind Field
+## - 17 Articulated Voxel Slice Stacks with dynamic 3D normals, quadratic wind bend & 2.15x X-Ray Slices (V)
+## - Native-resolution crisp HUD CanvasLayer + ScreenTacticalOverlay (Bezier targeting arrow & callout pills)
+## - True Screen Stack (Live Diorama Title -> Gameplay -> Pause / How-To-Play / Draft / Relic / Victory)
 
 const VignetteShader = preload("res://src/shaders/tactical_vignette.gdshader")
 
@@ -14,9 +14,13 @@ const COL_TEAL := ShiftwardTheme.COL_TEAL
 const COL_DANGER := ShiftwardTheme.COL_DANGER
 const COL_TEXT := ShiftwardTheme.COL_TEXT
 const COL_MUTED := ShiftwardTheme.COL_MUTED
+const COL_OC_GOLD := Color("#FFF2C2")
 
 var sim: SimEngine
+var _world_viewport: SubViewport
+var _world_display: TextureRect
 var board_diorama: BoardDiorama
+var _screen_overlay: _ScreenTacticalOverlay
 var juice: JuiceController
 var overlays: OverlaysUI
 var _hud_root: Control
@@ -29,6 +33,7 @@ var _lbl_gold: Label
 var _lbl_wave: Label
 var _lbl_relics: Label
 var _lbl_status_pill: Label
+var _btn_xray_slices: Button
 var _btn_speed_1: Button
 var _btn_speed_2: Button
 var _btn_speed_3: Button
@@ -66,10 +71,13 @@ var _dragging_card_uid: int = -1
 var _drag_in_shift_zone: bool = false
 var _last_shift_zone_sound: bool = false
 var _shift_dir_flip: int = 1
+var _active_card_origin_screen: Vector2 = Vector2(640.0, 580.0)
+var _active_pointer_screen: Vector2 = Vector2(640.0, 320.0)
 var _combat_log_lines: Array[String] = []
 var _run_seed: int = 20261218
 var _end_screen_shown: bool = false
 var _wave_total_enemies: int = 10
+var _title_wind_timer: float = 0.0
 
 # Wave 1 60s Interactive Tutorial
 var _tut_step: int = 0
@@ -83,6 +91,124 @@ var _capture_timer: float = 0.0
 var _capture_stage: int = 0
 var _capture_out_dir: String = ""
 var _synthetic_mouse_pos: Vector2 = Vector2(640, 320)
+
+
+# Native-resolution Crisp Tactical Screen Overlay (Labels, Callout Pills & Curved Bezier Arrow!)
+class _ScreenTacticalOverlay extends Node2D:
+	var owner_ctrl: Control
+	var _font: Font
+
+	func _ready() -> void:
+		_font = ThemeDB.fallback_font
+
+	func _draw() -> void:
+		if owner_ctrl == null or owner_ctrl.sim == null or owner_ctrl.board_diorama == null:
+			return
+		var dio: BoardDiorama = owner_ctrl.board_diorama
+		var sim_ref: SimEngine = owner_ctrl.sim
+		var ov: OverlaysUI = owner_ctrl.overlays
+		var hide_for_title: bool = ov != null and ov.current_screen == OverlaysUI.ScreenId.TITLE
+
+		# 1. Crisp Native-Res SPAWN & CORE Badges (hidden during Title Screen so diorama stays pure art!)
+		if not hide_for_title:
+			var sp_p: Vector2 = owner_ctrl.world_to_screen(dio.cell_center_iso(Board6x6.to_idx(Board6x6.SPAWN_CELL.x, Board6x6.SPAWN_CELL.y), false))
+			_draw_pill(sp_p + Vector2(0.0, -32.0), "SPAWN", Color("#4B151B"), Color("#FF8A94"), 10)
+
+			var core_p: Vector2 = owner_ctrl.world_to_screen(dio.cell_center_iso(Board6x6.to_idx(Board6x6.GOAL_CELL.x, Board6x6.GOAL_CELL.y), false))
+			var hp_ratio := float(sim_ref.core_hp) / float(SimEngine.MAX_CORE_HP)
+			var glow_col := COL_AMBER.lerp(COL_DANGER, 1.0 - hp_ratio)
+			var core_lift := -128.0 if dio.xray_slices_enabled else -78.0
+			_draw_pill(core_p + Vector2(0.0, core_lift), "CORE %d/%d" % [sim_ref.core_hp, SimEngine.MAX_CORE_HP], Color(0.05, 0.07, 0.11, 0.88), COL_OC_GOLD, 11, glow_col)
+
+			# Sleek Overclock x3.0 micro-badges floating above active Overclocked towers
+			for tid in sim_ref.towers.keys():
+				var t: Dictionary = sim_ref.towers[tid]
+				if float(t["overclock_timer"]) > 0.0:
+					var tp: Vector2 = owner_ctrl.world_to_screen(dio.cell_center_iso(int(t["cell_idx"]), true))
+					var lift_y := -138.0 if dio.xray_slices_enabled else -92.0
+					_draw_pill(tp + Vector2(0.0, lift_y), "x%.1f" % float(t["overclock_mult"]), Color(0.14, 0.09, 0.02, 0.88), COL_OC_GOLD, 9, COL_AMBER)
+
+		# 2. Live 2.15x Vertical Slice X-Ray Mode Indicator Pill (bottom-center above dock — zero collision with Boss bar!)
+		var cx := get_viewport_rect().size.x * 0.5
+		var vp_h := get_viewport_rect().size.y
+		if dio.xray_slices_enabled and not hide_for_title:
+			_draw_pill(Vector2(cx, vp_h - 210.0), "2.15x VERTICAL PIXEL SLICE X-RAY MODE  [PRESS V TO EXIT]", Color(0.06, 0.16, 0.20, 0.94), COL_TEAL, 12, COL_TEAL)
+
+		if hide_for_title:
+			return
+
+		# 3. Boss Row Slam Warning Pill
+		for e in sim_ref.enemies:
+			if bool(e["alive"]) and bool(e["is_boss"]) and float(e["slam_telegraph"]) > 0.0:
+				_draw_pill(Vector2(cx, 108.0), "ANCHOR BRUTE SLAMMING ROW %d (%.1fs)!" % [int(e["slam_target_row"]), float(e["slam_telegraph"])], COL_DANGER, Color.WHITE, 13, COL_OC_GOLD)
+
+		# 4. Shift & Build Preview Callout Pills
+		var banner_y := 78.0
+		if dio.active_card_is_shift_mode and not dio.shift_preview.is_empty():
+			var valid := bool(dio.shift_preview.get("valid", false))
+			if valid:
+				if bool(dio.shift_preview.get("will_overclock", false)):
+					_draw_pill(Vector2(cx, banner_y), "OVERCLOCK x%.1f READY! (+45%% ARMOR SHRED)" % float(dio.shift_preview.get("overclock_mult", 3.0)), COL_AMBER, Color("#0E1117"), 13, COL_OC_GOLD)
+				else:
+					var extra_e := int(dio.shift_preview.get("extra_energy", 0))
+					var msg := "SHIFT READY (%s)" % ("+1E HEATED" if extra_e > 0 else "0E FREE SHIFT")
+					_draw_pill(Vector2(cx, banner_y), msg, Color("#122B33"), COL_TEAL, 12, COL_TEAL)
+			else:
+				var reason := String(dio.shift_preview.get("reason", "BLOCKED")).replace("_", " ")
+				_draw_pill(Vector2(cx, banner_y), "X SHIFT BLOCKED: " + reason, COL_DANGER, Color.WHITE, 12, COL_OC_GOLD)
+		elif dio.active_card_dragging and dio.hover_cell != -1:
+			var cp: Vector2 = owner_ctrl.world_to_screen(dio.cell_center_iso(dio.hover_cell, true))
+			if dio.build_preview_ok:
+				var lbl := "MERGE -> LV UP!" if dio.build_preview_merge else ("CAST " + String(dio.active_card_def.get("name", "")).to_upper())
+				_draw_pill(cp + Vector2(0.0, -56.0), lbl, COL_AMBER, Color("#0E1117"), 12, COL_OC_GOLD)
+			elif dio.build_preview_reason != "":
+				_draw_pill(cp + Vector2(0.0, -56.0), "X " + dio.build_preview_reason.replace("_", " "), COL_DANGER, Color.WHITE, 11, COL_OC_GOLD)
+
+		# 5. Curved Slay-the-Spire Style Bezier Targeting Arrow!
+		if dio.active_card_dragging:
+			var start_p: Vector2 = owner_ctrl._active_card_origin_screen
+			var end_p: Vector2 = owner_ctrl._active_pointer_screen
+			if dio.hover_rail_row != -1:
+				end_p = owner_ctrl.world_to_screen(dio.get_rail_handle_pos(dio.hover_rail_row, dio.hover_rail_dir))
+			elif dio.hover_pivot.x != -1:
+				end_p = owner_ctrl.world_to_screen(dio.get_pivot_handle_pos(dio.hover_pivot.x, dio.hover_pivot.y))
+			elif dio.hover_cell != -1:
+				end_p = owner_ctrl.world_to_screen(dio.cell_center_iso(dio.hover_cell, true))
+
+			var arrow_col := COL_TEAL if dio.active_card_is_shift_mode else (COL_AMBER if dio.build_preview_ok or dio.hover_cell == -1 else COL_DANGER)
+			var mid_p := (start_p + end_p) * 0.5 + Vector2(0.0, -minf(120.0, start_p.distance_to(end_p) * 0.34))
+			var steps := 18
+			var prev := start_p
+			for i in range(1, steps + 1):
+				var t := float(i) / float(steps)
+				var u := 1.0 - t
+				var pt := u * u * start_p + 2.0 * u * t * mid_p + t * t * end_p
+				var w := lerpf(4.0, 7.5, t)
+				if i % 2 == 1 or i == steps:
+					draw_line(prev, pt, Color(arrow_col.r, arrow_col.g, arrow_col.b, 0.30), w + 5.0, true)
+					draw_line(prev, pt, arrow_col, w, true)
+				prev = pt
+			var tan_dir := (end_p - mid_p).normalized()
+			var perp := Vector2(-tan_dir.y, tan_dir.x)
+			draw_colored_polygon(PackedVector2Array([
+				end_p + tan_dir * 4.0,
+				end_p - tan_dir * 16.0 + perp * 11.0,
+				end_p - tan_dir * 16.0 - perp * 11.0,
+			]), COL_OC_GOLD)
+			draw_colored_polygon(PackedVector2Array([
+				end_p + tan_dir * 1.0,
+				end_p - tan_dir * 13.0 + perp * 8.0,
+				end_p - tan_dir * 13.0 - perp * 8.0,
+			]), arrow_col)
+
+	func _draw_pill(center: Vector2, text: String, bg: Color, txt_col: Color, fsize: int = 12, border_col: Color = Color(1, 1, 1, 0.35)) -> void:
+		if _font == null:
+			return
+		var sz := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, fsize)
+		var r := Rect2(center.x - sz.x * 0.5 - 10.0, center.y - sz.y * 0.5 - 4.0, sz.x + 20.0, sz.y + 8.0)
+		draw_rect(r, bg)
+		draw_rect(r, border_col, false, 1.5)
+		draw_string(_font, Vector2(center.x - sz.x * 0.5, center.y + sz.y * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, txt_col)
 
 
 func _ready() -> void:
@@ -111,27 +237,53 @@ func _detect_cli_capture_mode() -> void:
 
 
 func _build_scene_hierarchy() -> void:
-	# 1. Deep Obsidian Void Fallback Background
+	# 1. Deep Forest-Slate Fallback Background
 	var bg := ColorRect.new()
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color("#0A0D13")
+	bg.color = Color("#122422")
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 
-	# 2. World Container (receives Trauma Shake offset cleanly without shaking HUD!)
-	var world_root := Node2D.new()
-	world_root.name = "WorldRoot"
-	add_child(world_root)
+	# 2. Pure-2D 426x240 Logical Pixel Canvas SubViewport (3x Nearest-Neighbor Upscale!)
+	_world_viewport = SubViewport.new()
+	_world_viewport.name = "PixelWorldViewport"
+	_world_viewport.size = Vector2i(int(BoardDiorama.WORLD_W), int(BoardDiorama.WORLD_H))
+	_world_viewport.transparent_bg = false
+	_world_viewport.handle_input_locally = false
+	_world_viewport.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	_world_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(_world_viewport)
 
 	board_diorama = BoardDiorama.new()
 	board_diorama.name = "BoardDiorama"
-	world_root.add_child(board_diorama)
+	_world_viewport.add_child(board_diorama)
+
+	# Full-screen Nearest-Neighbor Display of the 426x240 Voxel-Slice Highland Diorama!
+	_world_display = TextureRect.new()
+	_world_display.name = "PixelWorldDisplay"
+	_world_display.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_world_display.texture = _world_viewport.get_texture()
+	_world_display.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_world_display.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_world_display.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_world_display.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_world_display)
+
+	# 3. Native-Resolution Crisp Tactical Overlay + Floating Popups (CanvasLayer 4)
+	var world_fx_layer := CanvasLayer.new()
+	world_fx_layer.layer = 4
+	add_child(world_fx_layer)
+
+	_screen_overlay = _ScreenTacticalOverlay.new()
+	_screen_overlay.name = "ScreenTacticalOverlay"
+	_screen_overlay.owner_ctrl = self
+	world_fx_layer.add_child(_screen_overlay)
 
 	juice = JuiceController.new()
 	juice.name = "JuiceController"
-	world_root.add_child(juice)
+	world_fx_layer.add_child(juice)
 
-	# 3. Tactical Slow-Mo Vignette Shader Layer (CanvasLayer 5)
+	# 4. Tactical Slow-Mo Vignette Shader Layer (CanvasLayer 5)
 	var vig_layer := CanvasLayer.new()
 	vig_layer.layer = 5
 	add_child(vig_layer)
@@ -145,7 +297,7 @@ func _build_scene_hierarchy() -> void:
 	_vignette_rect.material = _vignette_mat
 	vig_layer.add_child(_vignette_rect)
 
-	# 4. Anchor-Responsive HUD Layer (CanvasLayer 10)
+	# 5. Anchor-Responsive HUD Layer (CanvasLayer 10)
 	var hud_layer := CanvasLayer.new()
 	hud_layer.layer = 10
 	add_child(hud_layer)
@@ -162,7 +314,7 @@ func _build_scene_hierarchy() -> void:
 	_build_right_sidebar()
 	_build_bottom_dock()
 
-	# 5. Modal Screen Stack Layer (CanvasLayer 20 — strictly above JuiceController & HUD!)
+	# 6. Modal Screen Stack Layer (CanvasLayer 20 — strictly above JuiceController & HUD!)
 	var overlay_layer := CanvasLayer.new()
 	overlay_layer.layer = 20
 	add_child(overlay_layer)
@@ -177,7 +329,28 @@ func _build_scene_hierarchy() -> void:
 	overlays.slowmo_cycle_requested.connect(_cycle_slowmo_mode)
 	overlays.shake_toggle_requested.connect(_toggle_shake)
 	overlays.mute_toggle_requested.connect(_toggle_mute)
+	overlays.xray_toggle_requested.connect(_toggle_xray_slices)
 	overlay_layer.add_child(overlays)
+
+
+func _get_world_display_transform() -> Dictionary:
+	var vp := get_viewport_rect().size
+	if vp.x <= 1.0 or vp.y <= 1.0:
+		return { "scale": 3.0, "offset": Vector2.ZERO }
+	var s := maxf(vp.x / BoardDiorama.WORLD_W, vp.y / BoardDiorama.WORLD_H)
+	var drawn := Vector2(BoardDiorama.WORLD_W * s, BoardDiorama.WORLD_H * s)
+	var off := (vp - drawn) * 0.5
+	return { "scale": s, "offset": off }
+
+
+func world_to_screen(wpos: Vector2) -> Vector2:
+	var tr := _get_world_display_transform()
+	return wpos * float(tr["scale"]) + Vector2(tr["offset"])
+
+
+func screen_to_world(spos: Vector2) -> Vector2:
+	var tr := _get_world_display_transform()
+	return (spos - Vector2(tr["offset"])) / maxf(0.001, float(tr["scale"]))
 
 
 func _make_hud_btn(label: String, min_w: float = 38.0, accent: Color = ShiftwardTheme.COL_SLATE_BORDER) -> Button:
@@ -204,7 +377,7 @@ func _make_hud_btn(label: String, min_w: float = 38.0, accent: Color = Shiftward
 	b.add_theme_stylebox_override("focus", foc)
 	b.add_theme_stylebox_override("pressed", prs)
 	b.add_theme_color_override("font_color", COL_TEXT)
-	b.add_theme_font_size_override("font_size", 12)
+	b.add_theme_font_size_override("font_size", 11)
 	return b
 
 
@@ -214,7 +387,7 @@ func _build_top_bar() -> void:
 	bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	bar.offset_bottom = 48.0
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.06, 0.08, 0.12, 0.94)
+	st.bg_color = Color(0.06, 0.08, 0.12, 0.92)
 	st.border_color = ShiftwardTheme.COL_BRASS_DIM
 	st.border_width_bottom = 2
 	st.set_content_margin_all(6)
@@ -222,33 +395,33 @@ func _build_top_bar() -> void:
 	_hud_root.add_child(bar)
 
 	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 8)
+	hbox.add_theme_constant_override("separation", 6)
 	bar.add_child(hbox)
 
 	var brand := Label.new()
 	brand.text = "[SHIFTWARD]"
 	brand.add_theme_color_override("font_color", COL_AMBER)
-	brand.add_theme_font_size_override("font_size", 15)
+	brand.add_theme_font_size_override("font_size", 14)
 	hbox.add_child(brand)
 
 	_lbl_hp = Label.new()
 	_lbl_hp.add_theme_color_override("font_color", Color("#FF7A85"))
-	_lbl_hp.add_theme_font_size_override("font_size", 14)
+	_lbl_hp.add_theme_font_size_override("font_size", 13)
 	hbox.add_child(_lbl_hp)
 
 	_lbl_gold = Label.new()
 	_lbl_gold.add_theme_color_override("font_color", Color("#F4C430"))
-	_lbl_gold.add_theme_font_size_override("font_size", 14)
+	_lbl_gold.add_theme_font_size_override("font_size", 13)
 	hbox.add_child(_lbl_gold)
 
 	_lbl_wave = Label.new()
 	_lbl_wave.add_theme_color_override("font_color", COL_TEXT)
-	_lbl_wave.add_theme_font_size_override("font_size", 14)
+	_lbl_wave.add_theme_font_size_override("font_size", 13)
 	hbox.add_child(_lbl_wave)
 
 	_lbl_relics = Label.new()
 	_lbl_relics.add_theme_color_override("font_color", COL_TEAL)
-	_lbl_relics.add_theme_font_size_override("font_size", 12)
+	_lbl_relics.add_theme_font_size_override("font_size", 11)
 	hbox.add_child(_lbl_relics)
 
 	var spacer := Control.new()
@@ -257,14 +430,14 @@ func _build_top_bar() -> void:
 
 	_lbl_status_pill = Label.new()
 	_lbl_status_pill.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER_LIGHT)
-	_lbl_status_pill.add_theme_font_size_override("font_size", 12)
+	_lbl_status_pill.add_theme_font_size_override("font_size", 11)
 	hbox.add_child(_lbl_status_pill)
 
 	var spacer2 := Control.new()
 	spacer2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.add_child(spacer2)
 
-	_btn_skip_tut = _make_hud_btn("Skip Hint", 64, COL_TEAL)
+	_btn_skip_tut = _make_hud_btn("Skip Hint", 60, COL_TEAL)
 	_btn_skip_tut.pressed.connect(func():
 		_tut_step = 2
 		_tut_slowmo_nudge = false
@@ -273,9 +446,14 @@ func _build_top_bar() -> void:
 	)
 	hbox.add_child(_btn_skip_tut)
 
-	_btn_speed_1 = _make_hud_btn("1x", 28)
-	_btn_speed_2 = _make_hud_btn("2x", 28)
-	_btn_speed_3 = _make_hud_btn("3x", 28)
+	# Iconic @BeyondTheBoxCN 2.15x Vertical Slice X-Ray Mode toggle!
+	_btn_xray_slices = _make_hud_btn("Slices:1x", 66, COL_TEAL)
+	_btn_xray_slices.pressed.connect(_toggle_xray_slices)
+	hbox.add_child(_btn_xray_slices)
+
+	_btn_speed_1 = _make_hud_btn("1x", 26)
+	_btn_speed_2 = _make_hud_btn("2x", 26)
+	_btn_speed_3 = _make_hud_btn("3x", 26)
 	_btn_speed_1.pressed.connect(func(): _set_speed(1.0))
 	_btn_speed_2.pressed.connect(func(): _set_speed(2.0))
 	_btn_speed_3.pressed.connect(func(): _set_speed(3.0))
@@ -283,29 +461,28 @@ func _build_top_bar() -> void:
 	hbox.add_child(_btn_speed_2)
 	hbox.add_child(_btn_speed_3)
 
-	_btn_pause = _make_hud_btn("||", 28)
+	_btn_pause = _make_hud_btn("||", 26)
 	_btn_pause.pressed.connect(_toggle_pause)
 	hbox.add_child(_btn_pause)
 
-	_btn_slowmo_mode = _make_hud_btn("Slow:.25x", 70, COL_TEAL)
+	_btn_slowmo_mode = _make_hud_btn("Slow:.25x", 64, COL_TEAL)
 	_btn_slowmo_mode.pressed.connect(_cycle_slowmo_mode)
 	hbox.add_child(_btn_slowmo_mode)
 
-	_btn_shake = _make_hud_btn("Shk:ON", 54)
+	_btn_shake = _make_hud_btn("Shk:ON", 50)
 	_btn_shake.pressed.connect(_toggle_shake)
 	hbox.add_child(_btn_shake)
 
-	_btn_mute = _make_hud_btn("SFX:ON", 54)
+	_btn_mute = _make_hud_btn("SFX:ON", 50)
 	_btn_mute.pressed.connect(_toggle_mute)
 	hbox.add_child(_btn_mute)
 
-	var btn_menu := _make_hud_btn("Menu", 46, COL_AMBER)
+	var btn_menu := _make_hud_btn("Menu", 42, COL_AMBER)
 	btn_menu.pressed.connect(open_pause_menu)
 	hbox.add_child(btn_menu)
 
 
 func _build_boss_hp_banner() -> void:
-	# Floating centered Mini-Boss HP bar (only visible while Wave 5 Anchor Brute is alive!)
 	var holder := CenterContainer.new()
 	holder.name = "BossBannerHolder"
 	holder.set_anchors_preset(Control.PRESET_TOP_WIDE)
@@ -341,20 +518,18 @@ func _build_boss_hp_banner() -> void:
 
 
 func _build_left_sidebar() -> void:
-	# Responsive left anchor strip between Top Bar (56px) and Bottom Dock (-196px)!
 	var vbox := VBoxContainer.new()
 	vbox.name = "LeftSidebar"
 	vbox.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 	vbox.offset_left = 10.0
-	vbox.offset_right = 236.0
+	vbox.offset_right = 232.0
 	vbox.offset_top = 56.0
 	vbox.offset_bottom = -196.0
 	vbox.add_theme_constant_override("separation", 8)
 	_hud_root.add_child(vbox)
 
-	# Panel 1: Wave Intel
 	var p_wave := PanelContainer.new()
-	p_wave.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.07, 0.09, 0.13, 0.90), ShiftwardTheme.COL_BRASS_DIM, 6, 9, true))
+	p_wave.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.09, 0.13, 0.88), ShiftwardTheme.COL_BRASS_DIM, 6, 9, true))
 	var wv := VBoxContainer.new()
 	wv.add_theme_constant_override("separation", 4)
 	p_wave.add_child(wv)
@@ -368,19 +543,18 @@ func _build_left_sidebar() -> void:
 	_lbl_wave_roster.bbcode_enabled = true
 	_lbl_wave_roster.fit_content = true
 	_lbl_wave_roster.scroll_active = false
-	_lbl_wave_roster.custom_minimum_size = Vector2(202, 64)
+	_lbl_wave_roster.custom_minimum_size = Vector2(198, 62)
 	_lbl_wave_roster.add_theme_font_size_override("normal_font_size", 11)
 	wv.add_child(_lbl_wave_roster)
 	vbox.add_child(p_wave)
 
-	# Panel 2: Tectonic Synergy Rules Cheat-Card
 	var p_rules := PanelContainer.new()
-	p_rules.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.07, 0.10, 0.14, 0.90), Color("#264954"), 6, 9, true))
+	p_rules.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.10, 0.14, 0.88), Color("#264954"), 6, 9, true))
 	var rr := RichTextLabel.new()
 	rr.bbcode_enabled = true
 	rr.fit_content = true
 	rr.scroll_active = false
-	rr.custom_minimum_size = Vector2(202, 126)
+	rr.custom_minimum_size = Vector2(198, 124)
 	rr.add_theme_font_size_override("normal_font_size", 10)
 	rr.text = (
 		"[color=#2EE6D6][b]TECTONIC RULES[/b][/color]\n"
@@ -392,30 +566,28 @@ func _build_left_sidebar() -> void:
 	p_rules.add_child(rr)
 	vbox.add_child(p_rules)
 
-	# Panel 3: Quick Controls
 	var p_ctrl := PanelContainer.new()
-	p_ctrl.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.08, 0.11, 0.88), Color("#242E40"), 6, 8))
+	p_ctrl.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.08, 0.11, 0.86), Color("#242E40"), 6, 8))
 	var rc := RichTextLabel.new()
 	rc.bbcode_enabled = true
 	rc.fit_content = true
 	rc.scroll_active = false
-	rc.custom_minimum_size = Vector2(202, 46)
+	rc.custom_minimum_size = Vector2(198, 46)
 	rc.add_theme_font_size_override("normal_font_size", 10)
 	rc.text = (
 		"[color=#94A3B8][b]CONTROLS[/b][/color]\n"
-		+ "• [b]Drag[/b] or [b]Click Card -> Target[/b]\n"
-		+ "• [b]Space[/b]: Pause | [b]1-3[/b]: Spd | [b]Z[/b]: Undo | [b]Esc[/b]: Menu"
+		+ "• [b]V[/b]: 2.15x Pixel Slice X-Ray\n"
+		+ "• [b]Space[/b]: Pause | [b]1-3[/b]: Spd | [b]Z[/b]: Undo"
 	)
 	p_ctrl.add_child(rc)
 	vbox.add_child(p_ctrl)
 
 
 func _build_right_sidebar() -> void:
-	# Responsive right anchor strip between Top Bar (56px) and Bottom Dock (-196px)!
 	var vbox := VBoxContainer.new()
 	vbox.name = "RightSidebar"
 	vbox.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
-	vbox.offset_left = -236.0
+	vbox.offset_left = -232.0
 	vbox.offset_right = -10.0
 	vbox.offset_top = 56.0
 	vbox.offset_bottom = -196.0
@@ -423,7 +595,7 @@ func _build_right_sidebar() -> void:
 	_hud_root.add_child(vbox)
 
 	var p_insp := PanelContainer.new()
-	p_insp.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.07, 0.09, 0.13, 0.90), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true))
+	p_insp.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.09, 0.13, 0.88), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true))
 	p_insp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_lbl_inspector = RichTextLabel.new()
 	_lbl_inspector.bbcode_enabled = true
@@ -433,8 +605,8 @@ func _build_right_sidebar() -> void:
 	vbox.add_child(p_insp)
 
 	var p_log := PanelContainer.new()
-	p_log.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.08, 0.12, 0.90), Color("#253045"), 6, 9))
-	p_log.custom_minimum_size = Vector2(226, 130)
+	p_log.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.08, 0.12, 0.88), Color("#253045"), 6, 9))
+	p_log.custom_minimum_size = Vector2(222, 130)
 	_lbl_log = RichTextLabel.new()
 	_lbl_log.bbcode_enabled = true
 	_lbl_log.scroll_active = false
@@ -444,13 +616,12 @@ func _build_right_sidebar() -> void:
 
 
 func _build_bottom_dock() -> void:
-	# Responsive Bottom Deck Dock anchored across full width!
 	var dock := PanelContainer.new()
 	dock.name = "BottomDock"
 	dock.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	dock.offset_top = -190.0
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.05, 0.07, 0.10, 0.95)
+	st.bg_color = Color(0.05, 0.07, 0.10, 0.94)
 	st.border_color = ShiftwardTheme.COL_BRASS_DIM
 	st.border_width_top = 2
 	st.set_content_margin_all(10)
@@ -461,9 +632,8 @@ func _build_bottom_dock() -> void:
 	row.add_theme_constant_override("separation", 12)
 	dock.add_child(row)
 
-	# 1. Left Resource & Undo Cluster
 	var res_panel := PanelContainer.new()
-	res_panel.custom_minimum_size = Vector2(216, 166)
+	res_panel.custom_minimum_size = Vector2(214, 166)
 	res_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121824"), ShiftwardTheme.COL_SLATE_BORDER, 6, 10, true))
 	row.add_child(res_panel)
 
@@ -486,11 +656,10 @@ func _build_bottom_dock() -> void:
 	_lbl_piles.add_theme_font_size_override("font_size", 11)
 	rv.add_child(_lbl_piles)
 
-	_btn_undo = _make_hud_btn("< Undo Move (Z)", 192, COL_AMBER)
+	_btn_undo = _make_hud_btn("< Undo Move (Z)", 190, COL_AMBER)
 	_btn_undo.pressed.connect(_on_undo_pressed)
 	rv.add_child(_btn_undo)
 
-	# 2. Center Expandable Arced Card Hand Layer!
 	_hand_layer = Control.new()
 	_hand_layer.name = "CardHandLayer"
 	_hand_layer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -498,16 +667,15 @@ func _build_bottom_dock() -> void:
 	_hand_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(_hand_layer)
 
-	# 3. Right Primary CTA + Wave Progress Cluster
 	var act_vb := VBoxContainer.new()
-	act_vb.custom_minimum_size = Vector2(216, 166)
+	act_vb.custom_minimum_size = Vector2(214, 166)
 	act_vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	act_vb.add_theme_constant_override("separation", 10)
 	row.add_child(act_vb)
 
 	_btn_start_wave = Button.new()
 	_btn_start_wave.name = "StartWaveButton"
-	_btn_start_wave.custom_minimum_size = Vector2(212, 114)
+	_btn_start_wave.custom_minimum_size = Vector2(210, 114)
 	_btn_start_wave.focus_mode = Control.FOCUS_ALL
 	var cta := ShiftwardTheme.make_cta_button_styles(COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT)
 	for k in cta.keys():
@@ -521,14 +689,12 @@ func _build_bottom_dock() -> void:
 	act_vb.add_child(_btn_start_wave)
 
 	_wave_pb = ProgressBar.new()
-	_wave_pb.custom_minimum_size = Vector2(212, 16)
+	_wave_pb.custom_minimum_size = Vector2(210, 16)
 	_wave_pb.show_percentage = false
 	act_vb.add_child(_wave_pb)
 
 
 func _set_hud_modal_locked(locked: bool) -> void:
-	## Godot 4.7 Modal Focus Trap (per game-ui-ux Gotcha #2):
-	## Prevents keyboard/gamepad focus or mouse clicks from escaping a modal into the HUD behind it!
 	if _hud_root == null:
 		return
 	_hud_root.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if locked else Control.FOCUS_BEHAVIOR_INHERITED
@@ -537,8 +703,12 @@ func _set_hud_modal_locked(locked: bool) -> void:
 
 func enter_gameplay_from_title() -> void:
 	overlays.hide_overlay()
+	_hud_root.visible = true
 	_set_hud_modal_locked(false)
 	_paused = false
+	board_diorama.title_showcase_mode = false
+	board_diorama.xray_slices_enabled = false
+	_sync_overlay_setting_labels()
 	AudioManager.play_sfx("wave_start_drum", "SFX_Tactile", -1.5, 1.1)
 
 
@@ -566,6 +736,7 @@ func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 	sim = SimEngine.new()
 	sim.init_with_data(DataRegistry.get_bundle(), seed_val)
 	board_diorama.sim = sim
+	board_diorama.xray_slices_enabled = false
 
 	_selected_card_uid = -1
 	_dragging_card_uid = -1
@@ -578,7 +749,7 @@ func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 	_tut_slowmo_nudge = false
 	_btn_skip_tut.visible = _tut_enabled
 
-	_push_log("[color=#FF9E2C]Citadel online.[/color] Prep Wave 1 — build or shift!")
+	_push_log("[color=#FF9E2C]Highland Bastion online.[/color] Prep Wave 1 — build or shift!")
 	_rebuild_hand_widgets()
 	_sync_tutorial_highlights()
 	_refresh_all_hud()
@@ -586,9 +757,15 @@ func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 
 	if show_title:
 		_sync_overlay_setting_labels()
+		_hud_root.visible = false
+		board_diorama.title_showcase_mode = true
 		overlays.show_title_screen()
 		_set_hud_modal_locked(true)
+		# Give the live Title Diorama a gentle opening breeze wind eye!
+		board_diorama.spawn_wind_eye(Vector2(180.0, 128.0), 96.0, 0.85, 1.6)
 	else:
+		_hud_root.visible = true
+		board_diorama.title_showcase_mode = false
 		overlays.hide_overlay()
 		_set_hud_modal_locked(false)
 
@@ -598,11 +775,18 @@ func _process(delta: float) -> void:
 		_tick_capture_driver(delta)
 
 	juice.update_juice(delta)
-	var world_root := get_node_or_null("WorldRoot") as Node2D
-	if world_root != null:
-		world_root.position = juice.shake_offset
+	_world_display.position = juice.shake_offset
+	_screen_overlay.position = juice.shake_offset
+	juice.position = juice.shake_offset
 
 	var modal_active := overlays.visible
+	# Keep periodic ambient gust flowing across the Title Screen meadow & stream!
+	if overlays.current_screen == OverlaysUI.ScreenId.TITLE:
+		_title_wind_timer += delta
+		if _title_wind_timer >= 2.8:
+			_title_wind_timer = 0.0
+			board_diorama.spawn_wind_eye(Vector2(randf_range(130.0, 265.0), randf_range(76.0, 156.0)), 86.0, 0.78, 1.5)
+
 	var is_targeting_in_combat := (not modal_active) and (sim.phase == SimEngine.Phase.WAVE_COMBAT) and (_selected_card_uid != -1 or _dragging_card_uid != -1 or _tut_slowmo_nudge)
 	var slowmo_scale := 1.0
 	if is_targeting_in_combat:
@@ -639,6 +823,7 @@ func _process(delta: float) -> void:
 				break
 
 	board_diorama.tick_visuals(delta * (0.35 if is_targeting_in_combat and slowmo_scale < 0.9 else 1.0))
+	_screen_overlay.queue_redraw()
 	_update_hand_layout(delta)
 	_refresh_all_hud()
 
@@ -652,8 +837,6 @@ func _consume_sim_events() -> void:
 			"tower_built":
 				var c_idx := int(ev["cell_idx"])
 				board_diorama.notify_tower_drop(int(ev["tower_id"]))
-				var p := board_diorama.cell_center_iso(c_idx, true)
-				juice.spawn_burst(p, COL_AMBER, 16, 50.0, 160.0)
 				juice.add_trauma(0.24)
 				AudioManager.play_sfx("tower_drop_slam", "SFX_Tactile", 0.0)
 				_push_log("[color=#FF9E2C]Built %s[/color] @ (%d,%d)" % [String(ev["def_id"]), Board6x6.from_idx(c_idx).x, Board6x6.from_idx(c_idx).y])
@@ -664,9 +847,8 @@ func _consume_sim_events() -> void:
 			"tower_merged":
 				var c_idx := int(ev["cell_idx"])
 				board_diorama.notify_tower_drop(int(ev["tower_id"]))
-				var p := board_diorama.cell_center_iso(c_idx, true)
-				juice.spawn_burst(p, ShiftwardTheme.COL_AMBER_LIGHT, 22, 65.0, 195.0)
-				juice.spawn_popup(p + Vector2(0, -48), "MERGE Lv%d!" % int(ev["level"]), ShiftwardTheme.COL_AMBER_LIGHT, 1.25)
+				var sp := world_to_screen(board_diorama.cell_center_iso(c_idx, true))
+				juice.spawn_popup(sp + Vector2(0, -48), "MERGE Lv%d!" % int(ev["level"]), ShiftwardTheme.COL_AMBER_LIGHT, 1.25)
 				juice.trigger_hit_stop(0.025)
 				juice.add_trauma(0.32)
 				AudioManager.play_sfx("tower_merge_fanfare", "SFX_Tactile", 0.5)
@@ -674,9 +856,9 @@ func _consume_sim_events() -> void:
 				need_hand_rebuild = true
 			"rune_applied":
 				var c_idx := int(ev["cell_idx"])
-				var p := board_diorama.cell_center_iso(c_idx, false)
-				juice.spawn_burst(p, COL_AMBER, 12, 40.0, 110.0)
-				juice.spawn_popup(p + Vector2(0, -24), String(ev["rune"]) + " RUNE!", COL_AMBER, 1.1)
+				var wp := board_diorama.cell_center_iso(c_idx, false)
+				board_diorama.spawn_physical_burst(wp, 2.0, COL_AMBER, 8, 28.0, 26.0, 2, 0.45)
+				juice.spawn_popup(world_to_screen(wp) + Vector2(0, -24), String(ev["rune"]) + " RUNE!", COL_AMBER, 1.1)
 				AudioManager.play_sfx("tower_drop_slam", "SFX_Tactile", -1.5)
 				need_hand_rebuild = true
 			"spell_row_blast":
@@ -696,9 +878,6 @@ func _consume_sim_events() -> void:
 				AudioManager.play_sfx("slab_pivot_gear" if is_pivot else "slab_slide_heavy", "SFX_Tactile", 0.5)
 				AudioManager.play_sfx("slab_lock_clunk", "SFX_Tactile", -1.0)
 				juice.add_trauma(0.28)
-				for dest in remap.values():
-					var p := board_diorama.cell_center_iso(int(dest), false)
-					juice.spawn_burst(p, Color("#7F8EA3"), 4, 25.0, 75.0, 2.0, 3.8, 0.32)
 				if _tut_step == 1:
 					_tut_step = 2
 					_tut_slowmo_nudge = false
@@ -711,14 +890,10 @@ func _consume_sim_events() -> void:
 				board_diorama.notify_overclock_cells(oc_cells)
 				var center_sum := Vector2.ZERO
 				for ci in oc_cells:
-					var cp := board_diorama.cell_center_iso(int(ci), true)
-					center_sum += cp
-					juice.spawn_burst(cp + Vector2(0, -18), COL_AMBER, 18, 70.0, 215.0, 3.0, 5.5, 0.55)
-					juice.spawn_shockwave_ring(cp, COL_AMBER, 125.0, 0.48, 5.5)
+					center_sum += board_diorama.cell_center_iso(int(ci), true)
 				if oc_cells.size() > 0:
-					var avg := center_sum / float(oc_cells.size())
-					juice.spawn_shockwave_ring(avg, ShiftwardTheme.COL_AMBER_LIGHT, 195.0, 0.62, 7.0)
-					juice.spawn_popup(avg + Vector2(0, -64), "OVERCLOCK x%.1f!" % mult, ShiftwardTheme.COL_AMBER_LIGHT, 1.55, 48.0, 1.35)
+					var avg_s := world_to_screen(center_sum / float(oc_cells.size()))
+					juice.spawn_popup(avg_s + Vector2(0, -64), "OVERCLOCK x%.1f!" % mult, ShiftwardTheme.COL_AMBER_LIGHT, 1.55, 48.0, 1.35)
 				juice.trigger_hit_stop(0.045)
 				juice.add_trauma(0.62)
 				AudioManager.play_overclock_chime(maxi(0, oc_cells.size() - 3))
@@ -726,20 +901,23 @@ func _consume_sim_events() -> void:
 			"enemy_damaged":
 				var dmg := int(round(float(ev["damage"])))
 				var is_oc := bool(ev["is_overclock"])
-				var pos := board_diorama.grid_to_iso(float(ev["fx"]), float(ev["fy"]), 26.0)
+				var wp := board_diorama.grid_to_iso(float(ev["fx"]), float(ev["fy"]), 10.0)
 				if is_oc or dmg >= 16:
-					juice.spawn_popup(pos, str(dmg) + ("!" if is_oc else ""), ShiftwardTheme.COL_AMBER_LIGHT if is_oc else Color("#FFB366"), 1.2 if is_oc else 0.85, 28.0, 0.62)
+					juice.spawn_popup(world_to_screen(wp), str(dmg) + ("!" if is_oc else ""), ShiftwardTheme.COL_AMBER_LIGHT if is_oc else Color("#FFB366"), 1.2 if is_oc else 0.85, 28.0, 0.62)
 			"enemy_killed":
-				var pos := board_diorama.grid_to_iso(float(ev["fx"]), float(ev["fy"]), 16.0)
+				var wp := board_diorama.grid_to_iso(float(ev["fx"]), float(ev["fy"]), 4.0)
+				var sp := world_to_screen(wp)
 				var is_boss := bool(ev["is_boss"])
-				juice.spawn_burst(pos, COL_AMBER if is_boss else COL_DANGER, 34 if is_boss else 12, 60.0, 200.0)
+				board_diorama.spawn_physical_burst(wp, 3.0, COL_AMBER if is_boss else COL_DANGER, 22 if is_boss else 9, 44.0, 48.0, 0, 0.60)
+				board_diorama.spawn_fire_light(wp, 72.0 if is_boss else 36.0, 3.0 if is_boss else 1.2, 0.65)
 				if is_boss:
+					board_diorama.spawn_wind_eye(wp, 110.0, 1.35, 1.1)
+					board_diorama.spawn_pixel_ring(wp, COL_AMBER, 68.0, 0.65)
 					juice.trigger_hit_stop(0.08)
 					juice.add_trauma(0.75)
-					juice.spawn_shockwave_ring(pos, COL_AMBER, 220.0, 0.70, 8.0)
-					juice.spawn_popup(pos + Vector2(0, -48), "ANCHOR BRUTE SHATTERED!", ShiftwardTheme.COL_AMBER_LIGHT, 1.5, 48.0, 1.5)
+					juice.spawn_popup(sp + Vector2(0, -48), "ANCHOR BRUTE SHATTERED!", ShiftwardTheme.COL_AMBER_LIGHT, 1.5, 48.0, 1.5)
 				if bool(ev.get("gained_shift", false)):
-					juice.spawn_popup(Vector2(120, 560), "+1 SHIFT CHARGE!", COL_TEAL, 1.15, 30.0, 1.1)
+					juice.spawn_popup(Vector2(120, 540), "+1 SHIFT CHARGE!", COL_TEAL, 1.15, 30.0, 1.1)
 					AudioManager.play_sfx("card_morph_shift", "SFX_Tactile", 0.0, 1.25)
 				AudioManager.play_sfx("enemy_shatter", "SFX_Combat", -2.5)
 			"tower_fired":
@@ -757,6 +935,8 @@ func _consume_sim_events() -> void:
 				_push_log("[color=#E63946][b][!] ANCHOR BRUTE SLAMMING ROW %d![/b][/color]" % r)
 			"boss_row_locked":
 				var r := int(ev["row"])
+				var rp := board_diorama.grid_to_iso(3.0, float(r) + 0.5, 2.0)
+				board_diorama.spawn_wind_eye(rp, 95.0, 1.2, 0.95)
 				juice.trigger_hit_stop(0.08)
 				juice.add_trauma(0.65)
 				AudioManager.play_sfx("slab_lock_clunk", "SFX_Tactile", 2.0, 0.65)
@@ -765,7 +945,7 @@ func _consume_sim_events() -> void:
 				juice.trigger_danger_flash(0.95)
 				juice.add_trauma(0.50)
 				AudioManager.play_sfx("core_hit_gong", "SFX_Tactile", 1.0)
-				var gp := board_diorama.cell_center_iso(Board6x6.to_idx(5, 2), false)
+				var gp := world_to_screen(board_diorama.cell_center_iso(Board6x6.to_idx(5, 2), false))
 				juice.spawn_popup(gp + Vector2(0, -48), "-%d CORE HP" % int(ev["damage"]), COL_DANGER, 1.35, 36.0, 1.0)
 				_push_log("[color=#E63946]Core Hit! (-%d HP -> %d/15)[/color]" % [int(ev["damage"]), int(ev["core_hp"])])
 			"wave_cleared":
@@ -801,11 +981,14 @@ func _consume_sim_events() -> void:
 
 
 # ==============================================================================
-# UNIFIED DUAL-CAST INPUT + SCREEN STACK HOTKEYS
+# UNIFIED DUAL-CAST INPUT + SCREEN STACK HOTKEYS + V-KEY 2.15x SLICE X-RAY
 # ==============================================================================
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_V:
+			_toggle_xray_slices()
+			return
 		if event.keycode == KEY_ESCAPE:
 			if overlays.current_screen == OverlaysUI.ScreenId.PAUSE:
 				_close_pause_menu()
@@ -855,10 +1038,11 @@ func _input(event: InputEvent) -> void:
 				_handle_board_hover(event.position)
 
 
-func _handle_board_hover(mouse_pos: Vector2) -> void:
+func _handle_board_hover(mouse_screen_pos: Vector2) -> void:
 	var active_uid := _dragging_card_uid if _dragging_card_uid != -1 else _selected_card_uid
-	board_diorama.active_pointer_pos = mouse_pos
-	var hit := board_diorama.screen_to_hit(mouse_pos)
+	_active_pointer_screen = mouse_screen_pos
+	var world_pos := screen_to_world(mouse_screen_pos)
+	var hit := board_diorama.screen_to_hit(world_pos)
 	var htype := String(hit["type"])
 
 	board_diorama.hover_cell = int(hit["cell_idx"]) if htype == "CELL" else -1
@@ -871,10 +1055,9 @@ func _handle_board_hover(mouse_pos: Vector2) -> void:
 		board_diorama.active_card_dragging = true
 		board_diorama.active_card_def = cdef
 
-		# Update Bezier targeting arrow anchor from the active card widget's top center!
 		for w in _card_widgets:
 			if w.card_uid == active_uid:
-				board_diorama.active_card_origin = w.global_position + Vector2(w.size.x * w.scale.x * 0.5, 6.0)
+				_active_card_origin_screen = w.global_position + Vector2(w.size.x * w.scale.x * 0.5, 6.0)
 				break
 
 		if htype == "RAIL":
@@ -910,15 +1093,15 @@ func _handle_board_hover(mouse_pos: Vector2) -> void:
 			_inspect_cell(int(hit["cell_idx"]))
 
 
-func _try_execute_active_card_at(mouse_pos: Vector2, card_uid: int) -> bool:
-	var hit := board_diorama.screen_to_hit(mouse_pos)
+func _try_execute_active_card_at(mouse_screen_pos: Vector2, card_uid: int) -> bool:
+	var hit := board_diorama.screen_to_hit(screen_to_world(mouse_screen_pos))
 	var htype := String(hit["type"])
 	if htype == "RAIL":
 		var res := sim.play_card_shift(card_uid, SlabShiftEngine.ShiftKind.ROW_SLIDE, int(hit["row"]), int(hit["dir"]))
 		if bool(res.get("ok", false)):
 			_consume_sim_events()
 			return true
-		_show_reject_feedback(mouse_pos, String(res.get("reason", "BLOCKED")))
+		_show_reject_feedback(mouse_screen_pos, String(res.get("reason", "BLOCKED")))
 		return false
 	elif htype == "PIVOT":
 		var pv: Vector2i = hit["pivot"]
@@ -926,14 +1109,14 @@ func _try_execute_active_card_at(mouse_pos: Vector2, card_uid: int) -> bool:
 		if bool(res.get("ok", false)):
 			_consume_sim_events()
 			return true
-		_show_reject_feedback(mouse_pos, String(res.get("reason", "BLOCKED")))
+		_show_reject_feedback(mouse_screen_pos, String(res.get("reason", "BLOCKED")))
 		return false
 	elif htype == "CELL":
 		var res := sim.play_card_build_or_cast(card_uid, int(hit["cell_idx"]))
 		if bool(res.get("ok", false)):
 			_consume_sim_events()
 			return true
-		_show_reject_feedback(mouse_pos, String(res.get("reason", "INVALID")))
+		_show_reject_feedback(mouse_screen_pos, String(res.get("reason", "INVALID")))
 		return false
 	return false
 
@@ -1009,13 +1192,11 @@ func _update_hand_layout(delta: float) -> void:
 		var target_morph := 1.0 if (w.is_selected and _drag_in_shift_zone) else 0.0
 		w.shift_morph = lerpf(w.shift_morph, target_morph, minf(1.0, delta * 14.0))
 
-		# Arced fan parameter (-1..+1 across hand)
 		var norm := 0.0 if n <= 1 else (float(i) / float(n - 1) * 2.0 - 1.0)
-		var fan_rot := norm * 0.065 # gentle tactile tabletop curve (~3.7 deg max)
+		var fan_rot := norm * 0.065
 		var fan_arc_y := norm * norm * 12.0
 
 		if w.card_uid == _dragging_card_uid:
-			# Keep card nestled compactly at bottom-left of pointer while Bezier arrow leads to target!
 			var local_m := mpos - _hand_layer.global_position
 			var target_pos := local_m + Vector2(-114.0, 26.0)
 			w.position = w.position.lerp(target_pos, minf(1.0, delta * 24.0))
@@ -1080,12 +1261,11 @@ func _refresh_all_hud() -> void:
 	elif _paused:
 		_lbl_status_pill.text = "PAUSED (Space to resume)"
 	elif sim.phase == SimEngine.Phase.WAVE_PREP:
-		_lbl_status_pill.text = "PREP — Build, Merge, or Shift (Z = Undo)"
+		_lbl_status_pill.text = "PREP — Build, Merge, Shift | V = 2.15x Slices"
 	else:
 		var alive := sim._count_alive_enemies() + sim._spawn_queue.size()
 		_lbl_status_pill.text = "COMBAT — %d Hostiles | Overclocks: %d" % [alive, int(sim.telemetry["overclock_triggers"])]
 
-	# Live Boss HP Bar Check (Wave 5 Anchor Brute)
 	var boss_alive: Dictionary = {}
 	for e in sim.enemies:
 		if bool(e["alive"]) and bool(e["is_boss"]):
@@ -1101,7 +1281,6 @@ func _refresh_all_hud() -> void:
 	else:
 		_boss_bar_panel.visible = false
 
-	# Wave Intel
 	var wdef: Dictionary = sim.wave_defs[clampi(sim.wave_index - 1, 0, sim.wave_defs.size() - 1)]
 	_lbl_wave_title.text = "WAVE %d: %s" % [sim.wave_index, String(wdef["title"])]
 	var counts: Dictionary = {}
@@ -1123,7 +1302,6 @@ func _refresh_all_hud() -> void:
 		])
 	_lbl_wave_roster.text = "\n".join(lines)
 
-	# Bottom Resource Cluster & Wave Progress Bar
 	_lbl_energy.text = "Energy: %d / %d" % [sim.deck.energy, sim.deck.max_energy]
 	_lbl_shifts.text = "Shifts: %d / %d" % [sim.deck.shift_charges, sim.deck.max_shift_charges]
 	_lbl_piles.text = "Draw: %d  |  Discard: %d  |  Deck: %d" % [sim.deck.draw_pile.size(), sim.deck.discard_pile.size(), sim.deck.master_deck.size()]
@@ -1160,7 +1338,8 @@ func _sync_tutorial_highlights() -> void:
 func _set_default_inspector() -> void:
 	_lbl_inspector.text = (
 		"[color=#FF9E2C][b]TACTICAL INSPECTOR[/b][/color]\n"
-		+ "Hover any [b]Card[/b], [b]Tower[/b], or [b]Slab[/b] for full stats & nested keyword tooltips.\n\n"
+		+ "Hover any [b]Card[/b], [b]Tower[/b], or [b]Slab[/b] for stats.\n"
+		+ "Press [color=#2EE6D6][b]V[/b][/color] anytime for [b]2.15x Pixel Slice X-Ray[/b]!\n\n"
 		+ OverlaysUI.KEYWORD_GLOSSARY["Overclock"] + "\n\n"
 		+ OverlaysUI.KEYWORD_GLOSSARY["Conduit"]
 	)
@@ -1235,6 +1414,14 @@ func _push_log(bbcode_line: String) -> void:
 	_lbl_log.text = "[color=#94A3B8][b]COMBAT LOG[/b][/color]\n" + "\n".join(_combat_log_lines)
 
 
+func _toggle_xray_slices() -> void:
+	board_diorama.xray_slices_enabled = not board_diorama.xray_slices_enabled
+	_sync_overlay_setting_labels()
+	AudioManager.play_sfx("card_morph_shift", "SFX_Tactile", -2.5, 1.35 if board_diorama.xray_slices_enabled else 0.85)
+	if not overlays.visible:
+		_push_log("[color=#2EE6D6]2.15x Pixel Slice X-Ray:[/color] %s" % ("ON" if board_diorama.xray_slices_enabled else "OFF"))
+
+
 func _set_speed(mult: float) -> void:
 	_speed_mult = mult
 	_paused = false
@@ -1268,11 +1455,14 @@ func _toggle_mute() -> void:
 
 
 func _sync_overlay_setting_labels() -> void:
+	if _btn_xray_slices != null and board_diorama != null:
+		_btn_xray_slices.text = "Slices:2.15" if board_diorama.xray_slices_enabled else "Slices:1x"
 	if overlays == null:
 		return
 	overlays.setting_slowmo_label = "Slow-Mo: " + ("0.25x" if _slowmo_setting == 0 else ("PAUSE" if _slowmo_setting == 1 else "OFF"))
 	overlays.setting_shake_label = "Screen Shake: " + ("ON" if juice.shake_enabled else "OFF")
 	overlays.setting_mute_label = "Audio SFX: " + ("OFF" if AudioManager.muted else "ON")
+	overlays.setting_xray_label = "SLICES: 2.15x ON (V)" if (board_diorama != null and board_diorama.xray_slices_enabled) else "PREVIEW 2.15x SLICES (V)"
 
 
 func _on_undo_pressed() -> void:
@@ -1323,10 +1513,10 @@ func _save_viewport_png(filename: String) -> void:
 func _tick_capture_driver(delta: float) -> void:
 	_capture_timer += delta
 	if _capture_mode == "shots":
-		# 8-State Complete Visual Tour (Title -> Prep -> Build -> Shift+Bezier+OC Preview -> BOOM -> Wave 5 Boss -> Illustrated Draft -> Victory!)
+		# 9-State Complete Visual Tour including Live Highland Title, Bayer Overclock Explosion, & 2.15x Slice X-Ray!
 		match _capture_stage:
 			0:
-				if _capture_timer >= 0.40:
+				if _capture_timer >= 0.45:
 					_save_viewport_png("shot_00_title_screen.png")
 					enter_gameplay_from_title()
 					_capture_stage = 1
@@ -1337,7 +1527,7 @@ func _tick_capture_driver(delta: float) -> void:
 					var uid_c01 := _find_hand_uid("C01")
 					_dragging_card_uid = uid_c01
 					_selected_card_uid = uid_c01
-					var cp := board_diorama.cell_center_iso(Board6x6.to_idx(3, 4), true)
+					var cp := world_to_screen(board_diorama.cell_center_iso(Board6x6.to_idx(3, 4), true))
 					_synthetic_mouse_pos = cp
 					_handle_board_hover(cp)
 					_capture_stage = 2
@@ -1357,7 +1547,7 @@ func _tick_capture_driver(delta: float) -> void:
 					var uid_s := _find_row_shift_uid()
 					_dragging_card_uid = uid_s
 					_selected_card_uid = uid_s
-					var hp := board_diorama.get_rail_handle_pos(4, -1)
+					var hp := world_to_screen(board_diorama.get_rail_handle_pos(4, -1))
 					_synthetic_mouse_pos = hp
 					_handle_board_hover(hp)
 					_capture_stage = 3
@@ -1377,34 +1567,43 @@ func _tick_capture_driver(delta: float) -> void:
 			4:
 				if _capture_timer >= 0.14:
 					_save_viewport_png("shot_04_overclock_explosion.png")
-					# Spawn Wave 5 Boss Anchor Brute & Ironclad Golem onto field briefly to verify live Boss HP Bar + enemy sprites!
+					# Spawn Wave 5 Boss Anchor Brute & Ironclad Golem and march Boss clearly onto open lane for 2.15x Slice X-Ray!
 					sim._spawn_enemy("anchor_brute")
 					sim._spawn_enemy("golem")
-					for _t in range(60):
+					for _t in range(135):
 						sim.step(SimEngine.FIXED_DT)
 						_consume_sim_events()
+					board_diorama.xray_slices_enabled = true
+					_sync_overlay_setting_labels()
 					_capture_stage = 5
 					_capture_timer = 0.0
 			5:
-				if _capture_timer >= 0.25:
-					_save_viewport_png("shot_05_boss_combat.png")
-					overlays.show_draft_offer(1, ["C01", "C06", "C09"], sim.card_defs)
-					_set_hud_modal_locked(true)
+				if _capture_timer >= 0.48:
+					_save_viewport_png("shot_05_slice_xray_215x.png")
+					board_diorama.xray_slices_enabled = false
+					_sync_overlay_setting_labels()
 					_capture_stage = 6
 					_capture_timer = 0.0
 			6:
+				if _capture_timer >= 0.45:
+					_save_viewport_png("shot_06_boss_combat.png")
+					overlays.show_draft_offer(1, ["C01", "C06", "C09"], sim.card_defs)
+					_set_hud_modal_locked(true)
+					_capture_stage = 7
+					_capture_timer = 0.0
+			7:
 				if _capture_timer >= 0.35:
-					_save_viewport_png("shot_06_draft_overlay.png")
+					_save_viewport_png("shot_07_draft_overlay.png")
 					sim.telemetry["victory"] = true
 					sim.telemetry["wave_reached"] = 5
 					sim.telemetry["core_hp_end"] = 11
 					sim.telemetry["kills_total"] = 74
 					overlays.show_end_screen(true, sim.telemetry)
-					_capture_stage = 7
+					_capture_stage = 8
 					_capture_timer = 0.0
-			7:
+			8:
 				if _capture_timer >= 0.35:
-					_save_viewport_png("shot_07_victory_scorecard.png")
+					_save_viewport_png("shot_08_victory_scorecard.png")
 					get_tree().quit(0)
 
 	elif _capture_mode == "video":
@@ -1420,25 +1619,28 @@ func _tick_capture_driver(delta: float) -> void:
 			for _t in range(110):
 				sim.step(SimEngine.FIXED_DT)
 				_consume_sim_events()
-		elif f == 36:
+		elif f == 34:
 			var uid_s := _find_row_shift_uid()
 			_dragging_card_uid = uid_s
 			_selected_card_uid = uid_s
-			var hp := board_diorama.get_rail_handle_pos(4, -1)
+			var hp := world_to_screen(board_diorama.get_rail_handle_pos(4, -1))
 			_synthetic_mouse_pos = hp
 			_handle_board_hover(hp)
-		elif f == 86:
+		elif f == 82:
 			var uid_s := _find_row_shift_uid()
 			sim.play_card_shift(uid_s, SlabShiftEngine.ShiftKind.ROW_SLIDE, 4, -1)
 			_cancel_card_selection()
 			_consume_sim_events()
-		elif f == 160:
-			var uid_c02 := _find_hand_uid("C02")
-			if uid_c02 != -1:
-				sim.play_card_build_or_cast(uid_c02, Board6x6.to_idx(4, 4))
-				_consume_sim_events()
+		elif f == 145:
+			# Showcase Boss + Iconic 2.15x Vertical Slice X-Ray Reveal mid-combat!
+			sim._spawn_enemy("anchor_brute")
+			board_diorama.xray_slices_enabled = true
+			_sync_overlay_setting_labels()
+		elif f == 210:
+			board_diorama.xray_slices_enabled = false
+			_sync_overlay_setting_labels()
 
-		var slow := 0.25 if (f >= 36 and f < 86) else 1.0
+		var slow := 0.25 if (f >= 34 and f < 82) else 1.0
 		sim.step((1.0 / 24.0) * slow)
 		_consume_sim_events()
 		board_diorama.tick_visuals(1.0 / 24.0)

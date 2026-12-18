@@ -1,31 +1,44 @@
 class_name BoardDiorama
 extends Node2D
-## 2.5D Isometric Obsidian-Amber Hand-Painted Diorama for SHIFTWARD v0.2.
-## Integrates:
-## - Nano Banana 3 painted volcanic citadel backdrop (bg_citadel_arena.png)
-## - Sculpted 2.5D isometric basalt slabs with brass foundation inlays & molten heat veins
-## - All 10 alpha-verified Nano Banana 3 painted Tower, Enemy, Boss, Core, and Anchor sprites
-## - Squash-and-stretch drop-slam & fire recoil tweens + 2-frame hit-flash tinting
-## - Passive Conduit luminous tethers & blazing Faultline Overclock x3.0-6.0 plasma arcs
-## - Curved Slay-the-Spire-style Bezier targeting arrow from dragged/selected card to Slab or Rail
-## - Dynamic responsive board centering across 16:9, 16:10 (Steam Deck), and 21:9 ultrawide!
+## SHIFTWARD v0.3 — Pure-2D Articulated Voxel Sprite-Stacking Highland Diorama (426x240 Logical Pixel Canvas)
+## Inspired directly by @BeyondTheBoxCN (VX-92 Kestrel):
+## - Renders inside a 426x240 SubViewport upscaled 3x nearest-neighbor (zero blurry anti-aliasing!)
+## - Living 100K-density clustered wildflower meadow + 5-layer pebbled mountain stream (strict water mask)
+## - Unified vector wind field: rolling spring breeze + dynamic slab-shift/Overclock shockwave wind eyes
+##   (Kajiya-Kay golden crests & dark-teal undersides on grass; concentric white-cyan ripples on water!)
+## - Stepped cloud shadows: darken meadow, stream, voxel models, and shift airborne cherry petals
+##   from cool purple-pink in shadow to bright pearl-white in sunlight!
+## - 17 articulated pure-2D voxel slice stacks (bases + rotating turrets, enemies, boss, core, anchor,
+##   cherry blossom trees, highland pines, and red-and-white windsocks with quadratic-spring wind bend!)
+## - Live 2.15x Vertical Slice X-Ray Expansion (toggle via V key or HUD button, plus 1.65x Overclock surge!)
+## - Strict Physical Depth Sorting (depth = y * cos(E) + z * sin(E), ZERO artificial bias — Pitfall #1!)
+## - Dynamic Firelight using EXACT V = m / (1 + 0.68 * m) + world-locked 4x4 Bayer dithering (Pitfall #2!)
 
-const TILE_W: float = 104.0
-const TILE_H: float = 52.0
-const SLAB_DEPTH: float = 20.0
-const FOUNDATION_LIFT: float = 8.0
+const MeadowShader = preload("res://src/shaders/highland_meadow.gdshader")
 
-# Obsidian-Amber Art Direction Palette
-const COL_PATH_TOP := Color("#191F2A")
-const COL_PATH_SIDE_L := Color("#11151E")
-const COL_PATH_SIDE_R := Color("#0C0F16")
-const COL_PATH_EDGE := Color("#2B3547")
-const COL_FOUND_TOP := Color("#28303F")
-const COL_FOUND_SIDE_L := Color("#1B212E")
-const COL_FOUND_SIDE_R := Color("#141923")
-const COL_FOUND_EDGE := Color("#4B5973")
-const COL_ANCHOR_TOP := Color("#343E52")
-const COL_BRASS := Color("#D4A446")
+const WORLD_W: float = 426.0
+const WORLD_H: float = 240.0
+const TILE_W: float = 34.0
+const TILE_H: float = 17.0
+const SLAB_DEPTH: float = 7.0
+const FOUNDATION_LIFT: float = 3.0
+
+# Physical Depth Projection Constants (30-deg elevation: depth = y*cos(E) + z*sin(E))
+const COS_E: float = 0.8660254
+const SIN_E: float = 0.5000000
+
+# Highland Bastion Palette (Moss-Edged Obsidian + Antique Brass harmonizing with Wildflower Meadow!)
+const COL_PATH_TOP := Color("#232B38")
+const COL_PATH_SIDE_L := Color("#161C27")
+const COL_PATH_SIDE_R := Color("#10141D")
+const COL_PATH_EDGE := Color("#3D4B63")
+const COL_FOUND_TOP := Color("#323D50")
+const COL_FOUND_SIDE_L := Color("#212937")
+const COL_FOUND_SIDE_R := Color("#181E29")
+const COL_FOUND_EDGE := Color("#657796")
+const COL_ANCHOR_TOP := Color("#3E4A60")
+const COL_MOSS_TRIM := Color("#4C8A4E")
+const COL_BRASS := Color("#D8A646")
 const COL_AMBER := Color("#FF9E2C")
 const COL_TEAL := Color("#2EE6D6")
 const COL_DANGER := Color("#E63946")
@@ -37,11 +50,36 @@ const PIVOT_COORDS: Array[Vector2i] = [
 	Vector2i(0, 4), Vector2i(1, 4), Vector2i(2, 4), Vector2i(3, 4), Vector2i(4, 4),
 ]
 
+# Static Highland Meadow Perimeter Props (Sakura Trees, Pines, Red-and-White Windsocks!)
+# Placed artistically on meadow banks outside the stream and outside the 6x6 stone viaduct!
+const MEADOW_PROPS: Array[Dictionary] = [
+	{ "id": "sakura_nw1", "model": "prop_sakura_tree", "pos": Vector2(104.0, 50.0), "yaw": 0.25 },
+	{ "id": "sakura_nw2", "model": "prop_sakura_tree", "pos": Vector2(146.0, 34.0), "yaw": 1.40 },
+	{ "id": "sakura_ne1", "model": "prop_sakura_tree", "pos": Vector2(326.0, 48.0), "yaw": 2.15 },
+	{ "id": "sakura_sw1", "model": "prop_sakura_tree", "pos": Vector2(96.0, 146.0), "yaw": 0.85 },
+	{ "id": "sakura_se1", "model": "prop_sakura_tree", "pos": Vector2(318.0, 154.0), "yaw": 3.05 },
+	{ "id": "sakura_title_l", "model": "prop_sakura_tree", "pos": Vector2(46.0, 96.0), "yaw": 1.15 },
+	{ "id": "sakura_title_b", "model": "prop_sakura_tree", "pos": Vector2(72.0, 198.0), "yaw": 2.45 },
+	{ "id": "pine_nw", "model": "prop_pine_tree", "pos": Vector2(124.0, 38.0), "yaw": 0.40 },
+	{ "id": "pine_n", "model": "prop_pine_tree", "pos": Vector2(246.0, 26.0), "yaw": 1.20 },
+	{ "id": "pine_ne", "model": "prop_pine_tree", "pos": Vector2(338.0, 74.0), "yaw": 2.00 },
+	{ "id": "pine_e", "model": "prop_pine_tree", "pos": Vector2(334.0, 126.0), "yaw": 0.65 },
+	{ "id": "pine_sw", "model": "prop_pine_tree", "pos": Vector2(124.0, 168.0), "yaw": 1.80 },
+	{ "id": "pine_se", "model": "prop_pine_tree", "pos": Vector2(288.0, 170.0), "yaw": 2.75 },
+	{ "id": "pine_title_l", "model": "prop_pine_tree", "pos": Vector2(32.0, 56.0), "yaw": 0.90 },
+	{ "id": "windsock_l", "model": "prop_windsock", "pos": Vector2(94.0, 98.0), "yaw": 0.15, "is_windsock": true },
+	{ "id": "windsock_r", "model": "prop_windsock", "pos": Vector2(332.0, 102.0), "yaw": 0.18, "is_windsock": true },
+]
+
 var sim: SimEngine
 var _time: float = 0.0
-var _font: Font
 
-# Interaction / Preview state driven by MainGame
+# 2.15x Vertical Slice X-Ray Expansion Toggle (V key / HUD button!)
+var xray_slices_enabled: bool = false
+var title_showcase_mode: bool = false
+var _xray_stretch: float = 1.0
+
+# Interaction / Preview state driven by MainGame (all in 426x240 logical pixel coords!)
 var hover_cell: int = -1
 var hover_rail_row: int = -1
 var hover_rail_dir: int = 0
@@ -50,8 +88,6 @@ var hover_pivot: Vector2i = Vector2i(-1, -1)
 var active_card_dragging: bool = false
 var active_card_def: Dictionary = {}
 var active_card_is_shift_mode: bool = false
-var active_card_origin: Vector2 = Vector2(640.0, 580.0)
-var active_pointer_pos: Vector2 = Vector2(640.0, 320.0)
 var shift_preview: Dictionary = {}
 var build_preview_ok: bool = false
 var build_preview_merge: bool = false
@@ -62,36 +98,136 @@ var tutorial_highlight_cell: int = -1
 var tutorial_highlight_rail_row: int = -1
 var tutorial_highlight_rail_dir: int = 0
 
-# Smooth visual animation states (purely cosmetic, zero SimEngine impact)
+# Smooth visual animation states
 var _shift_anim_timer: float = 0.0
 var _shift_anim_duration: float = 0.24
 var _shift_anim_offsets: Dictionary = {}
 var _tower_drop_anims: Dictionary = {}
 var _tower_recoil_anims: Dictionary = {}
+var _tower_aim_yaws: Dictionary = {}
+var _enemy_yaws: Dictionary = {}
 var _oc_flash_cells: Dictionary = {}
 var _row_blast_flashes: Array[Dictionary] = []
-var _ambient_embers: Array[Dictionary] = []
+
+# Live Unified Vector Wind Field Shockwave Eyes + Bayer Firelight Sources
+var _wind_eyes: Array[Dictionary] = []     # {pos, radius, max_radius, strength, age, life}
+var _fire_lights: Array[Dictionary] = []   # {pos, radius, intensity, age, life}
+
+# Physical 3D-space Pixel VFX (Strictly sorted by depth = y*cos(E) + z*sin(E), zero bias!)
+var _petals: Array[Dictionary] = []        # Airborne cherry blossom petals (cloud-shadow reactive!)
+var _phys_particles: Array[Dictionary] = [] # Dust puffs, basalt debris, grass clippings, pyro sparks!
+var _water_rings: Array[Dictionary] = []   # Extra crisp expanding pixel shockwaves
+
+# Scene Child Layers inside 426x240 SubViewport
+var _meadow_node: _MeadowQuadNode
+var _meadow_mat: ShaderMaterial
+var _voxel_layer: Node2D
+var _vfx_bucket_nodes: Dictionary = {} # quantized depth_bucket -> _PhysicalVfxBucket
+var _overlay_draw_node: _BoardOverlayDraw
+
+# Persistent Pool of Articulated VoxelStackNodes keyed by string ID
+var _voxel_nodes: Dictionary = {}
+
+
+# Inner UV-mapped Node2D quad for the Highland Meadow & Stream shader (zero Control overhead!)
+class _MeadowQuadNode extends Node2D:
+	func _draw() -> void:
+		var pts := PackedVector2Array([
+			Vector2(0.0, 0.0),
+			Vector2(WORLD_W, 0.0),
+			Vector2(WORLD_W, WORLD_H),
+			Vector2(0.0, WORLD_H),
+		])
+		var uvs := PackedVector2Array([
+			Vector2(0.0, 0.0),
+			Vector2(1.0, 0.0),
+			Vector2(1.0, 1.0),
+			Vector2(0.0, 1.0),
+		])
+		draw_polygon(pts, PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE]), uvs, VoxelStackNode.get_white_tex())
+
+
+# Inner lightweight draw proxy for physical-depth-sorted particles & petals (Pitfall #1!)
+class _PhysicalVfxBucket extends Node2D:
+	var items: Array[Dictionary] = []
+
+	func _draw() -> void:
+		for it in items:
+			var p: Vector2 = it["screen_pos"]
+			var col: Color = it["color"]
+			var sz: float = float(it["size"])
+			var shape: int = int(it["shape"])
+			if shape == 0:
+				# Crisp pixel rectangle (petal / grass clipping / debris chunk)
+				draw_rect(Rect2(floor(p.x), floor(p.y), sz, maxf(1.0, sz - 0.5)), col)
+			elif shape == 1:
+				# Stepped pixel dust puff (3x3 cross or 2x2 block)
+				var px := floorf(p.x)
+				var py := floorf(p.y)
+				draw_rect(Rect2(px - sz * 0.5, py - sz * 0.5, sz, sz), col)
+				if sz >= 3.0:
+					draw_rect(Rect2(px - sz * 0.5 + 1.0, py - sz * 0.5 - 1.0, sz - 2.0, sz + 2.0), col)
+			else:
+				# Crisp 1-2px luminous spark
+				draw_rect(Rect2(floor(p.x), floor(p.y), sz, sz), col)
+
+
+# Inner foreground overlay drawn cleanly ABOVE voxel stacks (projectiles, previews, rail handles!)
+class _BoardOverlayDraw extends Node2D:
+	var owner_diorama: BoardDiorama
+
+	func _draw() -> void:
+		if owner_diorama != null:
+			owner_diorama._draw_foreground_overlay(self)
 
 
 func _ready() -> void:
-	_font = ThemeDB.fallback_font
-	for _i in range(34):
-		_ambient_embers.append({
-			"pos": Vector2(randf_range(160.0, 1120.0), randf_range(60.0, 540.0)),
-			"vel": Vector2(randf_range(-9.0, 9.0), randf_range(-20.0, -7.0)),
-			"sz": randf_range(1.3, 2.9),
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	z_index = -500
+
+	# 1. Living Highland Wildflower Meadow + 5-Layer Pebbled Mountain Stream Shader Backdrop!
+	_meadow_node = _MeadowQuadNode.new()
+	_meadow_node.name = "HighlandMeadowBackdrop"
+	_meadow_node.z_as_relative = false
+	_meadow_node.z_index = -1000
+	_meadow_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_meadow_mat = ShaderMaterial.new()
+	_meadow_mat.shader = MeadowShader
+	_meadow_mat.set_shader_parameter("world_size", Vector2(WORLD_W, WORLD_H))
+	_meadow_node.material = _meadow_mat
+	add_child(_meadow_node)
+
+	# 2. Voxel Stack & Physical Depth Container (depth = y*cos(E) + z*sin(E) mapped to z_index!)
+	_voxel_layer = Node2D.new()
+	_voxel_layer.name = "VoxelDepthLayer"
+	_voxel_layer.z_as_relative = false
+	_voxel_layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(_voxel_layer)
+
+	# 3. Foreground Tactical Overlay (Projectiles, Ghost Paths, Rail Handles, Tutorial Reticle)
+	_overlay_draw_node = _BoardOverlayDraw.new()
+	_overlay_draw_node.name = "TacticalForegroundOverlay"
+	_overlay_draw_node.owner_diorama = self
+	_overlay_draw_node.z_as_relative = false
+	_overlay_draw_node.z_index = 2200
+	_overlay_draw_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(_overlay_draw_node)
+
+	# Seed 36 drifting airborne cherry blossom petals across the highland valley!
+	for _i in range(36):
+		_petals.append({
+			"x": randf_range(20.0, WORLD_W - 20.0),
+			"y": randf_range(16.0, WORLD_H - 20.0),
+			"z": randf_range(6.0, 34.0),
+			"vz": randf_range(-2.2, -0.7),
 			"phase": randf() * TAU,
+			"sz": 2.0 if randf() > 0.45 else 1.5,
 		})
 
 
 func get_board_origin() -> Vector2:
-	var vp := get_viewport_rect().size
-	if vp.x <= 1.0 or vp.y <= 1.0:
-		return Vector2(640.0, 148.0)
-	# Center horizontally; vertically center in the playable strip between Top Bar (52px) and Bottom Dock (192px)
-	var play_h := vp.y - 52.0 - 192.0
-	var oy := 52.0 + play_h * 0.5 - 134.0
-	return Vector2(vp.x * 0.5, maxf(118.0, oy))
+	# Centered inside the 426x240 logical pixel canvas, balanced cleanly between HUD bars!
+	return Vector2(213.0, 44.0)
 
 
 func grid_to_iso(fx: float, fy: float, elevation: float = 0.0) -> Vector2:
@@ -118,26 +254,149 @@ func cell_center_iso(cell_idx: int, lift: bool = true) -> Vector2:
 
 func get_rail_handle_pos(row: int, dir: int) -> Vector2:
 	if dir < 0:
-		return grid_to_iso(-0.46, float(row) + 0.5, 4.0)
-	return grid_to_iso(6.46, float(row) + 0.5, 4.0)
+		return grid_to_iso(-0.48, float(row) + 0.5, 2.0)
+	return grid_to_iso(6.48, float(row) + 0.5, 2.0)
 
 
 func get_pivot_handle_pos(px: int, py: int) -> Vector2:
-	return grid_to_iso(float(px) + 1.0, float(py) + 1.0, FOUNDATION_LIFT + 2.0)
+	return grid_to_iso(float(px) + 1.0, float(py) + 1.0, FOUNDATION_LIFT + 1.0)
 
 
-func screen_to_hit(local_pos: Vector2) -> Dictionary:
+func phys_depth_z_index(ground_y: float, z_height: float) -> int:
+	## @BeyondTheBoxCN Anti-Pitfall #1: Strict physical depth formula with ZERO artificial bias!
+	## depth = y * cos(E) + z * sin(E)
+	var depth := ground_y * COS_E + z_height * SIN_E
+	return clampi(int(round(depth * 5.0)), -350, 2000)
+
+
+func _cpu_value_noise(px: Vector2) -> float:
+	var i := Vector2(floor(px.x), floor(px.y))
+	var f := px - i
+	var u := Vector2(f.x * f.x * (3.0 - 2.0 * f.x), f.y * f.y * (3.0 - 2.0 * f.y))
+	var a := _cpu_hash21(i)
+	var b := _cpu_hash21(i + Vector2(1.0, 0.0))
+	var c := _cpu_hash21(i + Vector2(0.0, 1.0))
+	var d := _cpu_hash21(i + Vector2(1.0, 1.0))
+	return lerpf(lerpf(a, b, u.x), lerpf(c, d, u.x), u.y)
+
+
+func _cpu_hash21(p: Vector2) -> float:
+	var q := Vector2(fposmod(p.x * 234.34, 1.0), fposmod(p.y * 435.345, 1.0))
+	var d := q.x * (q.x + 34.23) + q.y * (q.y + 34.23)
+	q += Vector2(d, d)
+	return fposmod(q.x * q.y, 1.0)
+
+
+func sample_cloud_shadow(world_px: Vector2) -> float:
+	## Matches highland_meadow.gdshader cloud_shadow_at() so airborne cherry petals & voxel models
+	## step into cool purple-pink / alpine blue-shadow in exact lockstep with the ground clouds!
+	var cp := world_px * 0.0115 + Vector2(-_time * 0.055, _time * 0.022)
+	var n := _cpu_value_noise(cp) * 0.68 + _cpu_value_noise(cp * 2.15 + Vector2(4.7, 1.9)) * 0.32
+	return 1.0 if n >= 0.61 else 0.0
+
+
+func sample_wind_vector(world_px: Vector2) -> Vector2:
+	## Matches highland_meadow.gdshader unified vector wind field for quadratic-spring trees, windsocks & petals!
+	var breeze_phase := world_px.x * 0.036 + world_px.y * 0.028 - _time * 2.55
+	var breeze_wave := 0.5 + 0.5 * sin(breeze_phase + _cpu_value_noise(world_px * 0.04) * 2.2)
+	var w := Vector2(1.0, 0.32) * (0.45 + 0.75 * breeze_wave)
+	for eye in _wind_eyes:
+		var epos: Vector2 = eye["pos"]
+		var r := maxf(1.0, float(eye["radius"]))
+		var str_v := float(eye["strength"])
+		var dvec := world_px - epos
+		var iso_d := Vector2(dvec.x, dvec.y * 1.85)
+		var dist := iso_d.length()
+		if dist < r * 1.6 and dist > 0.01:
+			var dir := iso_d / dist
+			var swirl := Vector2(-dir.y, dir.x) * 0.42 + dir * 0.88
+			var falloff := clampf(1.0 - dist / (r * 1.5), 0.0, 1.0)
+			w += swirl * falloff * str_v * 2.4
+	return w
+
+
+func sample_firelight_irradiance(world_px: Vector2) -> float:
+	var m := 0.0
+	for fl in _fire_lights:
+		var fpos: Vector2 = fl["pos"]
+		var r := maxf(1.0, float(fl["radius"]))
+		var d := (world_px - fpos) * Vector2(1.0, 1.75)
+		var falloff := clampf(1.0 - d.length() / r, 0.0, 1.0)
+		m += falloff * falloff * float(fl["intensity"])
+	return m
+
+
+func spawn_wind_eye(world_px: Vector2, max_radius: float = 52.0, strength: float = 1.0, life: float = 0.85) -> void:
+	if _wind_eyes.size() >= 4:
+		_wind_eyes.pop_front()
+	_wind_eyes.append({
+		"pos": world_px,
+		"radius": 6.0,
+		"max_radius": max_radius,
+		"strength": strength,
+		"max_strength": strength,
+		"age": 0.0,
+		"life": life,
+	})
+
+
+func spawn_fire_light(world_px: Vector2, radius: float = 58.0, intensity: float = 2.4, life: float = 0.70) -> void:
+	if _fire_lights.size() >= 4:
+		_fire_lights.pop_front()
+	_fire_lights.append({
+		"pos": world_px,
+		"radius": radius,
+		"intensity": intensity,
+		"max_intensity": intensity,
+		"age": 0.0,
+		"life": life,
+	})
+
+
+func spawn_physical_burst(world_px: Vector2, z_start: float, color: Color, count: int = 10, speed_xy: float = 34.0, speed_z: float = 38.0, shape: int = 0, life: float = 0.55) -> void:
+	## Spawns true 3D-space pixel particles (x, y, z) sorted strictly at depth = y*cos(E) + z*sin(E)!
+	for _i in range(count):
+		if _phys_particles.size() > 200:
+			_phys_particles.pop_front()
+		var a := randf() * TAU
+		var s := randf_range(speed_xy * 0.35, speed_xy)
+		_phys_particles.append({
+			"x": world_px.x + randf_range(-2.0, 2.0),
+			"y": world_px.y + randf_range(-1.5, 1.5),
+			"z": maxf(0.5, z_start + randf_range(-1.0, 2.5)),
+			"vx": cos(a) * s,
+			"vy": sin(a) * s * 0.55,
+			"vz": randf_range(speed_z * 0.4, speed_z),
+			"color": color,
+			"size": 2.0 if shape != 1 else randf_range(2.0, 3.5),
+			"shape": shape,
+			"age": 0.0,
+			"life": life * randf_range(0.75, 1.25),
+		})
+
+
+func spawn_pixel_ring(world_px: Vector2, color: Color, max_r: float = 42.0, life: float = 0.45) -> void:
+	_water_rings.append({
+		"pos": world_px,
+		"color": color,
+		"max_r": max_r,
+		"age": 0.0,
+		"life": life,
+	})
+
+
+func screen_to_hit(world_pos: Vector2) -> Dictionary:
 	if sim == null:
 		return { "type": "NONE" }
 
-	# 1. Rail Handles (rows 0, 1, 3, 4, 5) — 54px generous tactile hit zone
-	var best_rail_d := 27.0
+	# 1. Rail Handles (rows 0, 1, 3, 4, 5) — generous 10px logical radius (~30px on 1280x720!)
+	var best_rail_d := 10.5
 	var hit_row := -1
 	var hit_dir := 0
 	for r: int in [0, 1, 3, 4, 5]:
 		for d: int in [-1, 1]:
 			var hp := get_rail_handle_pos(r, d)
-			var dist := local_pos.distance_to(hp)
+			var dist := world_pos.distance_to(hp)
 			if dist < best_rail_d:
 				best_rail_d = dist
 				hit_row = r
@@ -149,11 +408,11 @@ func screen_to_hit(local_pos: Vector2) -> Dictionary:
 	var sv := String(active_card_def.get("shift_vector", ""))
 	var show_pivots := active_card_dragging and (sv == "PIVOT_2X2" or sv == "ANY")
 	if show_pivots:
-		var best_p_d := 22.0
+		var best_p_d := 8.5
 		var best_pv := Vector2i(-1, -1)
 		for pv in PIVOT_COORDS:
 			var pp := get_pivot_handle_pos(pv.x, pv.y)
-			var dist := local_pos.distance_to(pp)
+			var dist := world_pos.distance_to(pp)
 			if dist < best_p_d:
 				best_p_d = dist
 				best_pv = pv
@@ -162,15 +421,15 @@ func screen_to_hit(local_pos: Vector2) -> Dictionary:
 
 	# 3. 6x6 Isometric Slabs (reverse painter check)
 	var best_cell := -1
-	var best_score := 1.05
+	var best_score := 1.08
 	for y in range(Board6x6.SIZE - 1, -1, -1):
 		for x in range(Board6x6.SIZE - 1, -1, -1):
 			var idx := Board6x6.to_idx(x, y)
 			var center := cell_center_iso(idx, true)
-			var dx := absf(local_pos.x - center.x) / (TILE_W * 0.5)
-			var dy := absf(local_pos.y - center.y) / (TILE_H * 0.5)
+			var dx := absf(world_pos.x - center.x) / (TILE_W * 0.5)
+			var dy := absf(world_pos.y - center.y) / (TILE_H * 0.5)
 			var manhattan := dx + dy
-			if manhattan <= 1.04 and manhattan < best_score:
+			if manhattan <= 1.06 and manhattan < best_score:
 				best_score = manhattan
 				best_cell = idx
 	if best_cell != -1:
@@ -181,6 +440,8 @@ func screen_to_hit(local_pos: Vector2) -> Dictionary:
 
 func notify_shift_executed(remap: Dictionary) -> void:
 	_shift_anim_offsets.clear()
+	var avg_pos := Vector2.ZERO
+	var count := 0
 	for old_i in remap.keys():
 		var new_i := int(remap[old_i])
 		var old_c := Board6x6.from_idx(int(old_i))
@@ -190,28 +451,69 @@ func notify_shift_executed(remap: Dictionary) -> void:
 		var p_old := grid_to_iso(float(new_c.x + dx) + 0.5, float(new_c.y + dy) + 0.5, 0.0)
 		var p_new := grid_to_iso(float(new_c.x) + 0.5, float(new_c.y) + 0.5, 0.0)
 		_shift_anim_offsets[new_i] = p_old - p_new
+		avg_pos += p_new
+		count += 1
+		# Spawn ground-level dust & grass clippings (z=1..3 -> physical depth keeps them behind tower crowns!)
+		spawn_physical_burst(p_new, 1.5, Color("#7A889B"), 3, 22.0, 18.0, 1, 0.42)
+		spawn_physical_burst(p_new, 1.0, Color("#5AA64E"), 2, 26.0, 22.0, 0, 0.48)
+	if count > 0:
+		var ctr := avg_pos / float(count)
+		# Trigger a unified vector wind shockwave eye that ripples grass AND mountain stream!
+		spawn_wind_eye(ctr, 76.0, 1.05, 0.95)
 	_shift_anim_timer = _shift_anim_duration
 
 
 func notify_tower_drop(tower_id: int) -> void:
 	_tower_drop_anims[tower_id] = 1.0
+	if sim != null and sim.towers.has(tower_id):
+		var c_idx := int(sim.towers[tower_id]["cell_idx"])
+		var p := cell_center_iso(c_idx, true)
+		spawn_wind_eye(p, 46.0, 0.85, 0.65)
+		spawn_physical_burst(p, 2.0, COL_AMBER, 10, 32.0, 34.0, 0, 0.48)
+		spawn_physical_burst(p, 1.0, Color("#8D99AE"), 6, 22.0, 14.0, 1, 0.40)
 
 
 func notify_tower_recoil(tower_id: int) -> void:
 	_tower_recoil_anims[tower_id] = 1.0
+	if sim != null and sim.towers.has(tower_id):
+		var t: Dictionary = sim.towers[tower_id]
+		var p := cell_center_iso(int(t["cell_idx"]), true)
+		if String(t["tag"]) == "PYRO" or float(t["overclock_timer"]) > 0.0:
+			spawn_fire_light(p, 44.0, 1.65, 0.35)
 
 
 func notify_overclock_cells(cells: PackedInt32Array) -> void:
+	var sum_p := Vector2.ZERO
 	for c in cells:
-		_oc_flash_cells[int(c)] = 1.25
+		_oc_flash_cells[int(c)] = 1.35
+		var p := cell_center_iso(int(c), true)
+		sum_p += p
+		spawn_fire_light(p, 68.0, 3.2, 1.15)
+		spawn_physical_burst(p, 4.0, COL_AMBER, 12, 46.0, 52.0, 2, 0.62)
+		spawn_pixel_ring(p, COL_AMBER, 44.0, 0.48)
+	if cells.size() > 0:
+		var avg := sum_p / float(cells.size())
+		# Massive counter-rotating wind eye + honey-gold Bayer firelight across the valley & stream!
+		spawn_wind_eye(avg, 118.0, 1.35, 1.25)
+		spawn_fire_light(avg, 96.0, 3.6, 1.35)
+		spawn_pixel_ring(avg, COL_OC_GOLD, 68.0, 0.62)
 
 
 func notify_row_blast(row: int) -> void:
 	_row_blast_flashes.append({ "row": row, "timer": 0.48 })
+	var p_mid := grid_to_iso(3.0, float(row) + 0.5, 2.0)
+	spawn_fire_light(p_mid, 88.0, 3.4, 0.72)
+	spawn_wind_eye(p_mid, 84.0, 1.1, 0.85)
+	for x in range(6):
+		var cp := grid_to_iso(float(x) + 0.5, float(row) + 0.5, 2.0)
+		spawn_physical_burst(cp, 2.5, Color("#FF7422"), 4, 30.0, 40.0, 2, 0.46)
 
 
 func tick_visuals(dt: float) -> void:
 	_time += dt
+	var target_xray := 2.15 if xray_slices_enabled else 1.0
+	_xray_stretch = lerpf(_xray_stretch, target_xray, minf(1.0, dt * 10.0))
+
 	if _shift_anim_timer > 0.0:
 		_shift_anim_timer = maxf(0.0, _shift_anim_timer - dt)
 
@@ -235,77 +537,395 @@ func tick_visuals(dt: float) -> void:
 		if float(_row_blast_flashes[i]["timer"]) <= 0.0:
 			_row_blast_flashes.remove_at(i)
 
-	var vp := get_viewport_rect().size
-	for emb in _ambient_embers:
-		var p: Vector2 = Vector2(emb["pos"]) + Vector2(emb["vel"]) * dt
-		if p.y < 52.0:
-			p.y = maxf(460.0, vp.y - 180.0)
-			p.x = randf_range(180.0, maxf(900.0, vp.x - 180.0))
-		emb["pos"] = p
+	# Update Wind Eyes
+	for i in range(_wind_eyes.size() - 1, -1, -1):
+		var eye: Dictionary = _wind_eyes[i]
+		eye["age"] = float(eye["age"]) + dt
+		var t := clampf(float(eye["age"]) / maxf(0.01, float(eye["life"])), 0.0, 1.0)
+		eye["radius"] = lerpf(8.0, float(eye["max_radius"]), 1.0 - pow(1.0 - t, 2.2))
+		eye["strength"] = float(eye["max_strength"]) * (1.0 - t)
+		if t >= 1.0:
+			_wind_eyes.remove_at(i)
 
+	# Update Fire Lights
+	for i in range(_fire_lights.size() - 1, -1, -1):
+		var fl: Dictionary = _fire_lights[i]
+		fl["age"] = float(fl["age"]) + dt
+		var t := clampf(float(fl["age"]) / maxf(0.01, float(fl["life"])), 0.0, 1.0)
+		fl["intensity"] = float(fl["max_intensity"]) * (1.0 - t * t)
+		if t >= 1.0:
+			_fire_lights.remove_at(i)
+
+	# Update Pixel Shockwave Rings
+	for i in range(_water_rings.size() - 1, -1, -1):
+		var r: Dictionary = _water_rings[i]
+		r["age"] = float(r["age"]) + dt
+		if float(r["age"]) >= float(r["life"]):
+			_water_rings.remove_at(i)
+
+	# Update Airborne Cherry Blossom Petals (driven by Unified Vector Wind Field!)
+	for pt in _petals:
+		var px := float(pt["x"])
+		var py := float(pt["y"])
+		var pz := float(pt["z"])
+		var w := sample_wind_vector(Vector2(px, py))
+		var flutter := sin(_time * 4.2 + float(pt["phase"])) * 7.5
+		px += (w.x * 20.0 + flutter) * dt
+		py += (w.y * 12.0 + 3.0) * dt
+		pz += (float(pt["vz"]) + cos(_time * 3.1 + float(pt["phase"])) * 2.2) * dt
+		if px > WORLD_W + 10.0 or py > WORLD_H + 10.0 or pz <= 0.5:
+			# Respawn gently from one of the Sakura tree canopies!
+			var src: Dictionary = MEADOW_PROPS[randi() % 7]
+			var sp: Vector2 = src["pos"]
+			px = sp.x + randf_range(-12.0, 12.0)
+			py = sp.y + randf_range(-6.0, 6.0)
+			pz = randf_range(16.0, 26.0)
+		pt["x"] = px
+		pt["y"] = py
+		pt["z"] = pz
+
+	# Update Physical 3D-space Particles (debris, dust puffs, grass clippings, sparks)
+	for i in range(_phys_particles.size() - 1, -1, -1):
+		var p: Dictionary = _phys_particles[i]
+		p["age"] = float(p["age"]) + dt
+		if float(p["age"]) >= float(p["life"]):
+			_phys_particles.remove_at(i)
+			continue
+		var vx := float(p["vx"])
+		var vy := float(p["vy"])
+		var vz := float(p["vz"]) - 92.0 * dt
+		var x := float(p["x"]) + vx * dt
+		var y := float(p["y"]) + vy * dt
+		var z := float(p["z"]) + vz * dt
+		if z < 0.5:
+			z = 0.5
+			vz = absf(vz) * 0.35
+			vx *= 0.65
+			vy *= 0.65
+		p["x"] = x
+		p["y"] = y
+		p["z"] = z
+		p["vx"] = vx
+		p["vy"] = vy
+		p["vz"] = vz
+
+	_push_meadow_shader_uniforms()
+	_sync_articulated_voxel_scene(dt)
+	_sync_physical_vfx_buckets()
 	queue_redraw()
+	if _overlay_draw_node != null:
+		_overlay_draw_node.queue_redraw()
+
+
+func _push_meadow_shader_uniforms() -> void:
+	if _meadow_mat == null:
+		return
+	_meadow_mat.set_shader_parameter("sim_time", _time)
+
+	# Gather up to 4 live wind eyes (plus gentle ambient swirl near active Overclock towers)
+	var eye_slots: Array[Vector4] = [
+		Vector4(-999.0, -999.0, 1.0, 0.0),
+		Vector4(-999.0, -999.0, 1.0, 0.0),
+		Vector4(-999.0, -999.0, 1.0, 0.0),
+		Vector4(-999.0, -999.0, 1.0, 0.0),
+	]
+	var ei := 0
+	for eye in _wind_eyes:
+		if ei < 4:
+			var ep: Vector2 = eye["pos"]
+			eye_slots[ei] = Vector4(ep.x, ep.y, float(eye["radius"]), float(eye["strength"]))
+			ei += 1
+
+	# Gather up to 4 live firelight sources (explicit explosions + warm persistent glow from Core & Pyro towers!)
+	var fire_slots: Array[Vector4] = [
+		Vector4(-999.0, -999.0, 1.0, 0.0),
+		Vector4(-999.0, -999.0, 1.0, 0.0),
+		Vector4(-999.0, -999.0, 1.0, 0.0),
+		Vector4(-999.0, -999.0, 1.0, 0.0),
+	]
+	var fi := 0
+	for fl in _fire_lights:
+		if fi < 4:
+			var fp: Vector2 = fl["pos"]
+			fire_slots[fi] = Vector4(fp.x, fp.y, float(fl["radius"]), float(fl["intensity"]))
+			fi += 1
+	# Subtle warm campfire-gold aura from the Bastion Core Citadel on the nearby highland grass!
+	if fi < 4 and sim != null:
+		var core_p := cell_center_iso(Board6x6.to_idx(Board6x6.GOAL_CELL.x, Board6x6.GOAL_CELL.y), false)
+		fire_slots[fi] = Vector4(core_p.x, core_p.y, 44.0, 0.85 + 0.15 * sin(_time * 3.8))
+		fi += 1
+	# Warm Pyro / Overclock tower glow onto nearby grass/stream
+	if fi < 4 and sim != null:
+		for tid in sim.towers.keys():
+			if fi >= 4:
+				break
+			var t: Dictionary = sim.towers[tid]
+			if float(t["overclock_timer"]) > 0.0 or String(t["tag"]) == "PYRO":
+				var tp := cell_center_iso(int(t["cell_idx"]), true)
+				var inten := 2.4 if float(t["overclock_timer"]) > 0.0 else 0.72
+				fire_slots[fi] = Vector4(tp.x, tp.y, 52.0 if inten > 1.5 else 34.0, inten)
+				fi += 1
+
+	for k in range(4):
+		_meadow_mat.set_shader_parameter("wind_eye_%d" % k, eye_slots[k])
+		_meadow_mat.set_shader_parameter("fire_light_%d" % k, fire_slots[k])
+
+
+func _get_or_create_voxel(key: String, model_name: String) -> VoxelStackNode:
+	var node: VoxelStackNode = _voxel_nodes.get(key) as VoxelStackNode
+	if node == null:
+		node = VoxelStackNode.new()
+		node.name = "Vox_" + key
+		_voxel_layer.add_child(node)
+		_voxel_nodes[key] = node
+	node.setup_model(model_name)
+	node.visible = true
+	return node
+
+
+func _sync_articulated_voxel_scene(dt: float) -> void:
+	if sim == null:
+		return
+	var active_keys: Dictionary = {}
+
+	# 1. Perimeter Living Highland Meadow Props (Sakura Trees, Pines, Red-and-White Windsocks!)
+	for prop in MEADOW_PROPS:
+		var pid := String(prop["id"])
+		var mname := String(prop["model"])
+		var ppos: Vector2 = prop["pos"]
+		var is_sock := bool(prop.get("is_windsock", false))
+		var wind := sample_wind_vector(ppos)
+		var cloud := sample_cloud_shadow(ppos)
+		var fm := sample_firelight_irradiance(ppos)
+		var base_yaw := float(prop["yaw"])
+		# Windsock physically points along the live vector wind direction AND flutters!
+		var yaw := (atan2(wind.y, wind.x) + sin(_time * 7.0 + ppos.x) * 0.14) if is_sock else base_yaw
+		# Quadratic-spring sway deflection (roots fixed at z=0, canopy/flag bends gracefully!)
+		var bend := wind * (3.6 if is_sock else 2.2) + Vector2(sin(_time * 3.2 + ppos.x * 0.1) * 0.65, 0.0)
+		var vn := _get_or_create_voxel(pid, mname)
+		vn.update_state(ppos, phys_depth_z_index(ppos.y, 0.0), yaw, _xray_stretch, bend, cloud, fm)
+		active_keys[pid] = true
+
+	# 2. Anchor Keystone Landmark
+	var anc_idx := Board6x6.to_idx(Board6x6.ANCHOR_CELL.x, Board6x6.ANCHOR_CELL.y)
+	var anc_pos := cell_center_iso(anc_idx, true) + Vector2(0.0, 2.0)
+	var v_anc := _get_or_create_voxel("landmark_anchor", "landmark_anchor")
+	v_anc.update_state(
+		anc_pos,
+		phys_depth_z_index(anc_pos.y, 2.0),
+		0.45,
+		_xray_stretch,
+		Vector2.ZERO,
+		sample_cloud_shadow(anc_pos),
+		sample_firelight_irradiance(anc_pos)
+	)
+	active_keys["landmark_anchor"] = true
+
+	# 3. Floating Rotating Radiant Bastion Core Citadel Landmark
+	var core_idx := Board6x6.to_idx(Board6x6.GOAL_CELL.x, Board6x6.GOAL_CELL.y)
+	var core_pos := cell_center_iso(core_idx, false) + Vector2(0.0, 1.0)
+	var v_core := _get_or_create_voxel("landmark_core", "landmark_core")
+	var core_bob := sin(_time * 2.8) * 1.4
+	var core_oc := 0.35 + 0.15 * sin(_time * 4.0)
+	v_core.update_state(
+		core_pos + Vector2(0.0, core_bob),
+		phys_depth_z_index(core_pos.y, 3.0),
+		_time * 0.55,
+		_xray_stretch,
+		Vector2.ZERO,
+		sample_cloud_shadow(core_pos),
+		sample_firelight_irradiance(core_pos),
+		core_oc
+	)
+	active_keys["landmark_core"] = true
+
+	# 4. Articulated 2-Part Towers (Fixed Octagonal Base + Independently Rotating Turret tracking enemies!)
+	for tid in sim.towers.keys():
+		var t: Dictionary = sim.towers[tid]
+		var c_idx := int(t["cell_idx"])
+		var def_id := String(t["def_id"])
+		var pos := cell_center_iso(c_idx, true) + Vector2(0.0, 1.5)
+		var is_oc := float(t["overclock_timer"]) > 0.0
+		var drop := float(_tower_drop_anims.get(tid, 0.0))
+		var recoil := float(_tower_recoil_anims.get(tid, 0.0))
+		var drop_y := drop * drop * 14.0
+		var sx := 1.0 + recoil * 0.12 + (0.14 * sin(drop * PI) if drop > 0.0 else 0.0)
+		var sy := 1.0 - recoil * 0.10 - (0.11 * sin(drop * PI) if drop > 0.0 else 0.0)
+		var squash := Vector2(sx, sy)
+
+		# Overclock triggers dramatic automatic 1.65x vertical slice surge (or 2.15x in X-Ray Mode!)
+		var t_stretch := maxf(_xray_stretch, 1.65 if is_oc else 1.0)
+		var cloud := sample_cloud_shadow(pos)
+		var fm := sample_firelight_irradiance(pos)
+		var oc_val := (0.85 + 0.15 * sin(_time * 14.0)) if is_oc else 0.0
+
+		# Part A: Fixed Octagonal Tower Base Plinth
+		var k_base := "tower_%d_base" % int(tid)
+		var m_base := "tower_%s_base" % def_id
+		var vb := _get_or_create_voxel(k_base, m_base)
+		var base_screen := pos + Vector2(0.0, -drop_y)
+		vb.update_state(base_screen, phys_depth_z_index(pos.y, 1.0), 0.785, t_stretch, Vector2.ZERO, cloud, fm, oc_val * 0.45, 0.0, 0.0, squash)
+		active_keys[k_base] = true
+
+		# Part B: Articulated Rotating Turret (tracks live closest enemy, spins slowly on idle!)
+		var target_yaw := float(_tower_aim_yaws.get(tid, 0.55))
+		if def_id == "T04" or def_id == "T07":
+			# Tesla & Cryo spires rotate majestically on idle, faster during Overclock!
+			target_yaw += dt * (2.4 if is_oc else 0.85)
+		else:
+			# Ballista & Trebuchet physically aim at nearest live enemy!
+			var tc := Board6x6.from_idx(c_idx)
+			var best_d := 999.0
+			var found_e := false
+			for e in sim.enemies:
+				if not bool(e["alive"]):
+					continue
+				var ex := float(e["fx"]) - (float(tc.x) + 0.5)
+				var ey := float(e["fy"]) - (float(tc.y) + 0.5)
+				var d := ex * ex + ey * ey
+				if d < best_d:
+					best_d = d
+					var screen_dir := grid_to_iso(float(e["fx"]), float(e["fy"]), 0.0) - pos
+					target_yaw = atan2(screen_dir.y / 0.56, screen_dir.x)
+					found_e = true
+			if not found_e:
+				target_yaw = 0.58 + sin(_time * 0.9 + float(tid)) * 0.35
+		var cur_yaw := float(_tower_aim_yaws.get(tid, target_yaw))
+		cur_yaw = lerp_angle(cur_yaw, target_yaw, minf(1.0, dt * 10.0))
+		_tower_aim_yaws[tid] = cur_yaw
+
+		var k_tur := "tower_%d_turret" % int(tid)
+		var m_tur := "tower_%s_turret" % def_id
+		var vt := _get_or_create_voxel(k_tur, m_tur)
+		var base_h := float(vb.slice_sz - 1)
+		var tur_lift := base_h * t_stretch
+		var recoil_off := Vector2(-cos(cur_yaw), -sin(cur_yaw) * 0.56) * (recoil * 2.2)
+		var tur_screen := base_screen + Vector2(0.0, -tur_lift) + recoil_off
+		# Strictly physical depth z = base_h -> Turret ALWAYS renders cleanly above ground dust!
+		vt.update_state(tur_screen, phys_depth_z_index(pos.y, base_h + 1.0), cur_yaw, t_stretch, Vector2.ZERO, cloud, fm, oc_val, 0.0, 0.0, squash)
+		active_keys[k_tur] = true
+
+	# 5. Voxel Enemies & Mini-Boss Anchor Brute (facing live march heading!)
+	for e in sim.enemies:
+		if not bool(e["alive"]):
+			continue
+		var eid := int(e["id"])
+		var def_id := String(e["def_id"])
+		var fx := float(e["fx"])
+		var fy := float(e["fy"])
+		var pos := grid_to_iso(fx, fy, 1.0)
+		var bob := absf(sin(float(e["bob_phase"]))) * 1.8
+		var flashed := 1.0 if float(e["hit_flash"]) > 0.0 else 0.0
+		var chilled := 1.0 if float(e["slow_timer"]) > 0.0 else 0.0
+
+		# Compute smooth heading along live BFS path
+		var target_eyaw := float(_enemy_yaws.get(eid, 0.45))
+		var wp_idx := int(e.get("wp_idx", 0))
+		if wp_idx < sim.current_path.size():
+			var next_c := Board6x6.from_idx(int(sim.current_path[wp_idx]))
+			var next_p := grid_to_iso(float(next_c.x) + 0.5, float(next_c.y) + 0.5, 1.0)
+			var delta_p := next_p - pos
+			if delta_p.length() > 0.5:
+				target_eyaw = atan2(delta_p.y / 0.56, delta_p.x)
+		var cur_eyaw := lerp_angle(float(_enemy_yaws.get(eid, target_eyaw)), target_eyaw, minf(1.0, dt * 10.0))
+		_enemy_yaws[eid] = cur_eyaw
+
+		var k_en := "enemy_%d" % eid
+		var m_en := "enemy_" + def_id
+		var ve := _get_or_create_voxel(k_en, m_en)
+		ve.update_state(
+			pos + Vector2(0.0, 2.0 - bob),
+			phys_depth_z_index(pos.y, 2.0 + bob),
+			cur_eyaw,
+			_xray_stretch,
+			Vector2.ZERO,
+			sample_cloud_shadow(pos),
+			sample_firelight_irradiance(pos),
+			0.45 if bool(e["is_boss"]) else 0.0,
+			chilled,
+			flashed
+		)
+		active_keys[k_en] = true
+
+	# Hide unused pooled voxel nodes cleanly
+	for k in _voxel_nodes.keys():
+		if not active_keys.has(k):
+			var n: VoxelStackNode = _voxel_nodes[k] as VoxelStackNode
+			if n != null:
+				n.visible = false
+
+
+func _sync_physical_vfx_buckets() -> void:
+	## Enforces @BeyondTheBoxCN Pitfall #1: Every airborne cherry petal, dust puff, debris chunk,
+	## and grass clipping is rendered at its EXACT physical depth = y * cos(E) + z * sin(E)!
+	for bk in _vfx_bucket_nodes.values():
+		(bk as _PhysicalVfxBucket).items.clear()
+
+	# 1. Airborne Cherry Blossom Petals (color shifts cool purple-pink in cloud shadow -> pearl-white in sun!)
+	for pt in _petals:
+		var px := float(pt["x"])
+		var py := float(pt["y"])
+		var pz := float(pt["z"])
+		var in_shadow := sample_cloud_shadow(Vector2(px, py)) > 0.5
+		var col := Color("#C97CA8") if in_shadow else Color("#FFF4F7")
+		var screen_p := Vector2(px, py - pz * 0.85)
+		var bz := int(round(float(phys_depth_z_index(py, pz)) / 6.0)) * 6
+		_push_vfx_bucket(bz, { "screen_pos": screen_p, "color": col, "size": float(pt["sz"]), "shape": 0 })
+
+	# 2. Physical 3D-space Dust Puffs, Debris & Sparks (ZERO positive depth bias!)
+	for p in _phys_particles:
+		var t := clampf(float(p["age"]) / maxf(0.01, float(p["life"])), 0.0, 1.0)
+		var px := float(p["x"])
+		var py := float(p["y"])
+		var pz := float(p["z"])
+		var col: Color = p["color"]
+		col.a = 1.0 - t * t
+		var screen_p := Vector2(px, py - pz * 0.85)
+		var bz := int(round(float(phys_depth_z_index(py, pz)) / 6.0)) * 6
+		_push_vfx_bucket(bz, { "screen_pos": screen_p, "color": col, "size": float(p["size"]) * (1.0 - t * 0.35), "shape": int(p["shape"]) })
+
+	for bk in _vfx_bucket_nodes.values():
+		(bk as _PhysicalVfxBucket).queue_redraw()
+
+
+func _push_vfx_bucket(z_bucket: int, item: Dictionary) -> void:
+	var bk: _PhysicalVfxBucket = _vfx_bucket_nodes.get(z_bucket) as _PhysicalVfxBucket
+	if bk == null:
+		bk = _PhysicalVfxBucket.new()
+		bk.z_as_relative = false
+		bk.z_index = z_bucket
+		bk.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_voxel_layer.add_child(bk)
+		_vfx_bucket_nodes[z_bucket] = bk
+	bk.items.append(item)
 
 
 func _draw() -> void:
 	if sim == null:
 		return
-
-	_draw_arena_backdrop()
-	_draw_board_shadow()
+	_draw_board_shadow_and_rails()
 	_draw_slabs_back_to_front()
-	_draw_live_enemy_path()
-	_draw_conduit_and_overclock_links()
-	_draw_row_blasts()
-	_draw_entities_depth_sorted()
-	_draw_projectiles()
-	_draw_shift_and_build_previews()
-	_draw_rail_and_pivot_handles()
-	_draw_targeting_bezier_arrow()
-	_draw_tutorial_indicators()
+	if not title_showcase_mode:
+		_draw_live_enemy_path()
+	_draw_entity_ground_shadows_and_auras()
 
 
-func _draw_arena_backdrop() -> void:
-	var vp := get_viewport_rect().size
-	var bg_tex := ArtRegistry.get_tex("bg_arena")
-	if bg_tex != null:
-		# Aspect-fill cover across any viewport size (16:9, 16:10, 21:9) with calm figure-ground dimming!
-		var tex_sz := bg_tex.get_size()
-		var scale_f := maxf(vp.x / maxf(1.0, tex_sz.x), vp.y / maxf(1.0, tex_sz.y))
-		var draw_sz := tex_sz * scale_f
-		var draw_pos := (vp - draw_sz) * 0.5
-		draw_texture_rect(bg_tex, Rect2(draw_pos, draw_sz), false, Color(0.76, 0.78, 0.84, 1.0))
-		# Soft radial focus darkening at far edges so central diorama glows cleanly
-		draw_rect(Rect2(Vector2.ZERO, vp), Color(0.04, 0.05, 0.08, 0.24))
-	else:
-		var center := Vector2(vp.x * 0.5, vp.y * 0.42)
-		draw_circle(center, 370.0, Color(0.11, 0.14, 0.20, 0.25))
+func _draw_board_shadow_and_rails() -> void:
+	# Crisp dark shadow cast onto the meadow & river beneath the stone viaduct!
+	var p_top := grid_to_iso(0.0, 0.0, -SLAB_DEPTH - 5.0)
+	var p_right := grid_to_iso(6.0, 0.0, -SLAB_DEPTH - 5.0)
+	var p_bot := grid_to_iso(6.0, 6.0, -SLAB_DEPTH - 5.0)
+	var p_left := grid_to_iso(0.0, 6.0, -SLAB_DEPTH - 5.0)
+	draw_colored_polygon(PackedVector2Array([p_top, p_right, p_bot, p_left]), Color(0.04, 0.09, 0.11, 0.56))
 
-	# Subtle warm glow halo beneath the floating 6x6 bastion block
-	var board_mid := grid_to_iso(3.0, 3.0, 0.0)
-	draw_circle(board_mid, 290.0, Color(0.05, 0.07, 0.11, 0.36))
-	draw_circle(board_mid, 210.0, Color(0.95, 0.52, 0.14, 0.055))
-
-	# Drifting volcanic ember motes
-	for emb in _ambient_embers:
-		var a := 0.28 + 0.22 * sin(_time * 2.8 + float(emb["phase"]))
-		var col := Color(1.0, 0.62, 0.22, a) if sin(float(emb["phase"])) > -0.3 else Color(0.18, 0.90, 0.84, a * 0.75)
-		draw_circle(Vector2(emb["pos"]), float(emb["sz"]), col)
-
-
-func _draw_board_shadow() -> void:
-	var p_top := grid_to_iso(0.0, 0.0, -SLAB_DEPTH - 16.0)
-	var p_right := grid_to_iso(6.0, 0.0, -SLAB_DEPTH - 16.0)
-	var p_bot := grid_to_iso(6.0, 6.0, -SLAB_DEPTH - 16.0)
-	var p_left := grid_to_iso(0.0, 6.0, -SLAB_DEPTH - 16.0)
-	draw_colored_polygon(PackedVector2Array([p_top, p_right, p_bot, p_left]), Color(0.02, 0.03, 0.05, 0.82))
-
-	# Metallic brass/teal mechanical guide rail tracks along slidable rows
+	# Mechanical Brass / Teal Tectonic Rail Tracks spanning the mountain stream
 	for r: int in [0, 1, 3, 4, 5]:
-		var ra := grid_to_iso(-0.32, float(r) + 0.5, -5.0)
-		var rb := grid_to_iso(6.32, float(r) + 0.5, -5.0)
+		var ra := grid_to_iso(-0.36, float(r) + 0.5, -2.0)
+		var rb := grid_to_iso(6.36, float(r) + 0.5, -2.0)
 		var is_hl: bool = (hover_rail_row == r) or (tutorial_highlight_rail_row == r)
-		var rcol := Color(0.18, 0.90, 0.84, 0.78) if is_hl else Color(0.55, 0.44, 0.22, 0.36)
-		draw_line(ra, rb, rcol, 3.6 if is_hl else 2.0, true)
+		var rcol := Color(0.18, 0.92, 0.86, 0.92) if is_hl else Color(0.74, 0.58, 0.28, 0.65)
+		draw_line(ra, rb, Color(0.08, 0.10, 0.14, 0.72), 3.0)
+		draw_line(ra, rb, rcol, 1.5 if is_hl else 1.0)
 
 
 func _draw_slabs_back_to_front() -> void:
@@ -340,9 +960,9 @@ func _draw_single_slab(x: int, y: int, idx: int, in_shift_preview: bool) -> void
 	if in_shift_preview and bool(shift_preview.get("valid", false)):
 		if hover_rail_row == y and hover_rail_dir != 0:
 			var dir_vec := (grid_to_iso(1.0, 0.0, 0.0) - grid_to_iso(0.0, 0.0, 0.0)).normalized()
-			offset += dir_vec * float(hover_rail_dir) * (8.5 + 2.5 * sin(_time * 8.0))
+			offset += dir_vec * float(hover_rail_dir) * (3.0 + 0.9 * sin(_time * 8.0))
 		elif hover_pivot.x != -1:
-			offset += Vector2(0.0, -5.5 - 2.0 * sin(_time * 8.0))
+			offset += Vector2(0.0, -2.0 - 0.7 * sin(_time * 8.0))
 
 	var c := grid_to_iso(float(x) + 0.5, float(y) + 0.5, lift) + offset
 	var hw := TILE_W * 0.48
@@ -361,123 +981,120 @@ func _draw_single_slab(x: int, y: int, idx: int, in_shift_preview: bool) -> void
 		top_col = COL_ANCHOR_TOP
 		edge_col = COL_BRASS
 	elif is_spawn:
-		top_col = Color("#31171F")
+		top_col = Color("#3F1A24")
 		edge_col = COL_DANGER
 	elif is_goal:
-		top_col = Color("#2F2516")
+		top_col = Color("#3A2E1A")
 		edge_col = COL_AMBER
 
-	var row_heat := sim.board.row_heat[y]
-	var col_heat := sim.board.col_heat[x]
-	var heat := maxi(row_heat, col_heat)
+	# Stepped Cloud Shadow subtly cools slabs too so world feels 100% cohesive!
+	var cloud := sample_cloud_shadow(c)
+	if cloud > 0.5:
+		top_col = top_col.darkened(0.16)
+		side_l = side_l.darkened(0.14)
+		side_r = side_r.darkened(0.14)
+
+	var heat := maxi(sim.board.row_heat[y], sim.board.col_heat[x])
 	if heat == 1:
-		top_col = top_col.lerp(Color("#723816"), 0.38)
-		edge_col = edge_col.lerp(COL_AMBER, 0.65)
+		top_col = top_col.lerp(Color("#7C3F18"), 0.42)
+		edge_col = edge_col.lerp(COL_AMBER, 0.70)
 	elif heat >= 2:
 		var pulse := 0.5 + 0.5 * sin(_time * 6.0)
-		top_col = top_col.lerp(Color("#941E1E"), 0.48 + 0.16 * pulse)
+		top_col = top_col.lerp(Color("#A82222"), 0.52 + 0.16 * pulse)
 		edge_col = COL_DANGER
 
 	var is_temp_locked := sim.board.temp_lock_timers[idx] > 0.0
 	if is_temp_locked:
-		top_col = top_col.lerp(Color("#5E141C"), 0.58)
+		top_col = top_col.lerp(Color("#6E1620"), 0.60)
 		edge_col = COL_DANGER
 
 	if in_shift_preview:
 		var ok := bool(shift_preview.get("valid", false))
 		var hl_col := COL_TEAL if ok else COL_DANGER
-		top_col = top_col.lerp(hl_col, 0.28)
+		top_col = top_col.lerp(hl_col, 0.34)
 		edge_col = hl_col
 
 	if hover_cell == idx and not active_card_is_shift_mode:
 		if active_card_dragging:
 			var bcol := COL_AMBER if build_preview_ok else COL_DANGER
-			top_col = top_col.lerp(bcol, 0.34)
+			top_col = top_col.lerp(bcol, 0.38)
 			edge_col = bcol
 		else:
-			top_col = top_col.lightened(0.11)
-			edge_col = edge_col.lightened(0.28)
+			top_col = top_col.lightened(0.14)
+			edge_col = edge_col.lightened(0.30)
 
 	if _oc_flash_cells.has(idx):
 		var f := clampf(float(_oc_flash_cells[idx]), 0.0, 1.0)
-		top_col = top_col.lerp(COL_OC_GOLD, f * 0.58)
+		top_col = top_col.lerp(COL_OC_GOLD, f * 0.62)
 		edge_col = COL_OC_GOLD
 
-	# 2.5D Bevel Extrusion Sides with subtle brass seam accents on Foundations
+	# 2.5D Extruded Stone Viaduct Sides + Antique Brass Trim + Subtle Highland Moss Tuft!
 	var d_vec := Vector2(0.0, depth)
 	draw_colored_polygon(PackedVector2Array([pt_w, pt_s, pt_s + d_vec, pt_w + d_vec]), side_l)
 	draw_colored_polygon(PackedVector2Array([pt_s, pt_e, pt_e + d_vec, pt_s + d_vec]), side_r)
 	if is_raised:
-		# Subtle horizontal brass trim band halfway down raised foundation slabs
-		var mid_d := Vector2(0.0, 6.0)
-		draw_line(pt_w + mid_d, pt_s + mid_d, Color(0.78, 0.61, 0.27, 0.28), 1.3)
-		draw_line(pt_s + mid_d, pt_e + mid_d, Color(0.58, 0.44, 0.18, 0.22), 1.3)
-	draw_line(pt_s, pt_s + d_vec, Color(0.05, 0.07, 0.10, 0.85), 1.2)
+		var mid_d := Vector2(0.0, 2.5)
+		draw_line(pt_w + mid_d, pt_s + mid_d, Color(0.84, 0.66, 0.28, 0.45), 1.0)
+		draw_line(pt_s + mid_d, pt_e + mid_d, Color(0.62, 0.46, 0.18, 0.38), 1.0)
+	# Crisp 1px highland moss accent on outer stone rim for organic meadow integration
+	if (x == 0 or y == 5) and heat == 0:
+		draw_line(pt_w + Vector2(2, 1), pt_s + Vector2(-4, -1), COL_MOSS_TRIM, 1.0)
+	draw_line(pt_s, pt_s + d_vec, Color(0.05, 0.07, 0.10, 0.90), 1.0)
 
 	# Top Beveled Diamond Face
 	draw_colored_polygon(PackedVector2Array([pt_n, pt_e, pt_s, pt_w]), top_col)
-	draw_line(pt_w, pt_n, edge_col.lightened(0.22), 1.5, true)
-	draw_line(pt_n, pt_e, edge_col, 1.3, true)
-	draw_line(pt_e, pt_s, edge_col.darkened(0.18), 1.1, true)
-	draw_line(pt_s, pt_w, edge_col.darkened(0.12), 1.1, true)
+	draw_line(pt_w, pt_n, edge_col.lightened(0.24), 1.0)
+	draw_line(pt_n, pt_e, edge_col, 1.0)
+	draw_line(pt_e, pt_s, edge_col.darkened(0.22), 1.0)
+	draw_line(pt_s, pt_w, edge_col.darkened(0.14), 1.0)
 
-	# Carved Brass Socket Inlay on empty Foundation Slabs (instant "BUILD HERE" affordance!)
+	# Brass Build Socket Inlay on empty Foundation Slabs
 	if kind == Board6x6.SlabKind.FOUNDATION and sim.board.tower_ids[idx] == -1:
 		var inner_pts := PackedVector2Array([
-			c + Vector2(0.0, -hh * 0.46),
-			c + Vector2(hw * 0.46, 0.0),
-			c + Vector2(0.0, hh * 0.46),
-			c + Vector2(-hw * 0.46, 0.0),
-			c + Vector2(0.0, -hh * 0.46),
+			c + Vector2(0.0, -hh * 0.45),
+			c + Vector2(hw * 0.45, 0.0),
+			c + Vector2(0.0, hh * 0.45),
+			c + Vector2(-hw * 0.45, 0.0),
+			c + Vector2(0.0, -hh * 0.45),
 		])
-		draw_polyline(inner_pts, Color(0.83, 0.64, 0.27, 0.34), 1.4, true)
-		draw_circle(c, 2.4, Color(0.83, 0.64, 0.27, 0.38))
+		draw_polyline(inner_pts, Color(0.85, 0.65, 0.28, 0.48), 1.0)
+		draw_rect(Rect2(floor(c.x), floor(c.y), 1.5, 1.5), Color(0.85, 0.65, 0.28, 0.55))
 
 	# Molten Ember Veins on Heated / Overheated axes
 	if heat >= 1:
-		var vein_col := COL_AMBER if heat == 1 else Color(1.0, 0.35, 0.18, 0.94)
-		draw_line(c + Vector2(-hw * 0.46, -hh * 0.1), c + Vector2(0.0, hh * 0.16), vein_col, 2.0)
-		draw_line(c + Vector2(0.0, hh * 0.16), c + Vector2(hw * 0.42, -hh * 0.18), vein_col, 1.6)
+		var vein_col := COL_AMBER if heat == 1 else Color(1.0, 0.35, 0.18, 0.95)
+		draw_line(c + Vector2(-hw * 0.44, -hh * 0.1), c + Vector2(0.0, hh * 0.16), vein_col, 1.0)
+		draw_line(c + Vector2(0.0, hh * 0.16), c + Vector2(hw * 0.40, -hh * 0.18), vein_col, 1.0)
 
-	# Slab Runes
+	# Slab Runes (Oil / Haste)
 	if rune == Board6x6.SlabRune.OIL:
 		var oil_pts := PackedVector2Array()
-		for k in range(16):
-			var a := float(k) / 16.0 * TAU
-			oil_pts.append(c + Vector2(cos(a) * 22.0, sin(a) * 11.0))
-		draw_colored_polygon(oil_pts, Color(0.10, 0.07, 0.15, 0.88))
-		draw_polyline(oil_pts, Color(0.90, 0.56, 0.22, 0.82), 1.6, true)
+		for k in range(12):
+			var a := float(k) / 12.0 * TAU
+			oil_pts.append(c + Vector2(cos(a) * 7.5, sin(a) * 3.8))
+		draw_colored_polygon(oil_pts, Color(0.10, 0.07, 0.16, 0.90))
+		draw_polyline(oil_pts, Color(0.92, 0.58, 0.22, 0.85), 1.0)
 	elif rune == Board6x6.SlabRune.HASTE:
-		for dy in [-6.0, 2.0]:
-			var ch := PackedVector2Array([
-				c + Vector2(-12.0, dy + 4.0),
-				c + Vector2(0.0, dy - 4.0),
-				c + Vector2(12.0, dy + 4.0),
-			])
-			draw_polyline(ch, Color(1.0, 0.84, 0.28, 0.90), 2.3, true)
+		for dy in [-2.0, 1.0]:
+			draw_polyline(PackedVector2Array([
+				c + Vector2(-4.0, dy + 1.5),
+				c + Vector2(0.0, dy - 1.5),
+				c + Vector2(4.0, dy + 1.5),
+			]), Color(1.0, 0.85, 0.30, 0.92), 1.0)
 
-	# Spawn Portal drawn directly on floor; Core & Anchor drawn depth-sorted with entities!
+	# Spawn Portal Rings on floor
 	if is_spawn:
-		_draw_spawn_portal(c)
+		var pulse := 0.85 + 0.15 * sin(_time * 4.8)
+		var rpts := PackedVector2Array()
+		for k in range(17):
+			var a := float(k) / 16.0 * TAU + _time * 1.5
+			rpts.append(c + Vector2(cos(a) * 8.5 * pulse, sin(a) * 4.2 * pulse))
+		draw_polyline(rpts, COL_DANGER, 1.2)
+		draw_circle(c, 2.5 * pulse, Color(1.0, 0.42, 0.36, 0.95))
 
 	if is_temp_locked:
-		draw_line(pt_w.lerp(c, 0.28), pt_e.lerp(c, 0.28), COL_DANGER, 2.8)
-		draw_line(pt_n.lerp(c, 0.28), pt_s.lerp(c, 0.28), COL_DANGER, 2.8)
-
-
-func _draw_spawn_portal(c: Vector2) -> void:
-	var pulse := 0.85 + 0.15 * sin(_time * 4.8)
-	draw_circle(c, 18.0 * pulse, Color(0.85, 0.15, 0.22, 0.28))
-	for ring_r in [25.0 * pulse, 15.0 * pulse]:
-		var pts := PackedVector2Array()
-		for k in range(20):
-			var a := float(k) / 20.0 * TAU + _time * 1.5
-			pts.append(c + Vector2(cos(a) * ring_r, sin(a) * ring_r * 0.5))
-		pts.append(pts[0])
-		draw_polyline(pts, COL_DANGER if ring_r > 18.0 else Color(1.0, 0.65, 0.42, 0.92), 2.2, true)
-	draw_circle(c, 7.0 * pulse, Color(0.98, 0.30, 0.32, 0.92))
-	if _font != null:
-		draw_string(_font, c + Vector2(-21.0, -23.0), "SPAWN", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.72, 0.72, 0.95))
+		draw_line(pt_w.lerp(c, 0.25), pt_e.lerp(c, 0.25), COL_DANGER, 1.4)
+		draw_line(pt_n.lerp(c, 0.25), pt_s.lerp(c, 0.25), COL_DANGER, 1.4)
 
 
 func _draw_live_enemy_path() -> void:
@@ -486,10 +1103,10 @@ func _draw_live_enemy_path() -> void:
 		return
 	var pts := PackedVector2Array()
 	for ci in path:
-		pts.append(cell_center_iso(int(ci), false) + Vector2(0.0, -2.0))
+		pts.append(cell_center_iso(int(ci), false) + Vector2(0.0, -0.5))
 
-	draw_polyline(pts, Color(0.92, 0.28, 0.32, 0.22), 9.0, true)
-	draw_polyline(pts, Color(1.0, 0.56, 0.34, 0.52), 2.2, true)
+	draw_polyline(pts, Color(0.92, 0.26, 0.30, 0.28), 3.2)
+	draw_polyline(pts, Color(1.0, 0.58, 0.34, 0.72), 1.0)
 
 	for i in range(pts.size() - 1):
 		var a := pts[i]
@@ -498,475 +1115,243 @@ func _draw_live_enemy_path() -> void:
 		var pos := a.lerp(b, frac)
 		var dir := (b - a).normalized()
 		var perp := Vector2(-dir.y, dir.x)
-		var tip := pos + dir * 5.8
-		var l := pos - dir * 3.5 + perp * 4.2
-		var r := pos - dir * 3.5 - perp * 4.2
-		draw_colored_polygon(PackedVector2Array([tip, l, r]), Color(1.0, 0.78, 0.44, 0.82))
+		draw_colored_polygon(PackedVector2Array([
+			pos + dir * 2.4,
+			pos - dir * 1.5 + perp * 1.8,
+			pos - dir * 1.5 - perp * 1.8,
+		]), Color(1.0, 0.84, 0.48, 0.90))
 
 
-func _draw_conduit_and_overclock_links() -> void:
+func _draw_entity_ground_shadows_and_auras() -> void:
+	# Ground contact shadows under trees, towers, enemies & landmarks!
+	for prop in MEADOW_PROPS:
+		var pp: Vector2 = prop["pos"]
+		_draw_iso_shadow(pp + Vector2(1.0, 1.5), 6.0 if not bool(prop.get("is_windsock", false)) else 3.0, 3.0, 0.36)
+
+	for tid in sim.towers.keys():
+		var t: Dictionary = sim.towers[tid]
+		var c_idx := int(t["cell_idx"])
+		var pos := cell_center_iso(c_idx, true)
+		var level := int(t["level"])
+		var is_oc := float(t["overclock_timer"]) > 0.0
+		_draw_iso_shadow(pos + Vector2(0.0, 1.5), 9.0, 4.5, 0.55)
+
+		if hover_cell == c_idx:
+			var tdef: Dictionary = sim.tower_defs[String(t["def_id"])]
+			var rng_t := float(tdef["range"]) + (0.25 if level >= 3 else 0.0)
+			var rx := rng_t * TILE_W * 0.65
+			var ry := rng_t * TILE_H * 0.65
+			var col := Color(String(t["color"]))
+			var rpts := PackedVector2Array()
+			for k in range(33):
+				var a := float(k) / 32.0 * TAU
+				rpts.append(pos + Vector2(cos(a) * rx, sin(a) * ry))
+			draw_polyline(rpts, Color(col.r, col.g, col.b, 0.68), 1.0)
+
+		if is_oc:
+			var p := 0.86 + 0.14 * sin(_time * 14.0)
+			var aura := PackedVector2Array()
+			for k in range(21):
+				var a := float(k) / 20.0 * TAU
+				aura.append(pos + Vector2(cos(a) * 11.5 * p, sin(a) * 5.8 * p))
+			draw_colored_polygon(aura, Color(1.0, 0.72, 0.18, 0.36))
+			draw_polyline(aura, COL_OC_GOLD, 1.2)
+		elif level >= 2:
+			var u_pts := PackedVector2Array()
+			for k in range(21):
+				var a := float(k) / 20.0 * TAU
+				u_pts.append(pos + Vector2(cos(a) * 9.5, sin(a) * 4.8))
+			draw_polyline(u_pts, COL_AMBER if level == 3 else COL_BRASS, 1.0)
+
+	for e in sim.enemies:
+		if not bool(e["alive"]):
+			continue
+		var pos := grid_to_iso(float(e["fx"]), float(e["fy"]), 1.0)
+		var is_boss := bool(e["is_boss"])
+		_draw_iso_shadow(pos + Vector2(0.0, 1.5), 10.5 if is_boss else 6.0, 5.2 if is_boss else 3.0, 0.56)
+
+
+func _draw_iso_shadow(pos: Vector2, rx: float, ry: float, alpha: float) -> void:
+	var pts := PackedVector2Array()
+	for k in range(12):
+		var a := float(k) / 12.0 * TAU
+		pts.append(pos + Vector2(cos(a) * rx, sin(a) * ry))
+	draw_colored_polygon(pts, Color(0.03, 0.06, 0.08, alpha))
+
+
+func _draw_foreground_overlay(canvas: CanvasItem) -> void:
+	if sim == null:
+		return
+
+	# 1. Conduit & Faultline Overclock x3.0 Plasma Arcs
 	for link in sim.passive_links:
-		var pa := cell_center_iso(int(link["a_cell"]), true) + Vector2(0.0, -18.0)
-		var pb := cell_center_iso(int(link["b_cell"]), true) + Vector2(0.0, -18.0)
+		var pa := cell_center_iso(int(link["a_cell"]), true) + Vector2(0.0, -7.0)
+		var pb := cell_center_iso(int(link["b_cell"]), true) + Vector2(0.0, -7.0)
 		var tid_a := int(link["a_tid"])
 		var tid_b := int(link["b_tid"])
 		var both_oc := sim.towers.has(tid_a) and sim.towers.has(tid_b) \
 			and float(sim.towers[tid_a]["overclock_timer"]) > 0.0 \
 			and float(sim.towers[tid_b]["overclock_timer"]) > 0.0
-
 		if both_oc:
-			_draw_jagged_arc(pa, pb, COL_AMBER, COL_OC_GOLD, 11.0, 3.6, 7.0)
+			_draw_jagged_arc(canvas, pa, pb, COL_AMBER, COL_OC_GOLD, 3.6, 1.4, 2.5)
 		else:
-			draw_line(pa, pb, Color(0.18, 0.90, 0.84, 0.30), 6.5, true)
-			draw_line(pa, pb, Color(0.55, 0.98, 0.94, 0.86), 2.2, true)
+			canvas.draw_line(pa, pb, Color(0.18, 0.90, 0.84, 0.38), 2.5)
+			canvas.draw_line(pa, pb, Color(0.65, 0.98, 0.96, 0.92), 1.0)
 			var mid := pa.lerp(pb, fposmod(_time * 0.95, 1.0))
-			draw_circle(mid, 3.4, COL_OC_GOLD)
+			canvas.draw_rect(Rect2(floor(mid.x) - 1.0, floor(mid.y) - 1.0, 2.0, 2.0), COL_OC_GOLD)
+
+	# 2. Row Magma Sweep Blasts
+	for rb in _row_blast_flashes:
+		var r := int(rb["row"])
+		var a := clampf(float(rb["timer"]) / 0.48, 0.0, 1.0)
+		var p0 := grid_to_iso(0.0, float(r) + 0.5, 3.0)
+		var p1 := grid_to_iso(6.0, float(r) + 0.5, 3.0)
+		canvas.draw_line(p0, p1, Color(1.0, 0.46, 0.14, a * 0.80), 9.0 * a)
+		canvas.draw_line(p0, p1, Color(1.0, 0.94, 0.66, a * 0.96), 3.4 * a)
+
+	# 3. Crisp Pixel Shockwave Rings
+	for ring in _water_rings:
+		var t := clampf(float(ring["age"]) / maxf(0.01, float(ring["life"])), 0.0, 1.0)
+		var rad := lerpf(4.0, float(ring["max_r"]), 1.0 - pow(1.0 - t, 2.8))
+		var col: Color = ring["color"]
+		col.a = (1.0 - t) * 0.88
+		var center: Vector2 = ring["pos"]
+		var rpts := PackedVector2Array()
+		for k in range(25):
+			var ang := float(k) / 24.0 * TAU
+			rpts.append(center + Vector2(cos(ang) * rad, sin(ang) * rad * 0.52))
+		canvas.draw_polyline(rpts, col, maxf(1.0, 2.2 * (1.0 - t)))
+
+	# 4. Crisp Pixel Projectiles & Chain Lightning
+	for p in sim.projectiles:
+		var t := clampf(float(p["t"]) / maxf(0.01, float(p.get("dur", 0.18))), 0.0, 1.0)
+		var pa := grid_to_iso(float(p["x0"]), float(p["y0"]), 13.0)
+		var pb := grid_to_iso(float(p["x1"]), float(p["y1"]), 6.0)
+		var col := Color(String(p["color"]))
+		var is_oc := bool(p["is_overclock"])
+		var tag := String(p["tag"])
+		if tag == "VOLT":
+			_draw_jagged_arc(canvas, pa, pb, col, COL_OC_GOLD if is_oc else Color("#E0FFFF"), 3.0 if is_oc else 1.8, 1.1, 2.2)
+		else:
+			var cur := pa.lerp(pb, t)
+			cur.y -= sin(t * PI) * (10.0 if tag == "KINETIC" else 4.0)
+			var prev := pa.lerp(pb, maxf(0.0, t - 0.28))
+			prev.y -= sin(maxf(0.0, t - 0.28) * PI) * (10.0 if tag == "KINETIC" else 4.0)
+			canvas.draw_line(prev, cur, Color(col.r, col.g, col.b, 0.70), 2.2 if is_oc else 1.2)
+			var sz := 3.0 if is_oc else 2.0
+			canvas.draw_rect(Rect2(floor(cur.x - sz * 0.5), floor(cur.y - sz * 0.5), sz, sz), COL_OC_GOLD if is_oc else col.lightened(0.3))
+
+	# 5. Crisp Pixel Level Gems & Enemy Mini HP Bars + Boss Row Telegraph
+	for tid in sim.towers.keys():
+		var t: Dictionary = sim.towers[tid]
+		var pos := cell_center_iso(int(t["cell_idx"]), true)
+		var level := int(t["level"])
+		var is_oc := float(t["overclock_timer"]) > 0.0
+		var y_gem := pos.y - (26.0 if not xray_slices_enabled else 44.0)
+		for lv_i in range(level):
+			var gx := floorf(pos.x + (float(lv_i) - float(level - 1) * 0.5) * 4.0)
+			canvas.draw_rect(Rect2(gx - 1.5, y_gem - 1.5, 3.0, 3.0), Color("#0E1117"))
+			canvas.draw_rect(Rect2(gx - 1.0, y_gem - 1.0, 2.0, 2.0), COL_OC_GOLD if is_oc else COL_AMBER)
+
+	for e in sim.enemies:
+		if not bool(e["alive"]):
+			continue
+		var pos := grid_to_iso(float(e["fx"]), float(e["fy"]), 1.0)
+		var is_boss := bool(e["is_boss"])
+		var hp_w := 20.0 if is_boss else 11.0
+		var hp_h := 2.0
+		var hp_y := floorf(pos.y - (27.0 if is_boss else 16.0))
+		var hp_ratio := clampf(float(e["hp"]) / maxf(1.0, float(e["max_hp"])), 0.0, 1.0)
+		canvas.draw_rect(Rect2(floor(pos.x - hp_w * 0.5) - 1.0, hp_y - 1.0, hp_w + 2.0, hp_h + 2.0), Color(0.05, 0.06, 0.09, 0.92))
+		canvas.draw_rect(Rect2(floor(pos.x - hp_w * 0.5), hp_y, ceil(hp_w * hp_ratio), hp_h), COL_AMBER if is_boss else COL_DANGER)
+
+		if is_boss and float(e["slam_telegraph"]) > 0.0:
+			var t_row := int(e["slam_target_row"])
+			var pulse := 0.55 + 0.45 * sin(_time * 18.0)
+			var ra := grid_to_iso(0.0, float(t_row) + 0.5, 2.0)
+			var rb := grid_to_iso(6.0, float(t_row) + 0.5, 2.0)
+			canvas.draw_line(ra, rb, Color(0.95, 0.20, 0.25, 0.72 * pulse), 9.0)
+
+	# 6. Ghost Path & Overclock Shift Preview
+	if active_card_is_shift_mode and not shift_preview.is_empty():
+		if bool(shift_preview.get("valid", false)):
+			var gpath: PackedInt32Array = shift_preview.get("path", PackedInt32Array())
+			if gpath.size() >= 2:
+				var gpts := PackedVector2Array()
+				for ci in gpath:
+					var cc := Board6x6.from_idx(int(ci))
+					gpts.append(grid_to_iso(float(cc.x) + 0.5, float(cc.y) + 0.5, 2.0))
+				canvas.draw_polyline(gpts, Color(0.18, 0.90, 0.84, 0.40), 3.6)
+				canvas.draw_polyline(gpts, COL_TEAL, 1.4)
+			if bool(shift_preview.get("will_overclock", false)):
+				var oc_cells: PackedInt32Array = shift_preview.get("overclock_cells", PackedInt32Array())
+				for ci in oc_cells:
+					var cc := Board6x6.from_idx(int(ci))
+					var cp := grid_to_iso(float(cc.x) + 0.5, float(cc.y) + 0.5, FOUNDATION_LIFT + 2.0)
+					var ring := PackedVector2Array()
+					for k in range(21):
+						var a := float(k) / 20.0 * TAU
+						ring.append(cp + Vector2(cos(a) * 12.0, sin(a) * 6.0))
+					canvas.draw_polyline(ring, COL_OC_GOLD, 1.4)
+
+	# 7. Tactile Rail & Pivot Handles (hidden during pure Title Screen diorama showcase!)
+	if title_showcase_mode:
+		return
+	var sv := String(active_card_def.get("shift_vector", ""))
+	var emphasize_rails := active_card_dragging or tutorial_highlight_rail_row != -1
+	for r: int in [0, 1, 3, 4, 5]:
+		var heat := sim.board.row_heat[r]
+		var row_locked := heat >= 2
+		for d: int in [-1, 1]:
+			var hp := get_rail_handle_pos(r, d)
+			var is_hov: bool = (hover_rail_row == r and hover_rail_dir == d)
+			var is_tut: bool = (tutorial_highlight_rail_row == r and tutorial_highlight_rail_dir == d)
+			var rad := 6.0 if (is_hov or is_tut) else (4.6 if emphasize_rails else 3.8)
+			var bg := Color("#4B151B") if row_locked else (COL_TEAL if (is_hov or is_tut) else (Color("#163940") if emphasize_rails else Color("#151C28")))
+			var bdr := COL_DANGER if row_locked else (COL_OC_GOLD if (is_hov or is_tut) else (COL_TEAL if emphasize_rails else COL_BRASS))
+			canvas.draw_circle(hp, rad + 1.0, Color(0.04, 0.06, 0.09, 0.85))
+			canvas.draw_circle(hp, rad, bg)
+			canvas.draw_arc(hp, rad, 0.0, TAU, 16, bdr, 1.0)
+			# Crisp pixel arrow chevron inside handle
+			var dir_v := (grid_to_iso(1.0, 0.0, 0.0) - grid_to_iso(0.0, 0.0, 0.0)).normalized() * float(d)
+			var perp := Vector2(-dir_v.y, dir_v.x)
+			var col_arr := Color("#0E1117") if (is_hov or is_tut) else (COL_DANGER if row_locked else COL_OC_GOLD)
+			canvas.draw_colored_polygon(PackedVector2Array([
+				hp + dir_v * 2.6,
+				hp - dir_v * 1.8 + perp * 2.0,
+				hp - dir_v * 1.8 - perp * 2.0,
+			]), col_arr)
+
+	if active_card_dragging and (sv == "PIVOT_2X2" or sv == "ANY"):
+		for pv in PIVOT_COORDS:
+			var pp := get_pivot_handle_pos(pv.x, pv.y)
+			var is_h := (hover_pivot == pv)
+			canvas.draw_circle(pp, 4.8 if is_h else 3.5, COL_TEAL if is_h else Color("#16343B"))
+			canvas.draw_arc(pp, 4.8 if is_h else 3.5, 0.0, TAU, 14, COL_OC_GOLD if is_h else COL_TEAL, 1.0)
+
+	# 8. Tutorial Pulse Reticles
+	var tp := 0.5 + 0.5 * sin(_time * 8.0)
+	if tutorial_highlight_cell != -1:
+		var cp := cell_center_iso(tutorial_highlight_cell, true)
+		var ring := PackedVector2Array()
+		for k in range(21):
+			var a := float(k) / 20.0 * TAU
+			ring.append(cp + Vector2(cos(a) * (11.0 + tp * 3.0), sin(a) * (5.5 + tp * 1.5)))
+		canvas.draw_polyline(ring, COL_AMBER.lerp(COL_OC_GOLD, tp), 1.4)
+	if tutorial_highlight_rail_row != -1 and tutorial_highlight_rail_dir != 0:
+		var rp := get_rail_handle_pos(tutorial_highlight_rail_row, tutorial_highlight_rail_dir)
+		canvas.draw_arc(rp, 8.0 + tp * 3.5, 0.0, TAU, 16, COL_TEAL.lerp(COL_OC_GOLD, tp), 1.4)
 
 
-func _draw_jagged_arc(a: Vector2, b: Vector2, outer_col: Color, core_col: Color, glow_w: float, core_w: float, jitter: float) -> void:
-	var segs := 8
+func _draw_jagged_arc(canvas: CanvasItem, a: Vector2, b: Vector2, outer_col: Color, core_col: Color, glow_w: float, core_w: float, jitter: float) -> void:
+	var segs := 6
 	var pts := PackedVector2Array()
 	var perp := (b - a).normalized().orthogonal()
 	for i in range(segs + 1):
 		var t := float(i) / float(segs)
 		var p := a.lerp(b, t)
 		if i > 0 and i < segs:
-			var wave := sin(_time * 28.0 + float(i) * 2.7) * jitter
-			p += perp * wave
+			p += perp * sin(_time * 28.0 + float(i) * 2.7) * jitter
 		pts.append(p)
-	draw_polyline(pts, Color(outer_col.r, outer_col.g, outer_col.b, 0.45), glow_w, true)
-	draw_polyline(pts, core_col, core_w, true)
-
-
-func _draw_row_blasts() -> void:
-	for rb in _row_blast_flashes:
-		var r := int(rb["row"])
-		var a := clampf(float(rb["timer"]) / 0.48, 0.0, 1.0)
-		var p0 := grid_to_iso(0.0, float(r) + 0.5, 8.0)
-		var p1 := grid_to_iso(6.0, float(r) + 0.5, 8.0)
-		draw_line(p0, p1, Color(1.0, 0.42, 0.12, a * 0.76), 30.0 * a, true)
-		draw_line(p0, p1, Color(1.0, 0.94, 0.68, a * 0.95), 11.0 * a, true)
-
-
-func _draw_entities_depth_sorted() -> void:
-	var items: Array[Dictionary] = []
-
-	# Include Landmarks (Anchor Pillar & Bastion Core Citadel) in exact depth sort!
-	items.append({ "kind": "ANCHOR", "depth": float(Board6x6.ANCHOR_CELL.x + Board6x6.ANCHOR_CELL.y) + 0.52 })
-	items.append({ "kind": "CORE", "depth": float(Board6x6.GOAL_CELL.x + Board6x6.GOAL_CELL.y) + 0.52 })
-
-	for tid in sim.towers.keys():
-		var t: Dictionary = sim.towers[tid]
-		var c := Board6x6.from_idx(int(t["cell_idx"]))
-		items.append({ "kind": "TOWER", "depth": float(c.x + c.y) + 0.55, "data": t })
-
-	for e in sim.enemies:
-		if bool(e["alive"]):
-			items.append({ "kind": "ENEMY", "depth": float(e["fx"]) + float(e["fy"]) - 0.12, "data": e })
-
-	items.sort_custom(func(a, b): return float(a["depth"]) < float(b["depth"]))
-	for it in items:
-		match String(it["kind"]):
-			"ANCHOR": _draw_anchor_landmark()
-			"CORE": _draw_core_landmark()
-			"TOWER": _draw_tower(it["data"])
-			"ENEMY": _draw_enemy(it["data"])
-
-
-func _draw_iso_shadow(pos: Vector2, rx: float, ry: float, alpha: float = 0.58) -> void:
-	var pts := PackedVector2Array()
-	for k in range(16):
-		var a := float(k) / 16.0 * TAU
-		pts.append(pos + Vector2(cos(a) * rx, sin(a) * ry))
-	draw_colored_polygon(pts, Color(0.02, 0.03, 0.05, alpha))
-
-
-func _draw_sprite_anchored(tex: Texture2D, anchor_pos: Vector2, draw_w: float, draw_h: float, modulate_col: Color = Color.WHITE, flip_h: bool = false) -> void:
-	var sx := -draw_w if flip_h else draw_w
-	var x := anchor_pos.x + (draw_w * 0.5 if flip_h else -draw_w * 0.5)
-	var y := anchor_pos.y - draw_h
-	draw_texture_rect(tex, Rect2(Vector2(x, y), Vector2(sx, draw_h)), false, modulate_col)
-
-
-func _draw_anchor_landmark() -> void:
-	var idx := Board6x6.to_idx(Board6x6.ANCHOR_CELL.x, Board6x6.ANCHOR_CELL.y)
-	var pos := cell_center_iso(idx, true) + Vector2(0.0, 8.0)
-	_draw_iso_shadow(pos + Vector2(0, -4), 26.0, 13.0, 0.55)
-	var tex := ArtRegistry.get_tex("landmark_anchor")
-	if tex != null:
-		_draw_sprite_anchored(tex, pos + Vector2(0, 6), 66.0, 66.0)
-	else:
-		draw_circle(pos + Vector2(0, -14), 14.0, COL_BRASS)
-
-
-func _draw_core_landmark() -> void:
-	var idx := Board6x6.to_idx(Board6x6.GOAL_CELL.x, Board6x6.GOAL_CELL.y)
-	var pos := cell_center_iso(idx, false) + Vector2(0.0, 6.0)
-	var pulse := 0.85 + 0.15 * sin(_time * 3.8)
-	var hp_ratio := float(sim.core_hp) / float(SimEngine.MAX_CORE_HP)
-	var glow_col := COL_AMBER.lerp(COL_DANGER, 1.0 - hp_ratio)
-	var hover_bob := sin(_time * 2.8) * 3.0
-
-	_draw_iso_shadow(pos + Vector2(0, -2), 28.0, 14.0, 0.62)
-	draw_circle(pos + Vector2(0, -34.0 + hover_bob), 28.0 * pulse, Color(glow_col.r, glow_col.g, glow_col.b, 0.22))
-
-	var tex := ArtRegistry.get_tex("landmark_core")
-	if tex != null:
-		_draw_sprite_anchored(tex, pos + Vector2(0, 6.0 + hover_bob * 0.4), 76.0, 76.0, Color.WHITE.lerp(Color(1.0, 0.55, 0.55), (1.0 - hp_ratio) * 0.45))
-
-	if _font != null:
-		var lbl := "CORE %d/%d" % [sim.core_hp, SimEngine.MAX_CORE_HP]
-		var sz := _font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
-		var pill := Rect2(pos.x - sz.x * 0.5 - 6.0, pos.y - 84.0, sz.x + 12.0, 18.0)
-		draw_rect(pill, Color(0.05, 0.07, 0.11, 0.86))
-		draw_rect(pill, glow_col, false, 1.2)
-		draw_string(_font, Vector2(pos.x - sz.x * 0.5, pos.y - 71.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, COL_OC_GOLD)
-
-
-func _draw_tower(t: Dictionary) -> void:
-	var tid := int(t["id"])
-	var c_idx := int(t["cell_idx"])
-	var pos := cell_center_iso(c_idx, true)
-	var def_id := String(t["def_id"])
-	var col := Color(String(t["color"]))
-	var level := int(t["level"])
-	var is_oc := float(t["overclock_timer"]) > 0.0
-
-	# Squash & Stretch drop-slam + recoil!
-	var drop := float(_tower_drop_anims.get(tid, 0.0))
-	var recoil := float(_tower_recoil_anims.get(tid, 0.0))
-	var drop_y := drop * drop * 34.0
-	var sx := 1.0 + recoil * 0.14 + (0.18 * sin(drop * PI) if drop > 0.0 else 0.0)
-	var sy := 1.0 - recoil * 0.12 - (0.14 * sin(drop * PI) if drop > 0.0 else 0.0)
-
-	# Hover Range Ellipse
-	if hover_cell == c_idx:
-		var tdef: Dictionary = sim.tower_defs[def_id]
-		var rng_t := float(tdef["range"]) + (0.25 if level >= 3 else 0.0)
-		var rx := rng_t * TILE_W * 0.65
-		var ry := rng_t * TILE_H * 0.65
-		var rpts := PackedVector2Array()
-		for k in range(37):
-			var a := float(k) / 36.0 * TAU
-			rpts.append(pos + Vector2(cos(a) * rx, sin(a) * ry))
-		draw_polyline(rpts, Color(col.r, col.g, col.b, 0.58), 2.0, true)
-
-	# Overclock Blazing Aura Ring underneath painted tower!
-	if is_oc:
-		var p := 0.86 + 0.14 * sin(_time * 14.0)
-		var aura := PackedVector2Array()
-		for k in range(25):
-			var a := float(k) / 24.0 * TAU
-			aura.append(pos + Vector2(cos(a) * 32.0 * p, sin(a) * 16.0 * p))
-		draw_colored_polygon(aura, Color(1.0, 0.72, 0.18, 0.34))
-		draw_polyline(aura, COL_OC_GOLD, 2.6, true)
-	elif level >= 2:
-		# Upgrade brass tier ring underneath Lv2/Lv3 towers
-		var u_pts := PackedVector2Array()
-		for k in range(25):
-			var a := float(k) / 24.0 * TAU
-			u_pts.append(pos + Vector2(cos(a) * 26.0, sin(a) * 13.0))
-		draw_polyline(u_pts, COL_AMBER if level == 3 else COL_BRASS, 2.0 if level == 3 else 1.5, true)
-
-	_draw_iso_shadow(pos + Vector2(0, 4), 25.0, 12.5, 0.60)
-
-	var tex := ArtRegistry.get_tex("tower_" + def_id)
-	var base_sz := 74.0 + float(level - 1) * 5.0
-	if tex != null:
-		var tint := Color(1.24, 1.18, 1.02, 1.0) if is_oc else Color.WHITE
-		_draw_sprite_anchored(tex, pos + Vector2(0.0, 12.0 - drop_y), base_sz * sx, base_sz * sy, tint)
-	else:
-		draw_circle(pos + Vector2(0, -18 - drop_y), 14.0, col)
-
-	# Crisp Level Gems above tower
-	for lv_i in range(level):
-		var px := pos.x + (float(lv_i) - float(level - 1) * 0.5) * 9.5
-		var gp := Vector2(px, pos.y - 62.0 - drop_y)
-		draw_circle(gp, 3.8, Color("#0E1117"))
-		draw_circle(gp, 2.8, COL_OC_GOLD if is_oc else COL_AMBER)
-
-	if is_oc and _font != null:
-		var m_txt := "x%.1f" % float(t["overclock_mult"])
-		var sz := _font.get_string_size(m_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
-		draw_rect(Rect2(pos.x - sz.x * 0.5 - 4, pos.y - 82, sz.x + 8, 16), Color(0.08, 0.06, 0.03, 0.90))
-		draw_string(_font, Vector2(pos.x - sz.x * 0.5, pos.y - 70), m_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, COL_OC_GOLD)
-
-
-func _draw_enemy(e: Dictionary) -> void:
-	var pos := grid_to_iso(float(e["fx"]), float(e["fy"]), 2.0)
-	var bob := absf(sin(float(e["bob_phase"]))) * 4.5
-	var is_boss := bool(e["is_boss"])
-	var flashed := float(e["hit_flash"]) > 0.0
-	var def_id := String(e["def_id"])
-
-	var draw_sz := 84.0 if is_boss else (58.0 if def_id == "golem" else (50.0 if def_id == "crawler" else 48.0))
-	_draw_iso_shadow(pos + Vector2(0, 3), draw_sz * 0.34, draw_sz * 0.17, 0.64)
-
-	var tint := Color.WHITE
-	if flashed:
-		tint = Color(2.2, 2.0, 1.8, 1.0) # Crisp emissive hit flash!
-	elif float(e["slow_timer"]) > 0.0:
-		tint = Color(0.65, 0.88, 1.25, 1.0) # Frosted chill tint!
-	elif float(e["burn_stacks"]) > 0.5:
-		tint = Color(1.18, 0.88, 0.78, 1.0)
-
-	var tex := ArtRegistry.get_tex("enemy_" + def_id)
-	if tex != null:
-		var squash_x := 1.0 + sin(float(e["bob_phase"]) * 2.0) * 0.04
-		var squash_y := 1.0 - sin(float(e["bob_phase"]) * 2.0) * 0.04
-		_draw_sprite_anchored(tex, pos + Vector2(0.0, 9.0 - bob), draw_sz * squash_x, draw_sz * squash_y, tint)
-	else:
-		draw_circle(pos + Vector2(0, -14 - bob), float(e["radius"]), Color(String(e["color"])))
-
-	# Status Badges (Burn / Shock / Slow) — color + letter icon for colorblind clarity!
-	var hp_w := 54.0 if is_boss else 30.0
-	var hp_h := 6.0 if is_boss else 4.5
-	var hp_y := pos.y - draw_sz * 0.88 - bob
-	var hp_ratio := clampf(float(e["hp"]) / maxf(1.0, float(e["max_hp"])), 0.0, 1.0)
-	draw_rect(Rect2(pos.x - hp_w * 0.5 - 1.5, hp_y - 1.5, hp_w + 3.0, hp_h + 3.0), Color(0.04, 0.05, 0.08, 0.92))
-	draw_rect(Rect2(pos.x - hp_w * 0.5, hp_y, hp_w * hp_ratio, hp_h), COL_AMBER if is_boss else COL_DANGER)
-
-	# Small crisp status dots beside HP bar
-	var sx_dot := pos.x + hp_w * 0.5 + 5.0
-	if float(e["burn_stacks"]) > 0.5:
-		draw_circle(Vector2(sx_dot, hp_y + 2.0), 3.4, Color("#FF5A1F"))
-		sx_dot += 8.0
-	if float(e["shock_timer"]) > 0.0:
-		draw_circle(Vector2(sx_dot, hp_y + 2.0), 3.4, Color("#00F0FF"))
-		sx_dot += 8.0
-	if float(e["slow_timer"]) > 0.0:
-		draw_circle(Vector2(sx_dot, hp_y + 2.0), 3.4, Color("#6EC1FF"))
-
-	# Boss 2s Row Slam Telegraph!
-	if is_boss and float(e["slam_telegraph"]) > 0.0:
-		var t_row := int(e["slam_target_row"])
-		var pulse := 0.55 + 0.45 * sin(_time * 18.0)
-		var ra := grid_to_iso(0.0, float(t_row) + 0.5, 4.0)
-		var rb := grid_to_iso(6.0, float(t_row) + 0.5, 4.0)
-		draw_line(ra, rb, Color(0.95, 0.20, 0.25, 0.68 * pulse), 28.0, true)
-		_draw_callout_pill(Vector2(get_viewport_rect().size.x * 0.5, 86.0), "ANCHOR BRUTE SLAMMING ROW %d (%.1fs)!" % [t_row, float(e["slam_telegraph"])], COL_DANGER, Color.WHITE)
-
-
-func _draw_projectiles() -> void:
-	for p in sim.projectiles:
-		var t := clampf(float(p["t"]) / maxf(0.01, float(p.get("dur", 0.18))), 0.0, 1.0)
-		var pa := grid_to_iso(float(p["x0"]), float(p["y0"]), 36.0)
-		var pb := grid_to_iso(float(p["x1"]), float(p["y1"]), 18.0)
-		var col := Color(String(p["color"]))
-		var is_oc := bool(p["is_overclock"])
-		var tag := String(p["tag"])
-		if tag == "VOLT":
-			_draw_jagged_arc(pa, pb, col, COL_OC_GOLD if is_oc else Color("#E0FFFF"), 8.0 if is_oc else 4.5, 2.8 if is_oc else 1.8, 6.0)
-		else:
-			var cur := pa.lerp(pb, t)
-			var arc_lift := sin(t * PI) * (28.0 if tag == "KINETIC" else 11.0)
-			cur.y -= arc_lift
-			var prev := pa.lerp(pb, maxf(0.0, t - 0.26))
-			prev.y -= sin(maxf(0.0, t - 0.26) * PI) * (28.0 if tag == "KINETIC" else 11.0)
-			draw_line(prev, cur, Color(col.r, col.g, col.b, 0.60), 6.0 if is_oc else 3.4, true)
-			draw_circle(cur, 6.8 if is_oc else 4.4, COL_OC_GOLD if is_oc else col.lightened(0.25))
-
-
-func _draw_shift_and_build_previews() -> void:
-	var cx := get_viewport_rect().size.x * 0.5
-	if active_card_is_shift_mode and not shift_preview.is_empty():
-		var valid := bool(shift_preview.get("valid", false))
-		if valid:
-			var gpath: PackedInt32Array = shift_preview.get("path", PackedInt32Array())
-			if gpath.size() >= 2:
-				var gpts := PackedVector2Array()
-				for ci in gpath:
-					gpts.append(grid_to_iso(float(Board6x6.from_idx(int(ci)).x) + 0.5, float(Board6x6.from_idx(int(ci)).y) + 0.5, 4.0))
-				draw_polyline(gpts, Color(0.18, 0.90, 0.84, 0.36), 11.0, true)
-				draw_polyline(gpts, COL_TEAL, 3.4, true)
-				for i in range(gpts.size() - 1):
-					var f := fposmod(_time * 2.4 + float(i) * 0.22, 1.0)
-					var p := gpts[i].lerp(gpts[i + 1], f)
-					var d := (gpts[i + 1] - gpts[i]).normalized()
-					var perp := Vector2(-d.y, d.x)
-					draw_colored_polygon(PackedVector2Array([p + d * 7.5, p - d * 4.2 + perp * 5.2, p - d * 4.2 - perp * 5.2]), COL_OC_GOLD)
-
-			if bool(shift_preview.get("will_overclock", false)):
-				var oc_cells: PackedInt32Array = shift_preview.get("overclock_cells", PackedInt32Array())
-				for ci in oc_cells:
-					var cp := grid_to_iso(float(Board6x6.from_idx(int(ci)).x) + 0.5, float(Board6x6.from_idx(int(ci)).y) + 0.5, FOUNDATION_LIFT + 6.0)
-					var ring := PackedVector2Array()
-					for k in range(25):
-						var a := float(k) / 24.0 * TAU
-						ring.append(cp + Vector2(cos(a) * 36.0, sin(a) * 18.0))
-					draw_polyline(ring, COL_OC_GOLD, 3.2, true)
-				_draw_callout_pill(Vector2(cx, 82.0), "OVERCLOCK x%.1f READY! (+45%% ARMOR SHRED)" % float(shift_preview.get("overclock_mult", 3.0)), COL_AMBER, Color("#12161E"))
-			else:
-				var extra_e := int(shift_preview.get("extra_energy", 0))
-				var tag_txt := "SHIFT VALID (+%dE HEATED)" % extra_e if extra_e > 0 else "SHIFT VALID — NEW PATH"
-				_draw_callout_pill(Vector2(cx, 82.0), tag_txt, COL_TEAL, Color("#0D151B"))
-		else:
-			var reason := String(shift_preview.get("reason", "BLOCKED"))
-			var readable := "X PATH BLOCKED!" if reason == "PATH_BLOCKED" else (
-				"X ENEMY TRAPPED!" if reason == "ENEMY_TRAPPED" else (
-				"X ROW LOCKED!" if reason == "ROW_LOCKED" else "X " + reason))
-			_draw_callout_pill(Vector2(cx, 82.0), readable, COL_DANGER, Color("#FFFFFF"))
-
-	elif active_card_dragging and hover_cell != -1:
-		var cp := cell_center_iso(hover_cell, true)
-		if build_preview_ok:
-			# Translucent holographic ghost preview of the tower being placed!
-			if String(active_card_def.get("category", "")) == "TOWER":
-				var tid_key := "tower_" + String(active_card_def.get("build_tower_id", ""))
-				var gtex := ArtRegistry.get_tex(tid_key)
-				if gtex != null:
-					_draw_sprite_anchored(gtex, cp + Vector2(0, 12), 74.0, 74.0, Color(1.0, 0.88, 0.65, 0.58))
-			if build_preview_merge:
-				_draw_callout_pill(cp + Vector2(0.0, -76.0), "++ MERGE UPGRADE!", COL_AMBER, Color("#12161E"))
-			else:
-				var nm := String(active_card_def.get("name", "BUILD"))
-				_draw_callout_pill(cp + Vector2(0.0, -76.0), "+ %s" % nm.to_upper(), COL_AMBER, Color("#12161E"))
-		elif build_preview_reason != "":
-			_draw_callout_pill(cp + Vector2(0.0, -48.0), "X %s" % build_preview_reason, COL_DANGER, Color("#FFFFFF"))
-
-
-func _draw_targeting_bezier_arrow() -> void:
-	## Slay-the-Spire style curved targeting arrow connecting selected/dragged card -> target Slab or Rail!
-	if not active_card_dragging:
-		return
-	var p0 := active_card_origin
-	var p2 := active_pointer_pos
-	if hover_rail_row != -1 and hover_rail_dir != 0:
-		p2 = get_rail_handle_pos(hover_rail_row, hover_rail_dir)
-	elif hover_pivot.x != -1:
-		p2 = get_pivot_handle_pos(hover_pivot.x, hover_pivot.y)
-	elif hover_cell != -1:
-		p2 = cell_center_iso(hover_cell, true) + Vector2(0, -10)
-
-	if p0.distance_to(p2) < 30.0:
-		return
-
-	var col := COL_TEAL if active_card_is_shift_mode else COL_AMBER
-	if active_card_is_shift_mode and not shift_preview.is_empty() and not bool(shift_preview.get("valid", true)):
-		col = COL_DANGER
-	elif not active_card_is_shift_mode and hover_cell != -1 and not build_preview_ok:
-		col = COL_DANGER
-
-	var ctrl := Vector2(lerpf(p0.x, p2.x, 0.38), minf(p0.y, p2.y) - 95.0)
-	var segs := 18
-	var pts := PackedVector2Array()
-	for i in range(segs + 1):
-		var t := float(i) / float(segs)
-		var q := (1.0 - t) * (1.0 - t) * p0 + 2.0 * (1.0 - t) * t * ctrl + t * t * p2
-		pts.append(q)
-
-	# Glowing dashed bead segments along the Bezier curve
-	draw_polyline(pts, Color(col.r, col.g, col.b, 0.25), 9.0, true)
-	for i in range(0, segs - 1, 2):
-		draw_line(pts[i], pts[i + 1], col, 3.4, true)
-	# Crisp arrowhead at target end
-	var dir := (pts[segs] - pts[segs - 2]).normalized()
-	var perp := Vector2(-dir.y, dir.x)
-	draw_colored_polygon(PackedVector2Array([
-		p2,
-		p2 - dir * 16.0 + perp * 8.5,
-		p2 - dir * 16.0 - perp * 8.5,
-	]), COL_OC_GOLD if col == COL_AMBER else col)
-
-
-func _draw_callout_pill(center: Vector2, text: String, bg_col: Color, txt_col: Color) -> void:
-	if _font == null:
-		return
-	var fsize := 14
-	var sz := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, fsize)
-	var rect := Rect2(center.x - sz.x * 0.5 - 14.0, center.y - 14.0, sz.x + 28.0, 28.0)
-	draw_rect(Rect2(rect.position - Vector2(2, 2), rect.size + Vector2(4, 4)), Color(0.04, 0.06, 0.09, 0.94))
-	draw_rect(rect, bg_col)
-	draw_rect(rect, Color(1.0, 0.96, 0.85, 0.45), false, 1.2)
-	draw_string(_font, Vector2(center.x - sz.x * 0.5, center.y + 5.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, txt_col)
-
-
-func _draw_rail_and_pivot_handles() -> void:
-	var sv := String(active_card_def.get("shift_vector", ""))
-	var shift_card_active := active_card_dragging and sv != ""
-	var is_pivot_card := active_card_dragging and (sv == "PIVOT_2X2" or sv == "ANY")
-	var is_row_card := active_card_dragging and (sv == "ROW_SLIDE" or sv == "ANY")
-
-	for r: int in [0, 1, 3, 4, 5]:
-		var row_heat := sim.board.row_heat[r]
-		var locked := false
-		for x in range(Board6x6.SIZE):
-			if sim.board.temp_lock_timers[Board6x6.to_idx(x, r)] > 0.0:
-				locked = true
-				break
-
-		for d: int in [-1, 1]:
-			var hp := get_rail_handle_pos(r, d)
-			var is_hov: bool = (hover_rail_row == r and hover_rail_dir == d)
-			var is_tut: bool = (tutorial_highlight_rail_row == r and tutorial_highlight_rail_dir == d)
-			var pulse := 1.0 + (0.14 * sin(_time * 8.0) if (is_hov or is_tut or is_row_card) else 0.0)
-			var rad := (19.5 if (is_hov or is_tut) else (16.5 if is_row_card else 14.0)) * pulse
-
-			var fill := Color("#132028")
-			var border := Color("#335562")
-			if locked:
-				fill = Color("#3A151B")
-				border = COL_DANGER
-			elif is_hov:
-				fill = COL_TEAL if (shift_preview.is_empty() or bool(shift_preview.get("valid", true))) else COL_DANGER
-				border = COL_OC_GOLD
-			elif is_tut:
-				fill = Color("#1A484B")
-				border = COL_TEAL
-			elif is_row_card:
-				fill = Color("#183942")
-				border = COL_TEAL
-			elif row_heat >= 2:
-				border = COL_DANGER
-			elif row_heat == 1:
-				border = COL_AMBER
-
-			var poly := PackedVector2Array()
-			for k in range(6):
-				var a := float(k) / 6.0 * TAU
-				poly.append(hp + Vector2(cos(a) * rad, sin(a) * rad))
-			draw_colored_polygon(poly, fill)
-			var loop := poly.duplicate()
-			loop.append(poly[0])
-			draw_polyline(loop, border, 2.4 if (is_hov or is_tut or shift_card_active) else 1.5, true)
-
-			var row_axis := (grid_to_iso(1.0, 0.0, 0.0) - grid_to_iso(0.0, 0.0, 0.0)).normalized() * float(d)
-			var perp := Vector2(-row_axis.y, row_axis.x)
-			var arrow_col := Color("#0E1117") if is_hov else (COL_DANGER if locked else COL_TEAL)
-			draw_line(hp - row_axis * 8.0, hp + row_axis * 3.0, arrow_col, 2.8, true)
-			draw_colored_polygon(PackedVector2Array([
-				hp + row_axis * 9.5,
-				hp + row_axis * 0.5 + perp * 5.2,
-				hp + row_axis * 0.5 - perp * 5.2,
-			]), arrow_col)
-
-			if row_heat > 0:
-				draw_circle(hp + Vector2(0.0, -rad - 3.5), 3.8, COL_AMBER if row_heat == 1 else COL_DANGER)
-
-	if is_pivot_card:
-		for pv in PIVOT_COORDS:
-			var pp := get_pivot_handle_pos(pv.x, pv.y)
-			var is_hov := (hover_pivot == pv)
-			var rad := 16.5 if is_hov else 12.5
-			draw_circle(pp, rad, COL_TEAL if is_hov else Color(0.09, 0.28, 0.34, 0.92))
-			draw_arc(pp, rad, 0.0, TAU, 20, COL_OC_GOLD if is_hov else COL_TEAL, 2.2, true)
-			if _font != null:
-				draw_string(_font, pp + Vector2(-8.0, 4.5), "2x2", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#0E1117") if is_hov else COL_OC_GOLD)
-
-
-func _draw_tutorial_indicators() -> void:
-	var pulse := 0.5 + 0.5 * sin(_time * 7.5)
-	if tutorial_highlight_cell != -1:
-		var cp := cell_center_iso(tutorial_highlight_cell, true)
-		var ring := PackedVector2Array([
-			cp + Vector2(0, -TILE_H * 0.52), cp + Vector2(TILE_W * 0.52, 0),
-			cp + Vector2(0, TILE_H * 0.52), cp + Vector2(-TILE_W * 0.52, 0),
-			cp + Vector2(0, -TILE_H * 0.52),
-		])
-		draw_polyline(ring, COL_AMBER.lerp(COL_OC_GOLD, pulse), 3.5, true)
-		_draw_callout_pill(cp + Vector2(0.0, -54.0 - pulse * 5.0), "DROP EMBER BALLISTA HERE", COL_AMBER, Color("#0E1117"))
-
-	if tutorial_highlight_rail_row != -1 and tutorial_highlight_rail_dir != 0:
-		var hp := get_rail_handle_pos(tutorial_highlight_rail_row, tutorial_highlight_rail_dir)
-		draw_arc(hp, 24.0 + pulse * 6.0, 0.0, TAU, 24, COL_TEAL, 3.0, true)
-		_draw_callout_pill(hp + Vector2(-10.0, -40.0 - pulse * 4.0), "SLIDE LEFT FOR OVERCLOCK x3!", COL_TEAL, Color("#0E1117"))
+	canvas.draw_polyline(pts, Color(outer_col.r, outer_col.g, outer_col.b, 0.48), glow_w)
+	canvas.draw_polyline(pts, core_col, core_w)

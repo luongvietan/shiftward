@@ -1,0 +1,155 @@
+{
+  "tower_T01_base": {
+    "name": "tower_T01_base",
+    "sx": 22,
+    "sy": 22,
+    "sz": 8,
+    "voxels": 1476,
+    "albedo": "res://assets/voxels/tower_T01_base_albedo.png",
+    "normal": "res://assets/voxels/tower_T01_base_normal.png"
+  },
+  "tower_T01_turret": {
+    "name": "tower_T01_turret",
+    "sx": 24,
+    "sy": 24,
+    "sz": 14,
+    "voxels": 744,
+    "albedo": "res://assets/voxels/tower_T01_turret_albedo.png",
+    "normal": "res://assets/voxels/tower_T01_turret_normal.png"
+  },
+  "tower_T04_base": {
+    "name": "tower_T04_base",
+    "sx": 22,
+    "sy": 22,
+    "sz": 8,
+    "voxels": 1540,
+    "albedo": "res://assets/voxels/tower_T04_base_albedo.png",
+    "normal": "res://assets/voxels/tower_T04_base_normal.png"
+  },
+  "tower_T04_turret": {
+    "name": "tower_T04_turret",
+    "sx": 22,
+    "sy": 22,
+    "sz": 20,
+    "voxels": 674,
+    "albedo": "res://assets/voxels/tower_T04_turret_albedo.png",
+    "normal": "res://assets/voxels/tower_T04_turret_normal.png"
+  },
+  "tower_T07_base": {
+    "name": "tower_T07_base",
+    "sx": 22,
+    "sy": 22,
+    "sz": 9,
+    "voxels": 1756,
+    "albedo": "res://assets/voxels/tower_T07_base_albedo.png",
+    "normal": "res://assets/voxels/tower_T07_base_normal.png"
+  },
+  "tower_T07_turret": {
+    "name": "tower_T07_turret",
+    "sx": 22,
+    "sy": 22,
+    "sz": 20,
+    "voxels": 499,
+    "albedo": "res://assets/voxels/tower_T07_turret_albedo.png",
+    "normal": "res://assets/voxels/tower_T07_turret_normal.png"
+  },
+  "tower_T10_base": {
+    "name": "tower_T10_base",
+    "sx": 24,
+    "sy": 24,
+    "sz": 8,
+    "voxels": 2816,
+    "albedo": "res://assets/voxels/tower_T10_base_albedo.png",
+    "normal": "res://assets/voxels/tower_T10_base_normal.png"
+  },
+  "tower_T10_turret": {
+    "name": "tower_T10_turret",
+    "sx": 24,
+    "sy": 24,
+    "sz": 18,
+    "voxels": 828,
+    "albedo": "res://assets/voxels/tower_T10_turret_albedo.png",
+    "normal": "res://assets/voxels/tower_T10_turret_normal.png"
+  },
+  "enemy_crawler": {
+    "name": "enemy_crawler",
+    "sx": 18,
+    "sy": 18,
+    "sz": 11,
+    "voxels": 778,
+    "albedo": "res://assets/voxels/enemy_crawler_albedo.png",
+    "normal": "res://assets/voxels/enemy_crawler_normal.png"
+  },
+  "enemy_sprinter": {
+    "name": "enemy_sprinter",
+    "sx": 18,
+    "sy": 16,
+    "sz": 12,
+    "voxels": 456,
+    "albedo": "res://assets/voxels/enemy_sprinter_albedo.png",
+    "normal": "res://assets/voxels/enemy_sprinter_normal.png"
+  },
+  "enemy_golem": {
+    "name": "enemy_golem",
+    "sx": 22,
+    "sy": 22,
+    "sz": 18,
+    "voxels": 1822,
+    "albedo": "res://assets/voxels/enemy_golem_albedo.png",
+    "normal": "res://assets/voxels/enemy_golem_normal.png"
+  },
+  "enemy_anchor_brute": {
+    "name": "enemy_anchor_brute",
+    "sx": 28,
+    "sy": 28,
+    "sz": 26,
+    "voxels": 4112,
+    "albedo": "res://assets/voxels/enemy_anchor_brute_albedo.png",
+    "normal": "res://assets/voxels/enemy_anchor_brute_normal.png"
+  },
+  "landmark_core": {
+    "name": "landmark_core",
+    "sx": 24,
+    "sy": 24,
+    "sz": 24,
+    "voxels": 2148,
+    "albedo": "res://assets/voxels/landmark_core_albedo.png",
+    "normal": "res://assets/voxels/landmark_core_normal.png"
+  },
+  "landmark_anchor": {
+    "name": "landmark_anchor",
+    "sx": 22,
+    "sy": 22,
+    "sz": 14,
+    "voxels": 3406,
+    "albedo": "res://assets/voxels/landmark_anchor_albedo.png",
+    "normal": "res://assets/voxels/landmark_anchor_normal.png"
+  },
+  "prop_sakura_tree": {
+    "name": "prop_sakura_tree",
+    "sx": 24,
+    "sy": 24,
+    "sz": 24,
+    "voxels": 1752,
+    "albedo": "res://assets/voxels/prop_sakura_tree_albedo.png",
+    "normal": "res://assets/voxels/prop_sakura_tree_normal.png"
+  },
+  "prop_pine_tree": {
+    "name": "prop_pine_tree",
+    "sx": 20,
+    "sy": 20,
+    "sz": 24,
+    "voxels": 1212,
+    "albedo": "res://assets/voxels/prop_pine_tree_albedo.png",
+    "normal": "res://assets/voxels/prop_pine_tree_normal.png"
+  },
+  "prop_windsock": {
+    "name": "prop_windsock",
+    "sx": 18,
+    "sy": 12,
+    "sz": 22,
+    "voxels": 190,
+    "albedo": "res://assets/voxels/prop_windsock_albedo.png",
+    "normal": "res://assets/voxels/prop_windsock_normal.png"
+  }
+}

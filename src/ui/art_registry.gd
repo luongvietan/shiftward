@@ -1,25 +1,18 @@
 class_name ArtRegistry
 extends RefCounted
-## Cached Texture2D Registry for SHIFTWARD v0.2 Nano Banana 3 Hand-Painted Assets.
-## All textures follow create-game-assets standards (multiple-of-4, verified alpha matte, recorded provenance).
+## Cached Texture2D Registry for SHIFTWARD v0.3 (100% Pure-2D Voxel Slice & Bayer Pixel Art).
+## Zero generative AI assets: all card icons & vignettes are compiled deterministically
+## from the same 3D voxel blueprints and 4x4 Bayer dithering pipeline as the live diorama.
 
 const PATHS: Dictionary = {
-	"bg_arena": "res://assets/art/bg/bg_citadel_arena.png",
-	"key_art_title": "res://assets/art/bg/key_art_title.png",
-	"tower_T01": "res://assets/art/sprites/tower_pyro_ballista.png",
-	"tower_T04": "res://assets/art/sprites/tower_volt_pylon.png",
-	"tower_T07": "res://assets/art/sprites/tower_cryo_spire.png",
-	"tower_T10": "res://assets/art/sprites/tower_kinetic_trebuchet.png",
-	"enemy_crawler": "res://assets/art/sprites/enemy_crawler.png",
-	"enemy_sprinter": "res://assets/art/sprites/enemy_sprinter.png",
-	"enemy_golem": "res://assets/art/sprites/enemy_golem.png",
-	"enemy_anchor_brute": "res://assets/art/sprites/enemy_boss_anchor_brute.png",
-	"landmark_core": "res://assets/art/sprites/landmark_core_citadel.png",
-	"landmark_anchor": "res://assets/art/sprites/landmark_anchor_pillar.png",
-	"card_magma": "res://assets/art/cards/card_magma_sweep.png",
-	"card_surge": "res://assets/art/cards/card_tectonic_surge.png",
-	"card_overclock": "res://assets/art/cards/card_overclock_rune.png",
-	"card_cryo": "res://assets/art/cards/card_cryo_flux.png",
+	"tower_T01": "res://assets/voxels/icons/icon_T01.png",
+	"tower_T04": "res://assets/voxels/icons/icon_T04.png",
+	"tower_T07": "res://assets/voxels/icons/icon_T07.png",
+	"tower_T10": "res://assets/voxels/icons/icon_T10.png",
+	"card_magma": "res://assets/voxels/icons/card_magma.png",
+	"card_surge": "res://assets/voxels/icons/card_surge.png",
+	"card_overclock": "res://assets/voxels/icons/card_overclock.png",
+	"card_cryo": "res://assets/voxels/icons/card_cryo.png",
 }
 
 static var _cache: Dictionary = {}

@@ -20,6 +20,7 @@ signal relic_chosen(relic_id: String)
 signal slowmo_cycle_requested()
 signal shake_toggle_requested()
 signal mute_toggle_requested()
+signal xray_toggle_requested()
 
 enum ScreenId { NONE = 0, TITLE = 1, PAUSE = 2, HOW_TO_PLAY = 3, DRAFT = 4, RELIC = 5, END = 6 }
 
@@ -45,6 +46,7 @@ var _last_telemetry_json: String = ""
 var setting_slowmo_label: String = "Slow-Mo: 0.25x"
 var setting_shake_label: String = "Screen Shake: ON"
 var setting_mute_label: String = "Audio SFX: ON"
+var setting_xray_label: String = "Slices: 1.0x (V)"
 
 
 static func extract_keywords_bbcode(text: String) -> String:
@@ -117,7 +119,7 @@ func _create_centered_modal(min_sz: Vector2, border_col: Color = ShiftwardTheme.
 
 
 # ==============================================================================
-# 1. ILLUSTRATED TITLE SCREEN (NANO BANANA 3 KEY ART HERO)
+# 1. LIVE ANIMATED PURE-2D VOXEL HIGHLAND DIORAMA TITLE SCREEN
 # ==============================================================================
 
 func show_title_screen() -> void:
@@ -125,56 +127,69 @@ func show_title_screen() -> void:
 	current_screen = ScreenId.TITLE
 	visible = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	_backdrop.color = Color(0.03, 0.04, 0.06, 1.0)
-
-	# Full-bleed Key Art Hero Illustration
-	var key_tex := ArtRegistry.get_tex("key_art_title")
-	if key_tex != null:
-		var art := TextureRect.new()
-		art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		art.texture = key_tex
-		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_root_container.add_child(art)
-
-	# Right-aligned smoky vignette scrim for crisp WCAG AA menu legibility
-	var scrim := ColorRect.new()
-	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scrim.color = Color(0.04, 0.06, 0.10, 0.42)
-	scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root_container.add_child(scrim)
+	# Keep backdrop fully transparent so the LIVE 426x240 highland meadow, stream,
+	# swaying cherry blossoms & rotating voxel towers breathe behind the Title UI!
+	_backdrop.color = Color(0.0, 0.0, 0.0, 0.0)
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_right", 52)
-	margin.add_theme_constant_override("margin_left", 52)
-	margin.add_theme_constant_override("margin_top", 36)
-	margin.add_theme_constant_override("margin_bottom", 36)
+	margin.add_theme_constant_override("margin_right", 44)
+	margin.add_theme_constant_override("margin_left", 40)
+	margin.add_theme_constant_override("margin_top", 28)
+	margin.add_theme_constant_override("margin_bottom", 28)
 	_root_container.add_child(margin)
 
 	var hbox := HBoxContainer.new()
 	margin.add_child(hbox)
 
-	# Left Bottom Badge (Key Art breathes freely on the left 60%!)
+	# Left Column: Clean @BeyondTheBoxCN-style minimal craft badges letting live diorama shine!
 	var left_vb := VBoxContainer.new()
 	left_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_vb.alignment = BoxContainer.ALIGNMENT_END
+	left_vb.add_theme_constant_override("separation", 10)
 	hbox.add_child(left_vb)
 
+	var top_pill := PanelContainer.new()
+	top_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	top_pill.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.05, 0.08, 0.11, 0.80), ShiftwardTheme.COL_TEAL, 6, 10))
+	var tp_lbl := Label.new()
+	tp_lbl.text = "PURE 2D PIXEL SLICES  •  426x240 x3 NEAREST  •  ZERO 3D MESH"
+	tp_lbl.add_theme_color_override("font_color", ShiftwardTheme.COL_TEAL)
+	tp_lbl.add_theme_font_size_override("font_size", 11)
+	top_pill.add_child(tp_lbl)
+	left_vb.add_child(top_pill)
+
+	var left_spacer := Control.new()
+	left_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left_vb.add_child(left_spacer)
+
+	var bot_row := HBoxContainer.new()
+	bot_row.add_theme_constant_override("separation", 10)
+	left_vb.add_child(bot_row)
+
+	var xray_preview_btn := _make_cta("PREVIEW 2.15x SLICES (V)", Color(0.08, 0.15, 0.19, 0.90), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(215, 34))
+	xray_preview_btn.add_theme_font_size_override("font_size", 11)
+	xray_preview_btn.pressed.connect(func():
+		xray_toggle_requested.emit()
+		xray_preview_btn.text = setting_xray_label
+	)
+	bot_row.add_child(xray_preview_btn)
+
+	var badge_pill := PanelContainer.new()
+	badge_pill.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.05, 0.07, 0.10, 0.82), ShiftwardTheme.COL_BRASS_DIM, 6, 8))
 	var badge := Label.new()
-	badge.text = "PLAYABLE PROTOTYPE v0.2  |  5 WAVES + MINI-BOSS  |  12 DUAL-CAST CARDS"
-	badge.add_theme_color_override("font_color", Color("#CBD5E1"))
-	badge.add_theme_font_size_override("font_size", 12)
-	left_vb.add_child(badge)
+	badge.text = "SHIFTWARD v0.3  |  17 ARTICULATED VOXEL STACKS  |  5 WAVES + MINI-BOSS"
+	badge.add_theme_color_override("font_color", Color("#E2E8F0"))
+	badge.add_theme_font_size_override("font_size", 11)
+	badge_pill.add_child(badge)
+	bot_row.add_child(badge_pill)
 
 	# Right Floating Obsidian Command Card
 	var right_center := CenterContainer.new()
 	hbox.add_child(right_center)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(390, 440)
-	card.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.08, 0.13, 0.92), ShiftwardTheme.COL_BRASS, 10, 28, true))
+	card.custom_minimum_size = Vector2(380, 430)
+	card.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.09, 0.13, 0.90), ShiftwardTheme.COL_BRASS, 10, 26, true))
 	right_center.add_child(card)
 
 	var vb := VBoxContainer.new()
@@ -182,7 +197,7 @@ func show_title_screen() -> void:
 	card.add_child(vb)
 
 	var kicker := Label.new()
-	kicker.text = "TECTONIC DECKBUILDER TOWER DEFENSE"
+	kicker.text = "TECTONIC VOXEL-SLICE DECKBUILDER TD"
 	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	kicker.add_theme_color_override("font_color", ShiftwardTheme.COL_TEAL)
 	kicker.add_theme_font_size_override("font_size", 11)
@@ -196,23 +211,23 @@ func show_title_screen() -> void:
 	vb.add_child(title)
 
 	var pitch := Label.new()
-	pitch.text = "Every card builds a tower OR shifts the battlefield.\nSnap 3 distinct tower tags together mid-wave to unleash Faultline Overclock x3.0!"
+	pitch.text = "Every card builds a tower OR shifts the highland viaduct.\nSnap 3 distinct tower tags together mid-wave to unleash Faultline Overclock x3.0!"
 	pitch.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pitch.autowrap_mode = TextServer.AUTOWRAP_WORD
-	pitch.add_theme_color_override("font_color", Color("#CBD5E1"))
+	pitch.add_theme_color_override("font_color", Color("#E2E8F0"))
 	pitch.add_theme_font_size_override("font_size", 13)
 	vb.add_child(pitch)
 
 	var sep := HSeparator.new()
 	vb.add_child(sep)
 
-	var play_btn := _make_cta("PLAY CAMPAIGN (5 WAVES)", ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(330, 50))
+	var play_btn := _make_cta("PLAY CAMPAIGN (5 WAVES)", ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(320, 50))
 	play_btn.name = "PlayCampaignButton"
 	play_btn.add_theme_font_size_override("font_size", 16)
 	play_btn.pressed.connect(func(): start_campaign_requested.emit())
 	vb.add_child(play_btn)
 
-	var help_btn := _make_cta("HOW TO PLAY (VISUAL GUIDE)", Color("#162933"), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(330, 42))
+	var help_btn := _make_cta("HOW TO PLAY (VISUAL GUIDE)", Color("#162933"), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(320, 42))
 	help_btn.pressed.connect(func(): show_how_to_play(ScreenId.TITLE))
 	vb.add_child(help_btn)
 
@@ -220,13 +235,13 @@ func show_title_screen() -> void:
 	var opt_row := HBoxContainer.new()
 	opt_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	opt_row.add_theme_constant_override("separation", 8)
-	var b_slow := _make_cta(setting_slowmo_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(160, 34))
+	var b_slow := _make_cta(setting_slowmo_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(156, 34))
 	b_slow.add_theme_font_size_override("font_size", 11)
 	b_slow.pressed.connect(func():
 		slowmo_cycle_requested.emit()
 		b_slow.text = setting_slowmo_label
 	)
-	var b_sfx := _make_cta(setting_mute_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(160, 34))
+	var b_sfx := _make_cta(setting_mute_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(156, 34))
 	b_sfx.add_theme_font_size_override("font_size", 11)
 	b_sfx.pressed.connect(func():
 		mute_toggle_requested.emit()
@@ -237,7 +252,7 @@ func show_title_screen() -> void:
 	vb.add_child(opt_row)
 
 	var foot := Label.new()
-	foot.text = "Drag or Click-to-Target  |  Space: Pause  |  Z: Undo"
+	foot.text = "Drag or Click-to-Target  |  V: 2.15x Slices  |  Space: Pause  |  Z: Undo"
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	foot.add_theme_color_override("font_color", ShiftwardTheme.COL_MUTED)
 	foot.add_theme_font_size_override("font_size", 11)
@@ -377,6 +392,7 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 		if p["tex"] != null:
 			var tr := TextureRect.new()
 			tr.texture = p["tex"]
+			tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			tr.custom_minimum_size = Vector2(204, 112)
 			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -454,13 +470,14 @@ func show_draft_offer(wave_cleared: int, card_ids: Array[String], card_defs: Dic
 		hdr.add_theme_font_size_override("font_size", 14)
 		cvb.add_child(hdr)
 
-		# Hand-painted Nano Banana 3 Artwork Preview!
+		# Pure-2D Voxel / Bayer Pixel Artwork Preview!
 		var art_tex := ArtRegistry.get_card_art(cdef)
 		if art_tex != null:
 			var art_box := PanelContainer.new()
 			art_box.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#0D1119"), ShiftwardTheme.COL_BRASS_DIM, 4, 2))
 			var tr := TextureRect.new()
 			tr.texture = art_tex
+			tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			tr.custom_minimum_size = Vector2(190, 92)
 			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED if ArtRegistry.is_card_art_sprite(cdef) else TextureRect.STRETCH_KEEP_ASPECT_COVERED
