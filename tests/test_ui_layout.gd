@@ -134,6 +134,42 @@ func _initialize() -> void:
 			loc_node.set_language("VI")
 			await process_frame
 
+		# 1b. Verify ContinueRunButton hidden state & visible state on Title Screen (VI & EN)
+		for show_save in [false, true]:
+			ui.overlays.active_run_summary = { "wave": 3, "hazard": 1, "core_hp": 11, "max_core_hp": 15, "endless": false } if show_save else {}
+			for lang_c in LOCALES:
+				if loc_node != null:
+					loc_node.set_language(lang_c)
+				ui.overlays.show_title_screen()
+				await process_frame
+				var cont_btn := ui.overlays.find_child("ContinueRunButton", true, false) as Button
+				var play_btn := ui.overlays.find_child("PlayCampaignButton", true, false) as Button
+				if cont_btn == null or play_btn == null:
+					failed += 1
+					push_error("[FAIL] ContinueRunButton or PlayCampaignButton missing on Title at %s (%s)!" % [str(sz), lang_c])
+				elif cont_btn.visible != show_save:
+					failed += 1
+					push_error("[FAIL] ContinueRunButton.visible=%s expected %s at %s (%s)!" % [str(cont_btn.visible), str(show_save), str(sz), lang_c])
+				elif show_save:
+					var cerr := _check_button_text_fits(cont_btn, "ContinueRunButton[%s/%s]" % [str(sz), lang_c])
+					if cerr != "":
+						failed += 1
+						push_error("[FAIL] " + cerr)
+					var t_card := cont_btn.get_parent().get_parent() as PanelContainer
+					if t_card != null:
+						if not screen.encloses(t_card.get_global_rect()):
+							failed += 1
+							push_error("[FAIL] Title card with ContinueRunButton clipped at %s (%s): %s" % [str(sz), lang_c, str(t_card.get_global_rect())])
+						if not t_card.get_global_rect().grow(2.0).encloses(cont_btn.get_global_rect()):
+							failed += 1
+							push_error("[FAIL] ContinueRunButton overflows Title card at %s (%s)!" % [str(sz), lang_c])
+		ui.overlays.active_run_summary = {}
+		if loc_node != null:
+			loc_node.set_language("VI")
+		ui.overlays.show_title_screen()
+		await process_frame
+		print("  [PASS] %s Title Screen ContinueRunButton (hidden & visible, VI/EN) OK!" % str(sz))
+
 		# Enter gameplay
 		if ui.has_method("enter_gameplay_from_title"):
 			ui.enter_gameplay_from_title()
@@ -390,6 +426,51 @@ func _initialize() -> void:
 				failed += 1
 				push_error("[FAIL] " + hit)
 
+			# Verify Binder tabs (Legends | Milestones & Records) switch cleanly and all 10 Milestone cards fit bounded in VI & EN!
+			for lang_b in LOCALES:
+				if loc_node != null:
+					loc_node.set_language(lang_b)
+					await process_frame
+				var tab_ms := ui.overlays.find_child("BinderTabMilestonesBtn", true, false) as Button
+				var tab_lg := ui.overlays.find_child("BinderTabLegendsBtn", true, false) as Button
+				if tab_ms == null or tab_lg == null:
+					failed += 1
+					push_error("[FAIL] Binder tab buttons missing at %s (%s)!" % [str(sz), lang_b])
+				else:
+					tab_ms.pressed.emit()
+					await process_frame
+					var ms_grid := ui.overlays.find_child("MilestonesGrid", true, false) as GridContainer
+					var c_lbl := ui.overlays.find_child("CareerSummaryLabel", true, false) as Label
+					if ms_grid == null or c_lbl == null or c_lbl.text.strip_edges() == "":
+						failed += 1
+						push_error("[FAIL] Binder Milestones tab missing grid or career label at %s (%s)!" % [str(sz), lang_b])
+					else:
+						var b_panel := ms_grid.get_parent().get_parent() as PanelContainer
+						var bp_rect := b_panel.get_global_rect() if b_panel != null else screen
+						if not screen.encloses(bp_rect):
+							failed += 1
+							push_error("[FAIL] Binder Milestones modal clipped off-screen at %s (%s): %s" % [str(sz), lang_b, str(bp_rect)])
+						var ms_count := 0
+						for mid in BinderStore.MILESTONE_IDS:
+							var mc := ui.overlays.find_child("MilestoneCard_" + mid, true, false) as PanelContainer
+							if mc == null or not mc.is_visible_in_tree():
+								failed += 1
+								push_error("[FAIL] Missing MilestoneCard_%s at %s (%s)!" % [mid, str(sz), lang_b])
+							elif not bp_rect.grow(2.0).encloses(mc.get_global_rect()):
+								failed += 1
+								push_error("[FAIL] MilestoneCard_%s overflows Binder modal at %s (%s): %s vs %s" % [mid, str(sz), lang_b, str(mc.get_global_rect()), str(bp_rect)])
+							else:
+								ms_count += 1
+						if ms_count == 10 and lang_b == "EN":
+							print("  [PASS] %s Binder Milestones Tab (10/10 bounded, VI/EN) OK!" % str(sz))
+					var tab_lg2 := ui.overlays.find_child("BinderTabLegendsBtn", true, false) as Button
+					if tab_lg2 != null:
+						tab_lg2.pressed.emit()
+						await process_frame
+			if loc_node != null:
+				loc_node.set_language("VI")
+				await process_frame
+
 			# Open 360° Collector Inspector on L06 VESPERA!
 			ui.overlays.show_collector_inspector("L06", ui.binder, ui.sim.legend_defs, ui.sim.card_defs)
 			await process_frame
@@ -467,6 +548,13 @@ func _initialize() -> void:
 					if not screen.encloses(pp_rect):
 						failed += 1
 						push_error("[FAIL] Pause modal panel overflows viewport at %s (%s): %s" % [str(sz), lang, str(pp_rect)])
+					var seed_lbl := ui.overlays.find_child("PauseSeedLabel", true, false) as Label
+					if seed_lbl == null or not seed_lbl.is_visible_in_tree() or seed_lbl.text.find("SEED #") == -1:
+						failed += 1
+						push_error("[FAIL] PauseSeedLabel missing or bad text at %s (%s)!" % [str(sz), lang])
+					elif not pp_rect.grow(2.0).encloses(seed_lbl.get_global_rect()):
+						failed += 1
+						push_error("[FAIL] PauseSeedLabel overflows Pause modal at %s (%s)!" % [str(sz), lang])
 					for ctrl in [res_btn, bgm_sl, sfx_sl, shk_btn, fls_btn]:
 						if not ctrl.is_visible_in_tree():
 							failed += 1

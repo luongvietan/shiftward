@@ -2171,3 +2171,418 @@ func _count_alive_enemies() -> int:
 		if bool(e["alive"]):
 			c += 1
 	return c
+
+
+# ==============================================================================
+# MID-RUN AUTO-SAVE / RESTORE (JSON ROUND-TRIP SAFE WITH INT-KEY NORMALIZATION)
+# ==============================================================================
+
+static func _normalize_card_dict(raw: Dictionary) -> Dictionary:
+	var d := raw.duplicate(true)
+	if d.has("uid"):
+		d["uid"] = int(d["uid"])
+	if d.has("finish_tier"):
+		d["finish_tier"] = int(d["finish_tier"])
+	if d.has("bonus_atk"):
+		d["bonus_atk"] = int(d["bonus_atk"])
+	if d.has("bonus_def"):
+		d["bonus_def"] = int(d["bonus_def"])
+	if d.has("awaken_lv"):
+		d["awaken_lv"] = int(d["awaken_lv"])
+	if d.has("id"):
+		d["id"] = String(d["id"])
+	if d.has("seal_id"):
+		d["seal_id"] = String(d["seal_id"])
+	if d.has("serial_tag"):
+		d["serial_tag"] = String(d["serial_tag"])
+	if d.has("battle_mark"):
+		d["battle_mark"] = String(d["battle_mark"])
+	if d.has("is_heirloom"):
+		d["is_heirloom"] = bool(d["is_heirloom"])
+	return d
+
+
+static func _normalize_card_array(raw_arr: Variant) -> Array:
+	var out: Array = []
+	if typeof(raw_arr) == TYPE_ARRAY:
+		for item in raw_arr:
+			if typeof(item) == TYPE_DICTIONARY:
+				out.append(_normalize_card_dict(item as Dictionary))
+	return out
+
+
+func serialize_run_state() -> Dictionary:
+	var rng_streams := {}
+	if rng != null:
+		for s_key in rng._streams.keys():
+			var s_obj: RandomNumberGenerator = rng._streams[s_key]
+			rng_streams[String(s_key)] = {
+				"seed": str(s_obj.seed),
+				"state": str(s_obj.state),
+			}
+
+	var pivot_heat_arr: Array = []
+	for pk in board.pivot_heat.keys():
+		var pv: Vector2i = pk
+		var pst: Dictionary = board.pivot_heat[pk]
+		pivot_heat_arr.append({
+			"x": pv.x, "y": pv.y,
+			"count": int(pst.get("count", 0)),
+			"timer": float(pst.get("timer", 0.0)),
+		})
+
+	var locked_rows: Array[int] = []
+	for r in range(Board6x6.SIZE):
+		var any_lock := false
+		for x in range(Board6x6.SIZE):
+			if board.temp_lock_timers[Board6x6.to_idx(x, r)] > 0.0:
+				any_lock = true
+				break
+		if any_lock:
+			locked_rows.append(r)
+
+	var locked_cols: Array[int] = []
+	for c in range(Board6x6.SIZE):
+		var any_lock_c := false
+		for y in range(Board6x6.SIZE):
+			if board.temp_lock_timers[Board6x6.to_idx(c, y)] > 0.0:
+				any_lock_c = true
+				break
+		if any_lock_c:
+			locked_cols.append(c)
+
+	var towers_ser := {}
+	for tid in towers.keys():
+		towers_ser[str(int(tid))] = (towers[tid] as Dictionary).duplicate(true)
+
+	var deck_ser := deck.serialize_state()
+	var safe_phase := phase
+	if safe_phase != Phase.WAVE_PREP and safe_phase != Phase.DRAFT_REWARD and safe_phase != Phase.RELIC_REWARD:
+		safe_phase = Phase.WAVE_PREP
+
+	var b_kinds: Array[int] = []
+	var b_runes: Array[int] = []
+	var b_tids: Array[int] = []
+	var b_fixed: Array[int] = []
+	var b_locks: Array[float] = []
+	for i in range(Board6x6.CELL_COUNT):
+		b_kinds.append(int(board.kinds[i]))
+		b_runes.append(int(board.runes[i]))
+		b_tids.append(int(board.tower_ids[i]))
+		b_fixed.append(int(board.fixed_flags[i]))
+		b_locks.append(float(board.temp_lock_timers[i]))
+
+	var b_rh: Array[int] = []
+	var b_rht: Array[float] = []
+	var b_ch: Array[int] = []
+	var b_cht: Array[float] = []
+	for i in range(Board6x6.SIZE):
+		b_rh.append(int(board.row_heat[i]))
+		b_rht.append(float(board.row_heat_timer[i]))
+		b_ch.append(int(board.col_heat[i]))
+		b_cht.append(float(board.col_heat_timer[i]))
+
+	return {
+		"version": 1,
+		"seed_value": int(rng.master_seed) if rng != null else 20261218,
+		"hazard_level": hazard_level,
+		"endless_mode": endless_mode,
+		"wave_index": wave_index,
+		"core_hp": core_hp,
+		"max_core_hp": max_core_hp,
+		"gold": gold,
+		"run_score": run_score,
+		"phase": safe_phase,
+		"kills_total": kills_total,
+		"kills_since_shift_refill": _kills_since_shift_refill,
+		"total_run_time": total_run_time,
+		"r05_used_this_wave": _r05_used_this_wave,
+		"relics": relics.duplicate(),
+		"current_relic_offers": current_relic_offers.duplicate(),
+		"current_booster_pack": current_booster_pack.duplicate(true),
+		"current_draft_choices": current_draft_choices.duplicate(),
+		"run_legend_stats": run_legend_stats.duplicate(true),
+		"heirloom_engraved": heirloom_engraved,
+		"board": {
+			"kinds": b_kinds,
+			"runes": b_runes,
+			"tower_ids": b_tids,
+			"fixed_flags": b_fixed,
+			"temp_lock_timers": b_locks,
+			"row_heat": b_rh,
+			"row_heat_timer": b_rht,
+			"col_heat": b_ch,
+			"col_heat_timer": b_cht,
+			"pivot_heat": pivot_heat_arr,
+			"slabs": b_kinds.duplicate(),
+			"heat": { "row": b_rh.duplicate(), "col": b_ch.duplicate(), "pivot": pivot_heat_arr.duplicate(true) },
+			"locked_rows": locked_rows,
+			"locked_cols": locked_cols,
+		},
+		"towers": towers_ser,
+		"next_tower_id": _next_tower_id,
+		"next_enemy_id": _next_enemy_id,
+		"next_proj_id": _next_proj_id,
+		"deck": deck_ser,
+		"telemetry": telemetry.duplicate(true),
+		"overclock_cooldowns": triad_cooldowns.duplicate(true),
+		"rng": {
+			"master_seed": str(rng.master_seed) if rng != null else "20261218",
+			"streams": rng_streams,
+		},
+	}
+
+
+func restore_run_state(state: Dictionary, data_bundle: Dictionary, p_binder: BinderStore = null) -> bool:
+	if state.is_empty() or int(state.get("version", 0)) != 1:
+		return false
+	if not data_bundle.has("towers") or not data_bundle.has("cards") or not data_bundle.has("enemies") or not data_bundle.has("relics") or not data_bundle.has("waves"):
+		return false
+
+	legend_defs = data_bundle.get("legends", data_bundle["towers"])
+	tower_defs = data_bundle["towers"]
+	card_defs = data_bundle["cards"]
+	enemy_defs = data_bundle["enemies"]
+	relic_defs = data_bundle["relics"]
+	wave_defs = data_bundle["waves"]
+	starter_deck_ids = data_bundle.get("starter_deck", [])
+	binder = p_binder
+
+	var seed_val := int(state.get("seed_value", 20261218))
+	rng = SeededRng.new(seed_val)
+	var rng_raw: Variant = state.get("rng", {})
+	if typeof(rng_raw) == TYPE_DICTIONARY:
+		var rdict: Dictionary = rng_raw
+		if rdict.has("master_seed"):
+			rng.master_seed = String(rdict["master_seed"]).to_int()
+		var sdict_v: Variant = rdict.get("streams", {})
+		if typeof(sdict_v) == TYPE_DICTIONARY:
+			var sdict: Dictionary = sdict_v
+			for sk in sdict.keys():
+				var sname := String(sk)
+				var s_meta: Dictionary = sdict[sk]
+				var gen := RandomNumberGenerator.new()
+				gen.seed = String(s_meta.get("seed", str(seed_val))).to_int()
+				gen.state = String(s_meta.get("state", str(gen.state))).to_int()
+				rng._streams[sname] = gen
+
+	hazard_level = clampi(int(state.get("hazard_level", 0)), 0, 3)
+	endless_mode = bool(state.get("endless_mode", false))
+	wave_index = maxi(1, int(state.get("wave_index", 1)))
+	var hcfg := get_hazard_config(hazard_level)
+	max_core_hp = maxi(1, int(state.get("max_core_hp", int(hcfg["start_core_hp"]))))
+	core_hp = clampi(int(state.get("core_hp", max_core_hp)), 0, max_core_hp)
+	gold = maxi(0, int(state.get("gold", 20)))
+	run_score = int(state.get("run_score", 0))
+	kills_total = int(state.get("kills_total", 0))
+	_kills_since_shift_refill = int(state.get("kills_since_shift_refill", 0))
+	total_run_time = float(state.get("total_run_time", 0.0))
+	_r05_used_this_wave = bool(state.get("r05_used_this_wave", false))
+	heirloom_engraved = bool(state.get("heirloom_engraved", false))
+
+	var saved_phase := int(state.get("phase", Phase.WAVE_PREP))
+	if saved_phase == Phase.WAVE_PREP or saved_phase == Phase.DRAFT_REWARD or saved_phase == Phase.RELIC_REWARD:
+		phase = saved_phase
+	else:
+		phase = Phase.WAVE_PREP
+
+	# Relics & offers
+	relics.clear()
+	for r_item in state.get("relics", []):
+		var rid := String(r_item)
+		if relic_defs.has(rid) and not relics.has(rid):
+			relics.append(rid)
+
+	current_relic_offers.clear()
+	current_relic_choices.clear()
+	for ro_item in state.get("current_relic_offers", []):
+		var rid_o := String(ro_item)
+		if relic_defs.has(rid_o):
+			current_relic_offers.append(rid_o)
+			current_relic_choices.append(rid_o)
+
+	current_booster_pack.clear()
+	current_draft_choices.clear()
+	var bp_raw: Variant = state.get("current_booster_pack", [])
+	if typeof(bp_raw) == TYPE_ARRAY:
+		for item in bp_raw:
+			if typeof(item) == TYPE_DICTIONARY:
+				var norm := _normalize_card_dict(item as Dictionary)
+				current_booster_pack.append(norm)
+				current_draft_choices.append(String(norm.get("id", "")))
+
+	# Normalize guardrails if saved in reward phase without offers
+	if phase == Phase.DRAFT_REWARD and current_booster_pack.is_empty():
+		phase = Phase.WAVE_PREP
+	if phase == Phase.RELIC_REWARD and current_relic_offers.is_empty():
+		phase = Phase.WAVE_PREP
+
+	# Restore Board6x6
+	board = Board6x6.new()
+	var b_raw: Variant = state.get("board", {})
+	if typeof(b_raw) == TYPE_DICTIONARY:
+		var bd: Dictionary = b_raw
+		var kinds_arr: Array = bd.get("kinds", bd.get("slabs", []))
+		var runes_arr: Array = bd.get("runes", [])
+		var tids_arr: Array = bd.get("tower_ids", [])
+		var fix_arr: Array = bd.get("fixed_flags", [])
+		var lock_arr: Array = bd.get("temp_lock_timers", [])
+		for i in range(Board6x6.CELL_COUNT):
+			if i < kinds_arr.size():
+				board.kinds[i] = int(kinds_arr[i])
+			if i < runes_arr.size():
+				board.runes[i] = int(runes_arr[i])
+			if i < tids_arr.size():
+				board.tower_ids[i] = int(tids_arr[i])
+			if i < fix_arr.size():
+				board.fixed_flags[i] = int(fix_arr[i])
+			if i < lock_arr.size():
+				board.temp_lock_timers[i] = float(lock_arr[i])
+
+		var rh_arr: Array = bd.get("row_heat", [])
+		var rht_arr: Array = bd.get("row_heat_timer", [])
+		var ch_arr: Array = bd.get("col_heat", [])
+		var cht_arr: Array = bd.get("col_heat_timer", [])
+		for i in range(Board6x6.SIZE):
+			if i < rh_arr.size():
+				board.row_heat[i] = int(rh_arr[i])
+			if i < rht_arr.size():
+				board.row_heat_timer[i] = float(rht_arr[i])
+			if i < ch_arr.size():
+				board.col_heat[i] = int(ch_arr[i])
+			if i < cht_arr.size():
+				board.col_heat_timer[i] = float(cht_arr[i])
+
+		board.pivot_heat.clear()
+		var ph_arr: Variant = bd.get("pivot_heat", [])
+		if typeof(ph_arr) == TYPE_ARRAY:
+			for p_entry in ph_arr:
+				if typeof(p_entry) == TYPE_DICTIONARY:
+					var pd: Dictionary = p_entry
+					board.pivot_heat[Vector2i(int(pd.get("x", 0)), int(pd.get("y", 0)))] = {
+						"count": int(pd.get("count", 0)),
+						"timer": float(pd.get("timer", 0.0)),
+					}
+
+	# Restore Towers with integer keys & normalized numeric fields!
+	towers.clear()
+	var t_raw: Variant = state.get("towers", {})
+	var max_seen_tid := 0
+	if typeof(t_raw) == TYPE_DICTIONARY:
+		var tdict: Dictionary = t_raw
+		for k in tdict.keys():
+			if typeof(tdict[k]) != TYPE_DICTIONARY:
+				continue
+			var tid := String(k).to_int()
+			var td: Dictionary = (tdict[k] as Dictionary).duplicate(true)
+			td["id"] = int(td.get("id", tid))
+			td["def_id"] = String(td.get("def_id", ""))
+			if not tower_defs.has(String(td["def_id"])):
+				continue
+			td["level"] = int(td.get("level", 1))
+			td["finish_tier"] = int(td.get("finish_tier", 0))
+			td["bonus_atk"] = int(td.get("bonus_atk", 0))
+			td["bonus_def"] = int(td.get("bonus_def", 0))
+			td["deploy_cost"] = int(td.get("deploy_cost", 0))
+			td["cell_idx"] = clampi(int(td.get("cell_idx", 0)), 0, Board6x6.CELL_COUNT - 1)
+			td["targeting_mode"] = String(td.get("targeting_mode", "FIRST"))
+			td["cooldown"] = float(td.get("cooldown", 0.0))
+			td["overclock_timer"] = float(td.get("overclock_timer", 0.0))
+			td["overclock_mult"] = float(td.get("overclock_mult", 1.0))
+			td["total_dmg"] = float(td.get("total_dmg", 0.0))
+			td["hp"] = float(td.get("hp", 200.0))
+			td["max_hp"] = float(td.get("max_hp", 200.0))
+			td["block_cap"] = int(td.get("block_cap", 0))
+			td["hits_taken_nova"] = int(td.get("hits_taken_nova", 0))
+			td["hit_flash"] = float(td.get("hit_flash", 0.0))
+			td["aim_fx"] = float(td.get("aim_fx", 0.0))
+			td["aim_fy"] = float(td.get("aim_fy", 0.0))
+			var norm_blocked: Array = []
+			for bid in td.get("blocked_enemy_ids", []):
+				norm_blocked.append(int(bid))
+			td["blocked_enemy_ids"] = norm_blocked
+			if typeof(td.get("card_inst", {})) == TYPE_DICTIONARY:
+				td["card_inst"] = _normalize_card_dict(td["card_inst"] as Dictionary)
+			towers[tid] = td
+			max_seen_tid = maxi(max_seen_tid, tid)
+
+	_next_tower_id = maxi(int(state.get("next_tower_id", max_seen_tid + 1)), max_seen_tid + 1)
+	_next_enemy_id = maxi(1, int(state.get("next_enemy_id", 1)))
+	_next_proj_id = maxi(1, int(state.get("next_proj_id", 1)))
+
+	# Ensure board.tower_ids agrees cleanly with restored towers map
+	for i in range(Board6x6.CELL_COUNT):
+		var b_tid := int(board.tower_ids[i])
+		if b_tid != -1 and not towers.has(b_tid):
+			board.tower_ids[i] = -1
+	for tid in towers.keys():
+		var c_idx := int(towers[tid]["cell_idx"])
+		board.tower_ids[c_idx] = int(tid)
+
+	# Restore DeckController with normalized integer UIDs & card stats
+	deck = DeckController.new()
+	deck.rng = rng
+	deck.card_defs = card_defs
+	deck.legend_defs = legend_defs
+	var d_raw: Variant = state.get("deck", {})
+	if typeof(d_raw) == TYPE_DICTIONARY:
+		var dd: Dictionary = d_raw
+		var norm_deck := {
+			"master_deck": _normalize_card_array(dd.get("master_deck", [])),
+			"draw_pile": _normalize_card_array(dd.get("draw_pile", [])),
+			"hand": _normalize_card_array(dd.get("hand", [])),
+			"discard_pile": _normalize_card_array(dd.get("discard_pile", [])),
+			"limbo": _normalize_card_array(dd.get("limbo", [])),
+			"energy": int(dd.get("energy", DeckController.BASE_ENERGY_PER_WAVE)),
+			"max_energy": int(dd.get("max_energy", DeckController.BASE_ENERGY_PER_WAVE)),
+			"shift_charges": int(dd.get("shift_charges", DeckController.BASE_SHIFT_CHARGES)),
+			"max_shift_charges": int(dd.get("max_shift_charges", DeckController.BASE_SHIFT_CHARGES)),
+			"passive_energy_timer": float(dd.get("passive_energy_timer", 0.0)),
+			"shifted_this_wave": bool(dd.get("shifted_this_wave", false)),
+			"mulligan_used_this_wave": bool(dd.get("mulligan_used_this_wave", false)),
+			"next_uid": int(dd.get("next_uid", 1)),
+		}
+		deck.restore_state(norm_deck)
+	else:
+		deck.setup(rng, card_defs, starter_deck_ids, legend_defs)
+
+	# Restore cooldowns & telemetry
+	triad_cooldowns.clear()
+	var oc_raw: Variant = state.get("overclock_cooldowns", state.get("triad_cooldowns", {}))
+	if typeof(oc_raw) == TYPE_DICTIONARY:
+		for ok in (oc_raw as Dictionary).keys():
+			triad_cooldowns[String(ok)] = float(oc_raw[ok])
+
+	run_legend_stats.clear()
+	var rls_raw: Variant = state.get("run_legend_stats", {})
+	if typeof(rls_raw) == TYPE_DICTIONARY:
+		for lk in (rls_raw as Dictionary).keys():
+			var st: Dictionary = (rls_raw[lk] as Dictionary).duplicate(true)
+			st["total_dmg"] = float(st.get("total_dmg", 0.0))
+			st["best_finish"] = int(st.get("best_finish", 0))
+			st["bonus_atk"] = int(st.get("bonus_atk", 0))
+			st["bonus_def"] = int(st.get("bonus_def", 0))
+			st["max_lv"] = int(st.get("max_lv", 1))
+			run_legend_stats[String(lk)] = st
+
+	telemetry = {}
+	var tel_raw: Variant = state.get("telemetry", {})
+	if typeof(tel_raw) == TYPE_DICTIONARY:
+		telemetry = (tel_raw as Dictionary).duplicate(true)
+		for int_k in ["seed", "hazard_level", "run_score", "max_core_hp", "build_uses", "shift_uses", "spell_uses", "overclock_triggers", "blocked_shift_attempts", "vanguard_blocks", "vanguard_drags", "vanguard_retreats", "wave_reached", "core_hp_end", "unspent_mana_at_death", "kills_total", "merges_done"]:
+			if telemetry.has(int_k):
+				telemetry[int_k] = int(telemetry[int_k])
+		for flt_k in ["time_to_first_build_sec", "time_to_first_shift_sec", "run_duration_sec"]:
+			if telemetry.has(flt_k):
+				telemetry[flt_k] = float(telemetry[flt_k])
+
+	enemies.clear()
+	projectiles.clear()
+	_spawn_queue.clear()
+	_undo_stack.clear()
+	sim_events.clear()
+	wave_elapsed = 0.0
+	victory_mvp_candidates.clear()
+	_recompute_path_and_conduits()
+	_emit("run_restored", { "wave": wave_index, "phase": phase, "seed": rng.master_seed })
+	return true

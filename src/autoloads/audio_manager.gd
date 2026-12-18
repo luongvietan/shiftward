@@ -27,10 +27,26 @@ const SFX_PATHS: Dictionary = {
 	"card_morph_shift": "res://assets/audio/sfx/card_morph_shift.wav",
 	"wave_start_drum": "res://assets/audio/sfx/wave_start_drum.wav",
 	"core_hit_gong": "res://assets/audio/sfx/core_hit_gong.wav",
-	"victory_chord": "res://assets/audio/sfx/victory_chord.wav",
+	"victory_chord": "res://assets/audio/sfx/sfx_victory_chord.wav",
+	# Iteration 4 — 6 Elemental Combat SFX
+	"elem_pyro": "res://assets/audio/sfx/sfx_elem_pyro.wav",
+	"elem_volt": "res://assets/audio/sfx/sfx_elem_volt.wav",
+	"elem_cryo": "res://assets/audio/sfx/sfx_elem_cryo.wav",
+	"elem_kinetic": "res://assets/audio/sfx/sfx_elem_kinetic.wav",
+	"elem_corrode": "res://assets/audio/sfx/sfx_elem_corrode.wav",
+	"elem_aether": "res://assets/audio/sfx/sfx_elem_aether.wav",
+	# Iteration 4 — Tactile & Ceremony SFX
+	"card_hover": "res://assets/audio/sfx/sfx_card_hover.wav",
+	"booster_rip": "res://assets/audio/sfx/sfx_booster_rip.wav",
+	"ssr_reveal": "res://assets/audio/sfx/sfx_ssr_reveal.wav",
+	"awaken_fanfare": "res://assets/audio/sfx/sfx_awaken_fanfare.wav",
+	"boss_horn": "res://assets/audio/sfx/sfx_boss_horn.wav",
+	"phase_blink": "res://assets/audio/sfx/sfx_phase_blink.wav",
 }
 
 const BGM_PATH: String = "res://assets/audio/bgm/bgm_act1.wav"
+const BGM_PREP_PATH: String = "res://assets/audio/bgm/bgm_highland_prep.wav"
+const BGM_COMBAT_PATH: String = "res://assets/audio/bgm/bgm_highland_combat.wav"
 const MAX_POOL_SIZE: int = 24
 const COMBAT_VOICE_LIMIT: int = 4
 const COMBAT_WINDOW_MS: int = 50
@@ -42,6 +58,7 @@ const BGM_BASE_VOLUME_DB: float = -9.0
 var _streams: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
 var _bgm_player: AudioStreamPlayer
+var _bgm_combat_player: AudioStreamPlayer
 var _combat_timestamps: Array[int] = []
 var _lowpass_effect: AudioEffectLowPassFilter
 var _bgm_bus_idx: int = -1
@@ -54,6 +71,8 @@ var bgm_enabled: bool = true
 var master_volume_db: float = -2.0
 var sfx_slider: float = 1.0
 var bgm_slider: float = 1.0
+var music_intensity: float = 0.0
+var _current_intensity: float = 0.0
 var combo_step: int = 0
 var _combo_reset_timer: float = 0.0
 var _duck_active: bool = false
@@ -80,8 +99,14 @@ func _process(delta: float) -> void:
 		if _combo_reset_timer <= 0.0:
 			combo_step = 0
 	_update_bgm_duck(dt)
+	if absf(_current_intensity - music_intensity) > 0.002:
+		_current_intensity = lerpf(_current_intensity, music_intensity, 1.0 - exp(-2.8 * dt))
+	else:
+		_current_intensity = music_intensity
 	if DisplayServer.get_name() == "headless":
 		return
+	if _bgm_combat_player != null:
+		_bgm_combat_player.volume_db = BGM_BASE_VOLUME_DB + linear_to_db(maxf(0.0005, _current_intensity))
 	if _lowpass_effect != null:
 		if absf(_slowmo_current_cutoff - _slowmo_target_cutoff) > 5.0:
 			_slowmo_current_cutoff = lerpf(_slowmo_current_cutoff, _slowmo_target_cutoff, 1.0 - exp(-14.0 * dt))
@@ -227,7 +252,26 @@ func _create_players() -> void:
 	_bgm_player.bus = "BGM_Bus"
 	_bgm_player.volume_db = BGM_BASE_VOLUME_DB
 	add_child(_bgm_player)
+
+	_bgm_combat_player = AudioStreamPlayer.new()
+	_bgm_combat_player.bus = "BGM_Bus"
+	_bgm_combat_player.volume_db = BGM_BASE_VOLUME_DB + linear_to_db(0.0005)
+	add_child(_bgm_combat_player)
 	start_bgm()
+
+
+func _prepare_loop_stream(path: String) -> AudioStream:
+	if not ResourceLoader.exists(path):
+		return null
+	var stream := load(path)
+	if stream is AudioStreamWAV:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_begin = 0
+		if stream.data.size() > 0:
+			var bytes_per_sample := 2 if stream.format == AudioStreamWAV.FORMAT_16_BITS else 1
+			var channels := 2 if stream.stereo else 1
+			stream.loop_end = int(stream.data.size() / (bytes_per_sample * channels))
+	return stream if stream is AudioStream else null
 
 
 func start_bgm() -> void:
@@ -235,20 +279,40 @@ func start_bgm() -> void:
 		return
 	if not bgm_enabled or muted:
 		return
-	if ResourceLoader.exists(BGM_PATH):
-		var stream := load(BGM_PATH)
-		if stream is AudioStreamWAV:
-			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-			stream.loop_begin = 0
-			# Safe full-buffer loop if sample rate known
-			if stream.data.size() > 0:
-				var bytes_per_sample := 2 if stream.format == AudioStreamWAV.FORMAT_16_BITS else 1
-				var channels := 2 if stream.stereo else 1
-				stream.loop_end = int(stream.data.size() / (bytes_per_sample * channels))
-		if stream is AudioStream:
-			_bgm_player.stream = stream
-			if not _bgm_player.playing:
-				_bgm_player.play()
+	var prep_stream := _prepare_loop_stream(BGM_PREP_PATH)
+	var combat_stream := _prepare_loop_stream(BGM_COMBAT_PATH)
+	if prep_stream == null:
+		prep_stream = _prepare_loop_stream(BGM_PATH)
+	if prep_stream != null:
+		_bgm_player.stream = prep_stream
+	if combat_stream != null and _bgm_combat_player != null:
+		_bgm_combat_player.stream = combat_stream
+		_bgm_combat_player.volume_db = BGM_BASE_VOLUME_DB + linear_to_db(maxf(0.0005, _current_intensity))
+	# Start both bar-synced layers on the exact same frame so beat & harmony stay locked!
+	if prep_stream != null and not _bgm_player.playing:
+		_bgm_player.play(0.0)
+		if combat_stream != null and _bgm_combat_player != null:
+			_bgm_combat_player.play(0.0)
+	elif combat_stream != null and _bgm_combat_player != null and not _bgm_combat_player.playing:
+		_bgm_combat_player.play(_bgm_player.get_playback_position() if _bgm_player.playing else 0.0)
+
+
+func set_music_intensity(target_01: float) -> void:
+	if not is_finite(target_01):
+		return
+	music_intensity = clampf(target_01, 0.0, 1.0)
+
+
+func play_element_attack_sfx(tag: String, vol_db: float = -4.5, pitch_scale: float = 1.0) -> void:
+	var sfx_id := "elem_kinetic"
+	match tag.to_upper():
+		"PYRO": sfx_id = "elem_pyro"
+		"VOLT": sfx_id = "elem_volt"
+		"CRYO": sfx_id = "elem_cryo"
+		"CORRODE": sfx_id = "elem_corrode"
+		"AETHER": sfx_id = "elem_aether"
+		_: sfx_id = "elem_kinetic"
+	play_sfx(sfx_id, "SFX_Combat", vol_db, pitch_scale, 0.05)
 
 
 func set_muted(is_muted: bool) -> void:

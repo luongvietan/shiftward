@@ -675,6 +675,101 @@ func _init() -> void:
 	_assert(w8_has_boss, "Endless Wave 8 must spawn anchor_brute Boss")
 	_assert(bool(sim_end.verify_deck_invariants()["ok"]), "Deck invariants must hold after entering Endless mode")
 
+	# Test 22: Mid-run Auto-Save JSON round-trip (serialize -> stringify -> parse -> restore!)
+	var sim_src := SimEngine.new()
+	sim_src.init_with_data(data, 98765, null, 2)
+	sim_src.wave_index = 6
+	sim_src.endless_mode = true
+	sim_src.core_hp = 9
+	sim_src.gold = 145
+	sim_src.relics = ["R01", "R04"]
+	sim_src.deck.energy = 6
+	var rt_l03_uid := _find_card_uid(sim_src, "L03")
+	var dep_ok := sim_src.play_card_build_or_cast(rt_l03_uid, Board6x6.to_idx(3, 4))
+	_assert(bool(dep_ok["ok"]), "Setup Test 22: Deploy L03 at (3,4)")
+	var rt_l03_tid := sim_src.board.tower_ids[Board6x6.to_idx(3, 4)]
+	sim_src.cycle_tower_targeting(rt_l03_tid) # FIRST -> STRONGEST
+	var rt_l03_cost := int(sim_src.towers[rt_l03_tid]["deploy_cost"])
+	sim_src.board.add_row_heat(4)
+	sim_src.triad_cooldowns["TEST_TRIAD"] = 3.25
+	sim_src._recompute_run_score()
+	var json_str := JSON.stringify(sim_src.serialize_run_state())
+	var parsed_state = JSON.parse_string(json_str)
+	_assert(typeof(parsed_state) == TYPE_DICTIONARY, "Serialized run state must parse cleanly back from JSON")
+
+	var sim_dst := SimEngine.new()
+	var r_ok := sim_dst.restore_run_state(parsed_state as Dictionary, data, null)
+	_assert(r_ok, "restore_run_state() must succeed on JSON round-tripped dictionary")
+	_assert(int(sim_dst.rng.master_seed) == 98765 and sim_dst.wave_index == 6 and sim_dst.hazard_level == 2 and sim_dst.endless_mode, "Restored run must match seed, wave, hazard, and endless_mode")
+	_assert(sim_dst.core_hp == 9 and sim_dst.max_core_hp == 12 and sim_dst.gold == 145 and sim_dst.relics.size() == 2 and sim_dst.has_relic("R04"), "Restored run must match core_hp, max_core_hp, gold, and relics")
+	var all_int_keys := true
+	for tk in sim_dst.towers.keys():
+		if typeof(tk) != TYPE_INT:
+			all_int_keys = false
+	_assert(all_int_keys and sim_dst.towers.has(rt_l03_tid), "Restored towers Dictionary must have integer keys after JSON round-trip")
+	_assert(String(sim_dst.towers[rt_l03_tid]["targeting_mode"]) == "STRONGEST" and int(sim_dst.towers[rt_l03_tid]["deploy_cost"]) == rt_l03_cost, "Restored tower must preserve targeting_mode and deploy_cost")
+	_assert(sim_dst.board.row_heat[4] == 1 and sim_dst.triad_cooldowns.has("TEST_TRIAD"), "Restored board heat and overclock cooldowns must match")
+	_assert(sim_dst.deck.hand.size() == sim_src.deck.hand.size() and sim_dst.deck.draw_pile.size() == sim_src.deck.draw_pile.size() and bool(sim_dst.verify_deck_invariants()["ok"]), "Restored deck piles and invariants must match identically")
+	var rec_after := sim_dst.recall_legend(rt_l03_tid)
+	_assert(bool(rec_after["ok"]) and bool(sim_dst.verify_deck_invariants()["ok"]), "Recalling a player Legend after JSON restore must succeed and keep deck invariants")
+
+	# Test 23: BinderStore isolated autosave CRUD, Career Profile & 10 Milestones evaluation!
+	var iter4_binder_path := "user://_test_iter4_binder.json"
+	var iter4_save_path := "user://_test_iter4_autosave.json"
+	for tp in [iter4_binder_path, iter4_save_path]:
+		if FileAccess.file_exists(tp):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(tp))
+	var tb := BinderStore.new(iter4_binder_path, iter4_save_path)
+	_assert(not tb.has_active_run(), "Fresh temp BinderStore must have no active autosave")
+	_assert(tb.save_active_run(parsed_state as Dictionary) and tb.has_active_run(), "save_active_run() must persist autosave cleanly")
+	var sum := tb.get_active_run_summary()
+	_assert(int(sum["wave"]) == 6 and int(sum["hazard"]) == 2 and bool(sum["endless"]), "get_active_run_summary() must expose wave, hazard, endless")
+	tb.clear_active_run()
+	_assert(not tb.has_active_run(), "clear_active_run() must delete autosave")
+
+	var new_ms := tb.evaluate_milestones({
+		"overclock_triggers": 2, "max_tower_level": 3, "vanguard_drags": 6,
+		"boss_slain": true, "heirloom_engraved": true, "victory": true,
+		"core_hp": 10, "max_core_hp": 10, "hazard_level": 3,
+		"wave_reached": 9, "endless_mode": true,
+	})
+	_assert(new_ms.size() == 10 and tb.milestones.size() == 10, "Full qualifying context must unlock all 10 Milestones (got %d)" % new_ms.size())
+	var dup_ms := tb.evaluate_milestones({ "overclock_triggers": 5, "victory": true })
+	_assert(dup_ms.is_empty(), "Re-evaluating already-unlocked Milestones must return empty array")
+	tb.record_run_result(sim_dst, true)
+	var tb_reloaded := BinderStore.new(iter4_binder_path, iter4_save_path)
+	_assert(int(tb_reloaded.career["runs_played"]) == 1 and int(tb_reloaded.career["victories"]) == 1 and int(tb_reloaded.career["highest_hazard"]) == 2 and tb_reloaded.milestones.size() == 10, "Career stats and milestones must persist cleanly across BinderStore reload")
+	for tp in [iter4_binder_path, iter4_save_path]:
+		if FileAccess.file_exists(tp):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(tp))
+
+	# Test 24: AudioManager.set_music_intensity() headless safety
+	var am_node: Node = root.get_node_or_null("AudioManager")
+	var am_owned := false
+	if am_node == null:
+		var am_script: GDScript = load("res://src/autoloads/audio_manager.gd")
+		if am_script != null:
+			am_node = am_script.new()
+			am_owned = true
+	if am_node != null:
+		am_node.set_music_intensity(0.78)
+		_assert(is_equal_approx(float(am_node.music_intensity), 0.78), "AudioManager.set_music_intensity(0.78) must update music_intensity in headless mode")
+		am_node.set_music_intensity(2.5)
+		_assert(is_equal_approx(float(am_node.music_intensity), 1.0), "AudioManager.set_music_intensity() must clamp values > 1.0")
+		am_node.set_music_intensity(-0.5)
+		_assert(is_equal_approx(float(am_node.music_intensity), 0.0), "AudioManager.set_music_intensity() must clamp values < 0.0")
+		am_node.set_music_intensity(NAN)
+		_assert(is_equal_approx(float(am_node.music_intensity), 0.0), "AudioManager.set_music_intensity(NAN) must ignore NaN safely")
+		am_node.set_music_intensity(1.0)
+		am_node._process(0.5)
+		_assert(float(am_node._current_intensity) > 0.5, "AudioManager._process() must smoothly ramp _current_intensity toward music_intensity")
+		am_node.set_music_intensity(0.0)
+		am_node._process(5.0)
+		if am_owned:
+			am_node.free()
+	else:
+		_assert(false, "AudioManager script must load cleanly")
+
 	print("=== RESULTS: %d PASSED | %d FAILED ===" % [passed, failed])
 	quit(0 if failed == 0 else 1)
 

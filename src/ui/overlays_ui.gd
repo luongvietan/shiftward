@@ -9,6 +9,7 @@ extends Control
 ## - Victory Scorecard with Permanent 24K Gold Heirloom Engraving (`user://shiftward_binder.json`)
 
 signal start_campaign_requested()
+signal continue_run_requested()
 signal continue_endless_requested()
 signal hazard_selected(level: int)
 signal resume_requested()
@@ -74,6 +75,9 @@ var setting_sfx_slider: float = 1.0
 var setting_shake_strength: float = 1.0
 var setting_reduce_flash: bool = false
 var selected_hazard_level: int = 0
+var active_run_summary: Dictionary = {}
+var current_run_seed: int = 20261218
+var _binder_tab: int = 0 # 0 = Legends Holo Grid, 1 = Milestones & Career Records
 
 var _pause_bgm_slider: HSlider = null
 var _pause_bgm_pct: Label = null
@@ -349,12 +353,12 @@ func show_title_screen() -> void:
 	hbox.add_child(right_center)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(400, 480)
-	card.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.09, 0.14, 0.92), ShiftwardTheme.COL_BRASS, 10, 24, true))
+	card.custom_minimum_size = Vector2(400, 0)
+	card.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.09, 0.14, 0.92), ShiftwardTheme.COL_BRASS, 10, 20, true))
 	right_center.add_child(card)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
+	vb.add_theme_constant_override("separation", 8)
 	card.add_child(vb)
 
 	var kicker := Label.new()
@@ -436,13 +440,24 @@ func show_title_screen() -> void:
 		haz_row.add_child(hb)
 	vb.add_child(haz_row)
 
-	var play_btn := _make_cta(Loc.t("btn_play_campaign"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(340, 46))
+	var has_save := not active_run_summary.is_empty()
+	var save_wave := int(active_run_summary.get("wave", 1))
+	var save_endless := bool(active_run_summary.get("endless", false))
+	var cont_txt := Loc.tf("btn_continue_run_endless_fmt", [save_wave]) if save_endless else Loc.tf("btn_continue_run_fmt", [save_wave])
+	var continue_btn := _make_cta(cont_txt, Color("#0F766E"), Color("#34D399"), Color("#ECFDF5"), Vector2(340, 38))
+	continue_btn.name = "ContinueRunButton"
+	continue_btn.add_theme_font_size_override("font_size", 13)
+	continue_btn.visible = has_save
+	continue_btn.pressed.connect(func(): continue_run_requested.emit())
+	vb.add_child(continue_btn)
+
+	var play_btn := _make_cta(Loc.t("btn_play_campaign"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(340, 42))
 	play_btn.name = "PlayCampaignButton"
-	play_btn.add_theme_font_size_override("font_size", 15)
+	play_btn.add_theme_font_size_override("font_size", 14)
 	play_btn.pressed.connect(func(): start_campaign_requested.emit())
 	vb.add_child(play_btn)
 
-	var binder_btn := _make_cta(Loc.t("btn_binder"), Color("#201438"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(340, 40))
+	var binder_btn := _make_cta(Loc.t("btn_binder"), Color("#201438"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(340, 36))
 	binder_btn.name = "OpenBinderButton"
 	binder_btn.pressed.connect(func():
 		_return_screen_after_binder = ScreenId.TITLE
@@ -450,20 +465,20 @@ func show_title_screen() -> void:
 	)
 	vb.add_child(binder_btn)
 
-	var help_btn := _make_cta(Loc.t("btn_how_to_play"), Color("#162933"), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(340, 36))
+	var help_btn := _make_cta(Loc.t("btn_how_to_play"), Color("#162933"), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(340, 34))
 	help_btn.pressed.connect(func(): show_how_to_play(ScreenId.TITLE))
 	vb.add_child(help_btn)
 
 	var opt_row := HBoxContainer.new()
 	opt_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	opt_row.add_theme_constant_override("separation", 8)
-	var b_slow := _make_cta(setting_slowmo_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(166, 32))
+	var b_slow := _make_cta(setting_slowmo_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(166, 30))
 	b_slow.add_theme_font_size_override("font_size", 11)
 	b_slow.pressed.connect(func():
 		slowmo_cycle_requested.emit()
 		b_slow.text = setting_slowmo_label
 	)
-	var b_sfx := _make_cta(setting_mute_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(166, 32))
+	var b_sfx := _make_cta(setting_mute_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(166, 30))
 	b_sfx.add_theme_font_size_override("font_size", 11)
 	b_sfx.pressed.connect(func():
 		mute_toggle_requested.emit()
@@ -480,7 +495,10 @@ func show_title_screen() -> void:
 	foot.add_theme_font_size_override("font_size", 10)
 	vb.add_child(foot)
 
-	play_btn.grab_focus.call_deferred()
+	if has_save:
+		continue_btn.grab_focus.call_deferred()
+	else:
+		play_btn.grab_focus.call_deferred()
 
 
 # ==============================================================================
@@ -551,7 +569,9 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 		cvb.add_child(cw_center)
 
 		var meta_lbl := Label.new()
+		meta_lbl.custom_minimum_size = Vector2(0, 32)
 		meta_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		meta_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		meta_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
 		meta_lbl.add_theme_color_override("font_color", Color("#94A3B8"))
 		meta_lbl.add_theme_font_size_override("font_size", 11)
@@ -568,6 +588,11 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 			if cw.show_card_back:
 				cw.show_card_back = false
 				cw.reveal_wave = 0.0
+				cw.pivot_offset = cw.size * 0.5
+				cw.scale = Vector2(0.84, 0.84)
+				var tw := cw.create_tween()
+				tw.tween_property(cw, "scale", Vector2(1.05, 1.05), 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				tw.tween_property(cw, "scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 				var fin_txt := Loc.t("finish_%d" % clampi(fin, 0, 4))
 				var seal_txt := (" • " + Loc.seal_label(seal)) if seal != "" else ""
 				meta_lbl.text = "%s%s" % [fin_txt, seal_txt]
@@ -580,7 +605,9 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 				action_btn.add_theme_color_override("font_hover_color", Color("#0E1117"))
 				var am := _audio()
 				if am != null:
-					am.play_sfx("overclock_chime" if fin >= 3 else "card_draw", "SFX_Tactile", -1.5, 1.15 if fin >= 3 else 1.0)
+					am.play_sfx("booster_rip", "SFX_Combo", 0.0, 1.0)
+					if fin >= 3:
+						am.play_sfx("ssr_reveal", "SFX_Combo", 1.0, 1.0)
 			else:
 				booster_picked.emit(cap_i)
 
@@ -640,7 +667,8 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_backdrop.color = Color(0.03, 0.04, 0.07, 0.90)
 
-	var vb := _create_centered_modal(Vector2(1060, 620), ShiftwardTheme.COL_AETHER, 18)
+	var vb := _create_centered_modal(Vector2(1060, 560), ShiftwardTheme.COL_AETHER, 16)
+	vb.add_theme_constant_override("separation", 10)
 
 	var hdr_row := HBoxContainer.new()
 	vb.add_child(hdr_row)
@@ -649,14 +677,121 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 	title.text = Loc.tf("binder_title_fmt", [binder.count_owned(), binder.heirlooms.size()])
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER_LIGHT)
-	title.add_theme_font_size_override("font_size", 19)
+	title.add_theme_font_size_override("font_size", 18)
 	title.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
 	hdr_row.add_child(title)
 
-	var close_btn := _make_cta(Loc.t("binder_back"), Color("#261820"), ShiftwardTheme.COL_DANGER, Color("#FCA5A5"), Vector2(150, 32))
+	var close_btn := _make_cta(Loc.t("binder_back"), Color("#261820"), ShiftwardTheme.COL_DANGER, Color("#FCA5A5"), Vector2(160, 32))
 	close_btn.add_theme_font_size_override("font_size", 11)
 	close_btn.pressed.connect(_close_binder_return)
 	hdr_row.add_child(close_btn)
+
+	# Compact Top Tab Bar (Legends 6-Card Grid | Milestones & Career Records)
+	var tab_row := HBoxContainer.new()
+	tab_row.add_theme_constant_override("separation", 10)
+	vb.add_child(tab_row)
+
+	var tab_legends_btn := _make_cta(
+		Loc.tf("binder_tab_legends_fmt", [binder.count_owned()]),
+		ShiftwardTheme.COL_AETHER if _binder_tab == 0 else Color("#151C2B"),
+		Color("#F3E8FF") if _binder_tab == 0 else ShiftwardTheme.COL_SLATE_BORDER,
+		Color("#0E1117") if _binder_tab == 0 else Color("#CBD5E1"),
+		Vector2(240, 32)
+	)
+	tab_legends_btn.name = "BinderTabLegendsBtn"
+	tab_legends_btn.add_theme_font_size_override("font_size", 12)
+	tab_legends_btn.pressed.connect(func():
+		_binder_tab = 0
+		show_binder(binder, legend_defs, card_defs)
+	)
+	tab_row.add_child(tab_legends_btn)
+
+	var tab_ms_btn := _make_cta(
+		Loc.tf("binder_tab_milestones_fmt", [binder.milestones.size()]),
+		ShiftwardTheme.COL_AMBER if _binder_tab == 1 else Color("#151C2B"),
+		ShiftwardTheme.COL_AMBER_LIGHT if _binder_tab == 1 else ShiftwardTheme.COL_SLATE_BORDER,
+		Color("#0E1117") if _binder_tab == 1 else Color("#CBD5E1"),
+		Vector2(280, 32)
+	)
+	tab_ms_btn.name = "BinderTabMilestonesBtn"
+	tab_ms_btn.add_theme_font_size_override("font_size", 12)
+	tab_ms_btn.pressed.connect(func():
+		_binder_tab = 1
+		show_binder(binder, legend_defs, card_defs)
+	)
+	tab_row.add_child(tab_ms_btn)
+
+	if _binder_tab == 1:
+		var c_bar := PanelContainer.new()
+		c_bar.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121927"), ShiftwardTheme.COL_TEAL, 6, 8, false))
+		var top_haz := int(binder.career.get("highest_hazard", -1))
+		var top_haz_str := Loc.t("haz_%d" % clampi(top_haz, 0, 3)) if top_haz >= 0 else Loc.t("career_haz_none")
+		var c_lbl := Label.new()
+		c_lbl.name = "CareerSummaryLabel"
+		c_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		c_lbl.add_theme_color_override("font_color", Color("#E2E8F0"))
+		c_lbl.add_theme_font_size_override("font_size", 12)
+		c_lbl.text = Loc.tf("career_summary_fmt", [
+			int(binder.career.get("runs_played", 0)),
+			int(binder.career.get("victories", 0)),
+			int(binder.career.get("best_score", 0)),
+			int(binder.career.get("highest_wave", 0)),
+			top_haz_str,
+		])
+		c_bar.add_child(c_lbl)
+		vb.add_child(c_bar)
+
+		var ms_grid := GridContainer.new()
+		ms_grid.name = "MilestonesGrid"
+		ms_grid.columns = 2
+		ms_grid.add_theme_constant_override("h_separation", 12)
+		ms_grid.add_theme_constant_override("v_separation", 8)
+		ms_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.add_child(ms_grid)
+
+		for mid in BinderStore.MILESTONE_IDS:
+			var is_done := binder.has_milestone(mid)
+			var m_card := PanelContainer.new()
+			m_card.name = "MilestoneCard_" + mid
+			m_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			m_card.custom_minimum_size = Vector2(490, 62)
+			var m_bg := Color("#1E180F") if is_done else Color("#111722")
+			var m_bd := Color("#FFE28A") if is_done else Color("#2B364A")
+			m_card.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(m_bg, m_bd, 6, 8, false))
+
+			var mvb := VBoxContainer.new()
+			mvb.add_theme_constant_override("separation", 2)
+			m_card.add_child(mvb)
+
+			var m_top := HBoxContainer.new()
+			m_top.add_theme_constant_override("separation", 8)
+			var m_name := Label.new()
+			m_name.text = ("★ " if is_done else "◇ ") + Loc.t(mid + "_name")
+			m_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			m_name.add_theme_color_override("font_color", Color("#FFE28A") if is_done else Color("#94A3B8"))
+			m_name.add_theme_font_size_override("font_size", 13)
+			m_name.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
+			m_top.add_child(m_name)
+
+			var m_badge := Label.new()
+			m_badge.text = Loc.t("milestone_state_unlocked") if is_done else Loc.t("milestone_state_locked")
+			m_badge.add_theme_color_override("font_color", Color("#34D399") if is_done else Color("#64748B"))
+			m_badge.add_theme_font_size_override("font_size", 10)
+			m_badge.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
+			m_top.add_child(m_badge)
+			mvb.add_child(m_top)
+
+			var m_desc := Label.new()
+			m_desc.text = Loc.t(mid + "_desc")
+			m_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			m_desc.add_theme_color_override("font_color", Color("#F1F5F9") if is_done else Color("#64748B"))
+			m_desc.add_theme_font_size_override("font_size", 11)
+			mvb.add_child(m_desc)
+
+			ms_grid.add_child(m_card)
+
+		tab_ms_btn.grab_focus.call_deferred()
+		return
 
 	var sub := Label.new()
 	sub.text = Loc.t("binder_sub")
@@ -671,13 +806,16 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 	if all_ids.is_empty():
 		all_ids = ["L06"]
 
+	var grid_ctr := CenterContainer.new()
+	grid_ctr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid_ctr.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(grid_ctr)
+
 	var grid := GridContainer.new()
 	grid.columns = mini(6, maxi(1, all_ids.size()))
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 12)
-	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vb.add_child(grid)
+	grid_ctr.add_child(grid)
 
 	var first_btn: Button = null
 	for lid in all_ids:
@@ -1057,6 +1195,14 @@ func show_pause_menu() -> void:
 	row.add_child(ttl_btn)
 	vb.add_child(row)
 
+	var seed_lbl := Label.new()
+	seed_lbl.name = "PauseSeedLabel"
+	seed_lbl.text = Loc.tf("seed_fmt", [current_run_seed])
+	seed_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	seed_lbl.add_theme_color_override("font_color", ShiftwardTheme.COL_MUTED)
+	seed_lbl.add_theme_font_size_override("font_size", 10)
+	vb.add_child(seed_lbl)
+
 	sync_pause_settings_controls()
 
 	# Strict modal focus trap (loops top <-> bottom and Tab/Shift+Tab inside pause_modal!)
@@ -1135,7 +1281,8 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_backdrop.color = Color(0.03, 0.04, 0.07, 0.88)
 
-	var vb := _create_centered_modal(Vector2(820, 450), ShiftwardTheme.COL_TEAL)
+	var vb := _create_centered_modal(Vector2(820, 440), ShiftwardTheme.COL_TEAL, 16)
+	vb.add_theme_constant_override("separation", 10)
 
 	var title := Label.new()
 	title.text = "HƯỚNG DẪN CHƠI SHIFTWARD — HUYỀN THOẠI ĐỨT GÃY" if Loc.lang == "VI" else "HOW TO PLAY SHIFTWARD — LEGENDS OF THE FAULTLINE"
@@ -1174,10 +1321,10 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 
 	for p in pillars:
 		var box := PanelContainer.new()
-		box.custom_minimum_size = Vector2(246, 300)
-		box.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#151C2B"), p["col"], 6, 12))
+		box.custom_minimum_size = Vector2(246, 260)
+		box.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#151C2B"), p["col"], 6, 10))
 		var bvb := VBoxContainer.new()
-		bvb.add_theme_constant_override("separation", 8)
+		bvb.add_theme_constant_override("separation", 6)
 		box.add_child(bvb)
 
 		var lbl := Label.new()
@@ -1192,7 +1339,7 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 		if gb.has("albedo"):
 			var tr := TextureRect.new()
 			tr.texture = gb["albedo"] as Texture2D
-			tr.custom_minimum_size = Vector2(216, 134)
+			tr.custom_minimum_size = Vector2(216, 114)
 			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			bvb.add_child(tr)
@@ -1204,6 +1351,27 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 		desc.add_theme_font_size_override("font_size", 11)
 		bvb.add_child(desc)
 		cols.add_child(box)
+
+	var hk_panel := PanelContainer.new()
+	hk_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#0D131F"), ShiftwardTheme.COL_SLATE_BORDER, 6, 8, false))
+	var hk_vb := VBoxContainer.new()
+	hk_vb.add_theme_constant_override("separation", 2)
+	hk_panel.add_child(hk_vb)
+	var hk_hdr := Label.new()
+	hk_hdr.text = Loc.t("hotkeys_guide_hdr")
+	hk_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hk_hdr.add_theme_color_override("font_color", ShiftwardTheme.COL_TEAL)
+	hk_hdr.add_theme_font_size_override("font_size", 10)
+	hk_hdr.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
+	hk_vb.add_child(hk_hdr)
+	var hk_body := Label.new()
+	hk_body.text = Loc.t("hotkeys_guide_body")
+	hk_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hk_body.autowrap_mode = TextServer.AUTOWRAP_WORD
+	hk_body.add_theme_color_override("font_color", Color("#CBD5E1"))
+	hk_body.add_theme_font_size_override("font_size", 11)
+	hk_vb.add_child(hk_body)
+	vb.add_child(hk_panel)
 
 	var back_row := HBoxContainer.new()
 	back_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1380,6 +1548,7 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 	var score_val := int(telemetry.get("run_score", 0))
 	var w_reached := int(telemetry.get("wave_reached", 1))
 	var w_str := Loc.tf("wave_endless_fmt", [w_reached]) if bool(telemetry.get("endless_mode", false)) else ("%d / 5" % w_reached)
+	var end_seed := int(telemetry.get("seed", current_run_seed))
 
 	var stats := RichTextLabel.new()
 	stats.bbcode_enabled = true
@@ -1387,7 +1556,7 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 	stats.custom_minimum_size = Vector2(780, 108)
 	stats.add_theme_font_size_override("normal_font_size", 12)
 	stats.text = (
-		"[color=#FF9E2C][b]%s[/b][/color]  |  %s: [color=#2EE6D6][b]%s[/b][/color]  |  %s: [color=#FFE28A][b]%d[/b][/color]\n"
+		"[color=#FF9E2C][b]%s[/b][/color]  |  %s: [color=#2EE6D6][b]%s[/b][/color]  |  %s: [color=#FFE28A][b]%d[/b][/color]  |  [color=#94A3B8]%s[/color]\n"
 		+ "• %s: [b]%d / %d[/b]  |  %s: [b]%s[/b]  |  %s: [b]%d[/b]\n"
 		+ "• %s  |  %s\n"
 		+ "• %s: [color=#FF9E2C][b]%d[/b][/color]  |  %s: [b]%d[/b]  |  %s: [b]%d[/b]  |  %s: [b]%.1fs[/b]"
@@ -1395,6 +1564,7 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 		Loc.t("summary_hdr"),
 		Loc.t("summary_hazard"), haz_str,
 		Loc.t("summary_score"), score_val,
+		Loc.tf("seed_fmt", [end_seed]),
 		Loc.t("summary_core"), int(telemetry.get("core_hp_end", 0)), max_hp_end,
 		Loc.t("summary_wave"), w_str,
 		Loc.t("summary_kills"), int(telemetry.get("kills_total", 0)),

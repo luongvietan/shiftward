@@ -87,6 +87,7 @@ var _selected_card_uid: int = -1
 var _selected_tower_id: int = -1
 var _dragging_card_uid: int = -1
 var _decal_cooldown: float = 0.0
+var _hover_sfx_cooldown: float = 0.0
 var _drag_in_shift_zone: bool = false
 var _last_shift_zone_sound: bool = false
 var _shift_dir_flip: int = 1
@@ -363,6 +364,7 @@ func _build_scene_hierarchy() -> void:
 	overlays = OverlaysUI.new()
 	overlays.name = "OverlaysUI"
 	overlays.start_campaign_requested.connect(enter_gameplay_from_title)
+	overlays.continue_run_requested.connect(_on_continue_saved_run)
 	overlays.continue_endless_requested.connect(_on_continue_endless)
 	overlays.hazard_selected.connect(_on_hazard_selected)
 	overlays.resume_requested.connect(_close_pause_menu)
@@ -856,7 +858,69 @@ func _set_hud_modal_locked(locked: bool) -> void:
 	_hud_root.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if locked else Control.MOUSE_BEHAVIOR_INHERITED
 
 
+func _save_run_autosave() -> void:
+	if _capture_mode != "" or sim == null or binder == null:
+		return
+	if sim.phase == SimEngine.Phase.VICTORY or sim.phase == SimEngine.Phase.DEFEAT:
+		return
+	binder.save_active_run(sim.serialize_run_state())
+
+
+func _clear_run_autosave() -> void:
+	if _capture_mode != "" or binder == null:
+		return
+	binder.clear_active_run()
+
+
+func _refresh_title_save_summary() -> void:
+	if overlays == null:
+		return
+	overlays.current_run_seed = _run_seed
+	if _capture_mode != "" or binder == null:
+		overlays.active_run_summary = {}
+	else:
+		overlays.active_run_summary = binder.get_active_run_summary()
+
+
+func _evaluate_live_milestones(extra_boss_slain: bool = false) -> void:
+	if _capture_mode != "" or binder == null or sim == null:
+		return
+	var max_lv := 1
+	for tid in sim.towers.keys():
+		max_lv = maxi(max_lv, int(sim.towers[tid].get("level", 1)))
+	for lid in sim.run_legend_stats.keys():
+		max_lv = maxi(max_lv, int(sim.run_legend_stats[lid].get("max_lv", 1)))
+	var newly := binder.evaluate_milestones({
+		"overclock_triggers": int(sim.telemetry.get("overclock_triggers", 0)),
+		"max_tower_level": max_lv,
+		"vanguard_drags": int(sim.telemetry.get("vanguard_drags", 0)),
+		"boss_slain": extra_boss_slain,
+		"heirloom_engraved": sim.heirloom_engraved,
+		"victory": bool(sim.telemetry.get("victory", false)),
+		"core_hp": sim.core_hp,
+		"max_core_hp": sim.max_core_hp,
+		"hazard_level": sim.hazard_level,
+		"wave_reached": maxi(sim.wave_index, int(sim.telemetry.get("wave_reached", sim.wave_index))),
+		"endless_mode": sim.endless_mode,
+	})
+	_notify_milestones(newly)
+
+
+func _notify_milestones(newly_unlocked: Array[String]) -> void:
+	if newly_unlocked.is_empty():
+		return
+	AudioManager.play_sfx("ssr_reveal", "SFX_Combo", 0.5, 1.05)
+	var vp_cx := get_viewport_rect().size.x * 0.5
+	for mid in newly_unlocked:
+		var mname := Loc.t(mid + "_name")
+		var msg := Loc.tf("milestone_unlocked_toast", [mname])
+		juice.spawn_big_callout(Vector2(vp_cx, 118.0), msg, Color("#FFE28A"), 1.25, 22.0, 2.2)
+		_push_log("[color=#FFE28A][b]%s[/b][/color]" % msg)
+
+
 func enter_gameplay_from_title() -> void:
+	_clear_run_autosave()
+	overlays.current_run_seed = _run_seed
 	overlays.hide_overlay()
 	_hud_root.visible = true
 	_set_hud_modal_locked(false)
@@ -867,10 +931,64 @@ func enter_gameplay_from_title() -> void:
 	AudioManager.play_sfx("wave_start_drum", "SFX_Tactile", -1.5, 1.1)
 
 
+func _on_continue_saved_run() -> void:
+	if binder == null:
+		enter_gameplay_from_title()
+		return
+	var saved := binder.load_active_run()
+	if saved.is_empty():
+		enter_gameplay_from_title()
+		return
+	var restored := SimEngine.new()
+	if not restored.restore_run_state(saved, DataRegistry.get_bundle(), binder):
+		_clear_run_autosave()
+		enter_gameplay_from_title()
+		return
+	sim = restored
+	_run_seed = int(sim.rng.master_seed) if sim.rng != null else _run_seed
+	_selected_hazard_level = sim.hazard_level
+	overlays.selected_hazard_level = _selected_hazard_level
+	overlays.current_run_seed = _run_seed
+	board_diorama.sim = sim
+	board_diorama.reset_visuals()
+	board_diorama.title_showcase_mode = false
+	board_diorama.xray_slices_enabled = false
+	juice.reset_all()
+	_selected_card_uid = -1
+	_select_tower(-1)
+	_dragging_card_uid = -1
+	_drag_in_shift_zone = false
+	_end_screen_shown = false
+	_paused = false
+	_sim_accum = 0.0
+	_tut_step = 2
+	_tut_slowmo_nudge = false
+	_btn_skip_tut.visible = false
+	_sync_tutorial_highlights()
+	_rebuild_hand_widgets()
+	_update_hand_layout(0.0, true)
+	_sync_overlay_setting_labels()
+	_refresh_all_hud()
+	_set_default_inspector()
+	_hud_root.visible = true
+	if sim.phase == SimEngine.Phase.DRAFT_REWARD and not sim.current_booster_pack.is_empty():
+		overlays.show_booster_offer(sim.wave_index, sim.current_booster_pack, sim.card_defs, sim.legend_defs)
+		_set_hud_modal_locked(true)
+	elif sim.phase == SimEngine.Phase.RELIC_REWARD and not sim.current_relic_offers.is_empty():
+		overlays.show_relic_offer(sim.current_relic_offers, sim.relic_defs)
+		_set_hud_modal_locked(true)
+	else:
+		overlays.hide_overlay()
+		_set_hud_modal_locked(false)
+	AudioManager.play_sfx("wave_start_drum", "SFX_Tactile", -1.5, 1.05)
+	_push_log(Loc.tf("log_wave_prep_ready", [sim.wave_index]))
+
+
 func open_pause_menu() -> void:
 	if overlays.current_screen == OverlaysUI.ScreenId.TITLE:
 		return
 	_paused = true
+	overlays.current_run_seed = _run_seed
 	_sync_overlay_setting_labels()
 	overlays.show_pause_menu()
 	_set_hud_modal_locked(true)
@@ -883,6 +1001,8 @@ func _close_pause_menu() -> void:
 
 
 func _on_return_to_title() -> void:
+	if sim != null and sim.phase != SimEngine.Phase.VICTORY and sim.phase != SimEngine.Phase.DEFEAT:
+		_save_run_autosave()
 	_start_fresh_run(_run_seed + 137, true)
 
 
@@ -917,6 +1037,7 @@ func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 	_set_default_inspector()
 
 	if show_title:
+		_refresh_title_save_summary()
 		_sync_overlay_setting_labels()
 		_hud_root.visible = false
 		board_diorama.title_showcase_mode = true
@@ -925,6 +1046,7 @@ func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 		# Give the live Title Diorama a gentle opening breeze wind eye!
 		board_diorama.spawn_wind_eye(Vector2(180.0, 128.0), 96.0, 0.85, 1.6)
 	else:
+		overlays.current_run_seed = _run_seed
 		_hud_root.visible = true
 		board_diorama.title_showcase_mode = false
 		overlays.hide_overlay()
@@ -937,6 +1059,7 @@ func _process(delta: float) -> void:
 
 	juice.update_juice(delta)
 	_decal_cooldown = maxf(0.0, _decal_cooldown - delta)
+	_hover_sfx_cooldown = maxf(0.0, _hover_sfx_cooldown - delta)
 	_world_display.position = juice.shake_offset
 	var zoom_amt := juice.zoom_offset * (juice.shake_strength if juice.shake_enabled else 0.0)
 	_world_display.pivot_offset = _world_display.size * 0.5
@@ -966,6 +1089,24 @@ func _process(delta: float) -> void:
 		slowmo_scale = 0.25
 
 	AudioManager.set_tactical_slowmo(is_targeting_in_combat and slowmo_scale < 0.9)
+
+	# Adaptive 2-layer Highland BGM intensity: 0.0 Title/Prep/Modals, 0.78 Combat, 1.0 Boss/Overclock
+	var target_music := 0.0
+	if (not modal_active) and sim != null and sim.phase == SimEngine.Phase.WAVE_COMBAT:
+		target_music = 0.78
+		var boss_or_oc := false
+		for e in sim.enemies:
+			if bool(e["alive"]) and bool(e["is_boss"]):
+				boss_or_oc = true
+				break
+		if not boss_or_oc:
+			for tid in sim.towers.keys():
+				if float(sim.towers[tid]["overclock_timer"]) > 0.0:
+					boss_or_oc = true
+					break
+		if boss_or_oc:
+			target_music = 1.0
+	AudioManager.set_music_intensity(target_music)
 
 	var target_vig := 1.0 if (is_targeting_in_combat and slowmo_scale < 0.9) else 0.0
 	juice.slowmo_vignette = lerpf(juice.slowmo_vignette, target_vig, minf(1.0, delta * 10.0))
@@ -1021,8 +1162,9 @@ func _consume_sim_events() -> void:
 				juice.spawn_popup(sp + Vector2(0, -48), Loc.tf("call_merge_lv", [int(ev["level"])]), ShiftwardTheme.COL_AMBER_LIGHT, 1.25)
 				juice.trigger_hit_stop(0.025)
 				juice.add_trauma(0.32)
-				AudioManager.play_sfx("tower_merge_fanfare", "SFX_Tactile", 0.5)
+				AudioManager.play_sfx("awaken_fanfare", "SFX_Combo", 0.0)
 				_push_log(Loc.tf("log_awakened", [int(ev["level"])]))
+				_evaluate_live_milestones()
 				need_hand_rebuild = true
 			"rune_applied":
 				var c_idx := int(ev["cell_idx"])
@@ -1062,6 +1204,7 @@ func _consume_sim_events() -> void:
 				var cnt := int(ev.get("count", 1))
 				juice.spawn_big_callout(Vector2(get_viewport_rect().size.x * 0.5, 220.0), Loc.tf("call_vanguard_drag", [cnt]), COL_TEAL, 1.2, 28.0, 1.0)
 				_push_log(Loc.tf("log_vanguard_drag", [cnt]))
+				_evaluate_live_milestones()
 			"legend_retreated":
 				var c_idx := int(ev["cell_idx"])
 				var sp := world_to_screen(board_diorama.cell_center_iso(c_idx, false))
@@ -1095,6 +1238,7 @@ func _consume_sim_events() -> void:
 				juice.record_overclock_streak(oc_screen_pos + Vector2(0, -64), mult)
 				AudioManager.play_overclock_chime(maxi(0, oc_cells.size() - 3))
 				_push_log(Loc.tf("log_overclock", [mult]))
+				_evaluate_live_milestones()
 			"enemy_damaged":
 				var dmg := int(round(float(ev["damage"])))
 				var is_oc := bool(ev["is_overclock"])
@@ -1120,6 +1264,7 @@ func _consume_sim_events() -> void:
 					juice.feedback(JuiceController.FeedbackTier.LARGE, sp, COL_AMBER)
 					AudioManager.duck_bgm(0.75, -8.5)
 					juice.spawn_big_callout(Vector2(get_viewport_rect().size.x * 0.5, 175.0), Loc.t("call_boss_shattered"), ShiftwardTheme.COL_AMBER_LIGHT, 1.45, 36.0, 1.5, true)
+					_evaluate_live_milestones(true)
 				if bool(ev.get("gained_shift", false)):
 					juice.spawn_popup(Vector2(140, 520), Loc.t("call_shift_charge"), COL_TEAL, 1.12, 30.0, 1.1)
 					AudioManager.play_sfx("card_morph_shift", "SFX_Tactile", 0.0, 1.25)
@@ -1128,8 +1273,7 @@ func _consume_sim_events() -> void:
 				var tid := int(ev["tower_id"])
 				board_diorama.notify_tower_recoil(tid)
 				var tag := String(ev["tag"])
-				var sfx := "fire_pyro" if tag == "PYRO" else ("fire_volt" if tag == "VOLT" else ("fire_cryo" if tag == "CRYO" else "fire_kinetic"))
-				AudioManager.play_sfx(sfx, "SFX_Combat", -5.5, 1.0 + (0.14 if bool(ev["is_overclock"]) else 0.0))
+				AudioManager.play_element_attack_sfx(tag, -4.5, 1.0 + (0.14 if bool(ev["is_overclock"]) else 0.0))
 			"energy_regen":
 				need_hand_rebuild = true
 			"boss_slam_telegraph":
@@ -1139,7 +1283,7 @@ func _consume_sim_events() -> void:
 				AudioManager.duck_bgm(0.65, -8.0)
 				var row_screen_pos := world_to_screen(board_diorama.grid_to_iso(3.0, float(r) + 0.5, 2.0))
 				juice.feedback(JuiceController.FeedbackTier.MEDIUM, row_screen_pos, Color(0.95, 0.25, 0.25))
-				AudioManager.play_sfx("wave_start_drum", "SFX_Tactile", 1.0, 0.72)
+				AudioManager.play_sfx("boss_horn", "SFX_Combo", 0.5)
 				var warn_msg := Loc.tf("boss_telegraph_warn", [r])
 				juice.spawn_big_callout(Vector2(get_viewport_rect().size.x * 0.5, 134.0), warn_msg, COL_DANGER, 1.18, 20.0, 1.65)
 				_push_log("[color=#E63946][b][!] %s[/b][/color]" % warn_msg)
@@ -1160,7 +1304,7 @@ func _consume_sim_events() -> void:
 				_push_log(Loc.tf("log_core_hit", [int(ev["damage"]), int(ev["core_hp"]), sim.max_core_hp]))
 			"enemy_phase_dash":
 				board_diorama.notify_phase_dash(float(ev["from_fx"]), float(ev["from_fy"]), float(ev["to_fx"]), float(ev["to_fy"]))
-				AudioManager.play_sfx("card_morph_shift", "SFX_Combat", -4.5, 1.45)
+				AudioManager.play_sfx("phase_blink", "SFX_Combat", -3.0)
 			"relic_triggered":
 				var rid_t := String(ev.get("relic_id", ""))
 				if rid_t == "R05":
@@ -1170,30 +1314,41 @@ func _consume_sim_events() -> void:
 				elif rid_t == "R07":
 					_push_log(Loc.tf("log_r07_proc", [int(ev.get("hits", 1))]))
 			"wave_cleared":
-				AudioManager.play_sfx("victory_chord", "SFX_Tactile", -1.0, 1.05)
+				AudioManager.play_sfx("victory_chord", "SFX_Combo", -1.0, 1.04)
 				_cancel_card_selection()
+				_save_run_autosave()
 				overlays.show_booster_offer(int(ev["wave"]), sim.current_booster_pack, sim.card_defs, sim.legend_defs)
 				_set_hud_modal_locked(true)
 			"relic_offer_ready":
+				_save_run_autosave()
 				overlays.show_relic_offer(sim.current_relic_offers, sim.relic_defs)
 				_set_hud_modal_locked(true)
 			"wave_prep_ready":
 				_cancel_card_selection()
 				AudioManager.play_sfx("card_draw", "SFX_Tactile", -1.0)
 				_push_log(Loc.tf("log_wave_prep_ready", [int(ev["wave"])]))
+				_save_run_autosave()
 				need_hand_rebuild = true
 			"run_victory":
 				if not _end_screen_shown:
 					_end_screen_shown = true
-					AudioManager.play_sfx("victory_chord", "SFX_Tactile", 1.5)
+					AudioManager.play_sfx("victory_chord", "SFX_Combo", 0.0)
+					_clear_run_autosave()
 					TelemetryLogger.record_run_end(sim.telemetry)
+					if _capture_mode == "" and binder != null:
+						_notify_milestones(binder.record_run_result(sim, true))
+					overlays.current_run_seed = _run_seed
 					overlays.show_end_screen(true, sim.telemetry, sim.victory_mvp_candidates, sim.heirloom_engraved)
 					_set_hud_modal_locked(true)
 			"run_defeat":
 				if not _end_screen_shown:
 					_end_screen_shown = true
 					AudioManager.play_sfx("core_hit_gong", "SFX_Tactile", 1.5, 0.72)
+					_clear_run_autosave()
 					TelemetryLogger.record_run_end(sim.telemetry)
+					if _capture_mode == "" and binder != null:
+						_notify_milestones(binder.record_run_result(sim, false))
+					overlays.current_run_seed = _run_seed
 					overlays.show_end_screen(false, sim.telemetry, [], false)
 					_set_hud_modal_locked(true)
 
@@ -1259,14 +1414,31 @@ func _input(event: InputEvent) -> void:
 
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
-			KEY_SPACE: _toggle_pause()
+			KEY_SPACE:
+				if sim.phase == SimEngine.Phase.WAVE_PREP:
+					_on_start_wave_pressed()
+				elif sim.phase == SimEngine.Phase.WAVE_COMBAT:
+					_toggle_pause()
+				get_viewport().set_input_as_handled()
 			KEY_1: _set_speed(1.0)
 			KEY_2: _set_speed(2.0)
 			KEY_3: _set_speed(3.0)
 			KEY_Z: _on_undo_pressed()
+			KEY_M:
+				if sim.phase == SimEngine.Phase.WAVE_PREP:
+					_on_mulligan_pressed()
+			KEY_Q, KEY_E:
+				if _selected_tower_id != -1:
+					_on_legend_targeting_pressed()
+			KEY_TAB:
+				_cycle_selected_board_legend()
+				get_viewport().set_input_as_handled()
 			KEY_R:
-				_shift_dir_flip = -_shift_dir_flip
-				_push_log(Loc.tf("log_quick_flip", ["RIGHT >" if _shift_dir_flip > 0 else "< LEFT"]))
+				if _selected_tower_id != -1:
+					_on_legend_recall_pressed()
+				else:
+					_shift_dir_flip = -_shift_dir_flip
+					_push_log(Loc.tf("log_quick_flip", ["RIGHT >" if _shift_dir_flip > 0 else "< LEFT"]))
 
 	elif event is InputEventMouseMotion:
 		_handle_board_hover(event.position)
@@ -1530,7 +1702,23 @@ func _on_card_drag_started(card_uid: int) -> void:
 
 func _on_card_hovered(card_uid: int, is_hov: bool) -> void:
 	if is_hov:
+		if _hover_sfx_cooldown <= 0.0:
+			_hover_sfx_cooldown = 0.055
+			AudioManager.play_sfx("card_hover", "SFX_Tactile", -8.0, 1.0, 0.05)
 		_inspect_card(card_uid)
+
+
+func _cycle_selected_board_legend() -> void:
+	if sim == null or sim.towers.is_empty():
+		_select_tower(-1)
+		return
+	var tids: Array[int] = []
+	for k in sim.towers.keys():
+		tids.append(int(k))
+	tids.sort()
+	var idx := tids.find(_selected_tower_id)
+	var next_tid: int = tids[(idx + 1) % tids.size()]
+	_select_tower(next_tid)
 
 
 # ==============================================================================
@@ -2084,7 +2272,8 @@ func _on_booster_picked(pack_index: int) -> void:
 func _on_heirloom_engrave(legend_id: String) -> void:
 	var res := sim.engrave_victory_heirloom(legend_id)
 	if not res.is_empty():
-		AudioManager.play_sfx("victory_chord", "SFX_Tactile", 1.0, 1.18)
+		AudioManager.play_sfx("victory_chord", "SFX_Combo", 0.0, 1.12)
+		_evaluate_live_milestones(true)
 		overlays.show_end_screen(true, sim.telemetry, sim.victory_mvp_candidates, true)
 
 
@@ -2163,6 +2352,7 @@ func _on_continue_endless() -> void:
 	_end_screen_shown = false
 	_push_log(Loc.tf("log_endless_start", [int(res["wave"])]))
 	AudioManager.play_sfx("wave_start_drum", "SFX_Tactile", 1.0, 1.15)
+	_save_run_autosave()
 	_consume_sim_events()
 	_rebuild_hand_widgets()
 	_refresh_all_hud()
@@ -2177,6 +2367,7 @@ func _on_relic_chosen(relic_id: String) -> void:
 
 
 func _on_play_again() -> void:
+	_clear_run_autosave()
 	_start_fresh_run(_run_seed + 137, false)
 
 
