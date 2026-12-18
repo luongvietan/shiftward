@@ -43,6 +43,24 @@ const COL_AMBER := Color("#FF9E2C")
 const COL_TEAL := Color("#2EE6D6")
 const COL_DANGER := Color("#E63946")
 const COL_OC_GOLD := Color("#FFF2C2")
+const MAX_IMPACT_DECALS: int = 24
+const IMPACT_DECAL_TTL: float = 1.1
+const MUZZLE_FLASH_DURATION: float = 0.09
+
+# Ultra-crisp 3x5 bitmap glyphs for 426x240 nearest-neighbor pixel canvas badges
+const PIXEL_FONT_3X5: Dictionary = {
+	"1": ["010", "110", "010", "010", "111"],
+	"S": ["011", "100", "010", "001", "110"],
+	"T": ["111", "010", "010", "010", "010"],
+	"M": ["101", "111", "101", "101", "101"],
+	"A": ["010", "101", "111", "101", "101"],
+	"X": ["101", "101", "010", "101", "101"],
+	"I": ["111", "010", "010", "010", "111"],
+	"N": ["101", "111", "111", "111", "101"],
+	"E": ["111", "100", "110", "100", "111"],
+	"R": ["110", "101", "110", "101", "101"],
+	"!": ["010", "010", "010", "000", "010"],
+}
 
 const PIVOT_COORDS: Array[Vector2i] = [
 	Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(4, 0),
@@ -77,6 +95,8 @@ var _time: float = 0.0
 # 2.15x Vertical Slice X-Ray Expansion Toggle (V key / HUD button!)
 var xray_slices_enabled: bool = false
 var title_showcase_mode: bool = false
+var selected_tower_id: int = -1
+var reduce_flashing: bool = false
 var _xray_stretch: float = 1.0
 
 # Interaction / Preview state driven by MainGame (all in 426x240 logical pixel coords!)
@@ -104,10 +124,21 @@ var _shift_anim_duration: float = 0.24
 var _shift_anim_offsets: Dictionary = {}
 var _tower_drop_anims: Dictionary = {}
 var _tower_recoil_anims: Dictionary = {}
+var _tower_muzzle_flashes: Dictionary = {}
 var _tower_aim_yaws: Dictionary = {}
 var _enemy_yaws: Dictionary = {}
 var _oc_flash_cells: Dictionary = {}
 var _row_blast_flashes: Array[Dictionary] = []
+
+# Boss Row-Lock Slam World-Space Telegraph State
+var _boss_telegraph_row: int = -1
+var _boss_telegraph_timer: float = 0.0
+var _boss_telegraph_max: float = 2.0
+
+# Pooled Elemental Ground Impact Decals (capped at MAX_IMPACT_DECALS)
+var _impact_decals: Array[Dictionary] = []
+var _last_sim_ref: SimEngine = null
+var _last_phase: int = -1
 
 # Live Unified Vector Wind Field Shockwave Eyes + Bayer Firelight Sources
 var _wind_eyes: Array[Dictionary] = []     # {pos, radius, max_radius, strength, age, life}
@@ -475,11 +506,49 @@ func notify_tower_drop(tower_id: int) -> void:
 
 func notify_tower_recoil(tower_id: int) -> void:
 	_tower_recoil_anims[tower_id] = 1.0
+	_tower_muzzle_flashes[tower_id] = MUZZLE_FLASH_DURATION
 	if sim != null and sim.towers.has(tower_id):
 		var t: Dictionary = sim.towers[tower_id]
-		var p := cell_center_iso(int(t["cell_idx"]), true)
+		var p := cell_center_iso(int(t["cell_idx"]), String(t.get("deploy_slot", "HIGH")) != "PATH")
 		if String(t["tag"]) == "PYRO" or float(t["overclock_timer"]) > 0.0:
-			spawn_fire_light(p, 44.0, 1.65, 0.35)
+			spawn_fire_light(p, 44.0, 0.85 if reduce_flashing else 1.65, 0.35)
+
+
+func notify_boss_slam_telegraph(row: int, duration: float = 2.0) -> void:
+	_boss_telegraph_row = clampi(row, 0, Board6x6.SIZE - 1)
+	_boss_telegraph_max = maxf(duration, 0.1)
+	_boss_telegraph_timer = _boss_telegraph_max
+
+
+func notify_impact_decal(fx: float, fy: float, tag: String) -> void:
+	while _impact_decals.size() >= MAX_IMPACT_DECALS:
+		_impact_decals.pop_front()
+	_impact_decals.append({
+		"fx": fx,
+		"fy": fy,
+		"tag": tag.to_upper(),
+		"age": 0.0,
+		"ttl": IMPACT_DECAL_TTL,
+	})
+
+
+func reset_visuals() -> void:
+	selected_tower_id = -1
+	_boss_telegraph_row = -1
+	_boss_telegraph_timer = 0.0
+	_boss_telegraph_max = 2.0
+	_impact_decals.clear()
+	_tower_muzzle_flashes.clear()
+	_tower_drop_anims.clear()
+	_tower_recoil_anims.clear()
+	_oc_flash_cells.clear()
+	_row_blast_flashes.clear()
+	_wind_eyes.clear()
+	_fire_lights.clear()
+	_water_rings.clear()
+	_phys_particles.clear()
+	_shift_anim_timer = 0.0
+	_shift_anim_offsets.clear()
 
 
 func notify_overclock_cells(cells: PackedInt32Array) -> void:
@@ -502,20 +571,43 @@ func notify_overclock_cells(cells: PackedInt32Array) -> void:
 func notify_row_blast(row: int) -> void:
 	_row_blast_flashes.append({ "row": row, "timer": 0.48 })
 	var p_mid := grid_to_iso(3.0, float(row) + 0.5, 2.0)
-	spawn_fire_light(p_mid, 88.0, 3.4, 0.72)
+	spawn_fire_light(p_mid, 88.0, 1.8 if reduce_flashing else 3.4, 0.72)
 	spawn_wind_eye(p_mid, 84.0, 1.1, 0.85)
 	for x in range(6):
 		var cp := grid_to_iso(float(x) + 0.5, float(row) + 0.5, 2.0)
 		spawn_physical_burst(cp, 2.5, Color("#FF7422"), 4, 30.0, 40.0, 2, 0.46)
+	for dx in [1.0, 3.0, 5.0]:
+		notify_impact_decal(dx, float(row) + 0.5, "PYRO")
 
 
 func tick_visuals(dt: float) -> void:
 	_time += dt
+	if sim != _last_sim_ref:
+		if _last_sim_ref != null:
+			_boss_telegraph_row = -1
+			_boss_telegraph_timer = 0.0
+			_impact_decals.clear()
+			_tower_muzzle_flashes.clear()
+		_last_sim_ref = sim
+		_last_phase = sim.phase if sim != null else -1
+	elif sim != null and sim.phase != _last_phase:
+		if sim.phase == SimEngine.Phase.WAVE_PREP and _last_phase != -1:
+			_boss_telegraph_row = -1
+			_boss_telegraph_timer = 0.0
+			_impact_decals.clear()
+			_tower_muzzle_flashes.clear()
+		_last_phase = sim.phase
+
 	var target_xray := 2.15 if xray_slices_enabled else 1.0
 	_xray_stretch = lerpf(_xray_stretch, target_xray, minf(1.0, dt * 10.0))
 
 	if _shift_anim_timer > 0.0:
 		_shift_anim_timer = maxf(0.0, _shift_anim_timer - dt)
+
+	if _boss_telegraph_timer > 0.0:
+		_boss_telegraph_timer = maxf(0.0, _boss_telegraph_timer - dt)
+		if _boss_telegraph_timer <= 0.0:
+			_boss_telegraph_row = -1
 
 	for tid in _tower_drop_anims.keys().duplicate():
 		_tower_drop_anims[tid] = maxf(0.0, float(_tower_drop_anims[tid]) - dt * 4.2)
@@ -526,6 +618,17 @@ func tick_visuals(dt: float) -> void:
 		_tower_recoil_anims[tid] = maxf(0.0, float(_tower_recoil_anims[tid]) - dt * 5.8)
 		if float(_tower_recoil_anims[tid]) <= 0.0:
 			_tower_recoil_anims.erase(tid)
+
+	for tid in _tower_muzzle_flashes.keys().duplicate():
+		_tower_muzzle_flashes[tid] = maxf(0.0, float(_tower_muzzle_flashes[tid]) - dt)
+		if float(_tower_muzzle_flashes[tid]) <= 0.0:
+			_tower_muzzle_flashes.erase(tid)
+
+	for i in range(_impact_decals.size() - 1, -1, -1):
+		var dec: Dictionary = _impact_decals[i]
+		dec["age"] = float(dec["age"]) + dt
+		if float(dec["age"]) >= float(dec["ttl"]):
+			_impact_decals.remove_at(i)
 
 	for ci in _oc_flash_cells.keys().duplicate():
 		_oc_flash_cells[ci] = maxf(0.0, float(_oc_flash_cells[ci]) - dt)
@@ -750,7 +853,7 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 		var is_oc := float(t["overclock_timer"]) > 0.0
 		var drop := float(_tower_drop_anims.get(tid, 0.0))
 		var recoil := float(_tower_recoil_anims.get(tid, 0.0))
-		var h_flash := 1.0 if float(t.get("hit_flash", 0.0)) > 0.0 else 0.0
+		var h_flash := (0.30 if reduce_flashing else 1.0) if float(t.get("hit_flash", 0.0)) > 0.0 else 0.0
 		var drop_y := drop * drop * 14.0
 		var sx := 1.0 + recoil * 0.12 + (0.14 * sin(drop * PI) if drop > 0.0 else 0.0)
 		var sy := 1.0 - recoil * 0.10 - (0.11 * sin(drop * PI) if drop > 0.0 else 0.0)
@@ -760,7 +863,7 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 		var t_stretch := maxf(_xray_stretch, 1.65 if is_oc else 1.0)
 		var cloud := sample_cloud_shadow(pos)
 		var fm := sample_firelight_irradiance(pos)
-		var oc_val := (0.85 + 0.15 * sin(_time * 14.0)) if is_oc else 0.0
+		var oc_val := (0.85 if reduce_flashing else (0.85 + 0.15 * sin(_time * 14.0))) if is_oc else 0.0
 
 		# Aim smoothly toward nearest enemy (ply2d models face +Y at yaw=0 -> subtract PI*0.5!)
 		var tc := Board6x6.from_idx(c_idx)
@@ -824,7 +927,7 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 		var fy := float(e["fy"])
 		var pos := grid_to_iso(fx, fy, 1.0)
 		var bob := absf(sin(float(e["bob_phase"]))) * 1.8
-		var flashed := 1.0 if float(e["hit_flash"]) > 0.0 else 0.0
+		var flashed := (0.30 if reduce_flashing else 1.0) if float(e["hit_flash"]) > 0.0 else 0.0
 		var chilled := 1.0 if float(e["slow_timer"]) > 0.0 else 0.0
 
 		# Compute smooth heading along live BFS path
@@ -916,6 +1019,9 @@ func _draw() -> void:
 	_draw_slabs_back_to_front()
 	if not title_showcase_mode:
 		_draw_live_enemy_path()
+	_draw_boss_telegraph_ground()
+	_draw_impact_decals()
+	_draw_active_range_rings()
 	_draw_entity_ground_shadows_and_auras()
 
 
@@ -1008,8 +1114,8 @@ func _draw_single_slab(x: int, y: int, idx: int, in_shift_preview: bool) -> void
 		top_col = top_col.lerp(Color("#7C3F18"), 0.42)
 		edge_col = edge_col.lerp(COL_AMBER, 0.70)
 	elif heat >= 2:
-		var pulse := 0.5 + 0.5 * sin(_time * 6.0)
-		top_col = top_col.lerp(Color("#A82222"), 0.52 + 0.16 * pulse)
+		var pulse := 0.58 if reduce_flashing else (0.52 + 0.16 * (0.5 + 0.5 * sin(_time * 6.0)))
+		top_col = top_col.lerp(Color("#A82222"), pulse)
 		edge_col = COL_DANGER
 
 	var is_temp_locked := sim.board.temp_lock_timers[idx] > 0.0
@@ -1034,8 +1140,12 @@ func _draw_single_slab(x: int, y: int, idx: int, in_shift_preview: bool) -> void
 
 	if _oc_flash_cells.has(idx):
 		var f := clampf(float(_oc_flash_cells[idx]), 0.0, 1.0)
-		top_col = top_col.lerp(COL_OC_GOLD, f * 0.62)
-		edge_col = COL_OC_GOLD
+		if reduce_flashing:
+			top_col = top_col.lerp(COL_AMBER, f * 0.30)
+			edge_col = COL_AMBER
+		else:
+			top_col = top_col.lerp(COL_OC_GOLD, f * 0.62)
+			edge_col = COL_OC_GOLD
 
 	# 2.5D Extruded Stone Viaduct Sides + Antique Brass Trim + Subtle Highland Moss Tuft!
 	var d_vec := Vector2(0.0, depth)
@@ -1167,26 +1277,14 @@ func _draw_entity_ground_shadows_and_auras() -> void:
 				vpts.append(pos + Vector2(cos(a) * 10.5, sin(a) * 5.3))
 			draw_polyline(vpts, Color(vcol.r, vcol.g, vcol.b, 0.78), 1.2)
 
-		if hover_cell == c_idx:
-			var tdef: Dictionary = sim.tower_defs[String(t["def_id"])]
-			var rng_t := float(tdef["range"]) + (0.25 if level >= 3 else 0.0)
-			var rx := rng_t * TILE_W * 0.65
-			var ry := rng_t * TILE_H * 0.65
-			var col := Color(String(t["color"]))
-			var rpts := PackedVector2Array()
-			for k in range(33):
-				var a := float(k) / 32.0 * TAU
-				rpts.append(pos + Vector2(cos(a) * rx, sin(a) * ry))
-			draw_polyline(rpts, Color(col.r, col.g, col.b, 0.68), 1.0)
-
 		if is_oc:
-			var p := 0.86 + 0.14 * sin(_time * 14.0)
+			var p := 0.94 if reduce_flashing else (0.86 + 0.14 * sin(_time * 14.0))
 			var aura := PackedVector2Array()
 			for k in range(21):
 				var a := float(k) / 20.0 * TAU
 				aura.append(pos + Vector2(cos(a) * 11.5 * p, sin(a) * 5.8 * p))
-			draw_colored_polygon(aura, Color(1.0, 0.72, 0.18, 0.36))
-			draw_polyline(aura, COL_OC_GOLD, 1.2)
+			draw_colored_polygon(aura, Color(1.0, 0.72, 0.18, 0.24 if reduce_flashing else 0.36))
+			draw_polyline(aura, COL_AMBER if reduce_flashing else COL_OC_GOLD, 1.2)
 		elif level >= 2:
 			var u_pts := PackedVector2Array()
 			for k in range(21):
@@ -1224,7 +1322,7 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 			and float(sim.towers[tid_a]["overclock_timer"]) > 0.0 \
 			and float(sim.towers[tid_b]["overclock_timer"]) > 0.0
 		if both_oc:
-			_draw_jagged_arc(canvas, pa, pb, COL_AMBER, COL_OC_GOLD, 3.6, 1.4, 2.5)
+			_draw_jagged_arc(canvas, pa, pb, COL_AMBER, COL_AMBER.lightened(0.2) if reduce_flashing else COL_OC_GOLD, 3.6, 1.4, 2.5)
 		else:
 			canvas.draw_line(pa, pb, Color(0.18, 0.90, 0.84, 0.38), 2.5)
 			canvas.draw_line(pa, pb, Color(0.65, 0.98, 0.96, 0.92), 1.0)
@@ -1237,8 +1335,12 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 		var a := clampf(float(rb["timer"]) / 0.48, 0.0, 1.0)
 		var p0 := grid_to_iso(0.0, float(r) + 0.5, 3.0)
 		var p1 := grid_to_iso(6.0, float(r) + 0.5, 3.0)
-		canvas.draw_line(p0, p1, Color(1.0, 0.46, 0.14, a * 0.80), 9.0 * a)
-		canvas.draw_line(p0, p1, Color(1.0, 0.94, 0.66, a * 0.96), 3.4 * a)
+		if reduce_flashing:
+			canvas.draw_line(p0, p1, Color(0.95, 0.42, 0.14, a * 0.55), 8.0 * a)
+			canvas.draw_line(p0, p1, Color(1.0, 0.68, 0.24, a * 0.70), 2.8 * a)
+		else:
+			canvas.draw_line(p0, p1, Color(1.0, 0.46, 0.14, a * 0.80), 9.0 * a)
+			canvas.draw_line(p0, p1, Color(1.0, 0.94, 0.66, a * 0.96), 3.4 * a)
 
 	# 3. Crisp Pixel Shockwave Rings
 	for ring in _water_rings:
@@ -1253,29 +1355,14 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 			rpts.append(center + Vector2(cos(ang) * rad, sin(ang) * rad * 0.52))
 		canvas.draw_polyline(rpts, col, maxf(1.0, 2.2 * (1.0 - t)))
 
-	# 4. Crisp Pixel Projectiles & Chain Lightning
-	for p in sim.projectiles:
-		var t := clampf(float(p["t"]) / maxf(0.01, float(p.get("dur", 0.18))), 0.0, 1.0)
-		var pa := grid_to_iso(float(p["x0"]), float(p["y0"]), 13.0)
-		var pb := grid_to_iso(float(p["x1"]), float(p["y1"]), 6.0)
-		var col := Color(String(p["color"]))
-		var is_oc := bool(p["is_overclock"])
-		var tag := String(p["tag"])
-		if tag == "VOLT":
-			_draw_jagged_arc(canvas, pa, pb, col, COL_OC_GOLD if is_oc else Color("#E0FFFF"), 3.0 if is_oc else 1.8, 1.1, 2.2)
-		else:
-			var cur := pa.lerp(pb, t)
-			cur.y -= sin(t * PI) * (10.0 if tag == "KINETIC" else 4.0)
-			var prev := pa.lerp(pb, maxf(0.0, t - 0.28))
-			prev.y -= sin(maxf(0.0, t - 0.28) * PI) * (10.0 if tag == "KINETIC" else 4.0)
-			canvas.draw_line(prev, cur, Color(col.r, col.g, col.b, 0.70), 2.2 if is_oc else 1.2)
-			var sz := 3.0 if is_oc else 2.0
-			canvas.draw_rect(Rect2(floor(cur.x - sz * 0.5), floor(cur.y - sz * 0.5), sz, sz), COL_OC_GOLD if is_oc else col.lightened(0.3))
+	# 4. Crisp Pixel Projectiles (3-segment tapered trails + Chain Lightning) & Muzzle Flash Pips
+	_draw_projectiles(canvas)
+	_draw_muzzle_flashes(canvas)
 
-	# 5. Crisp Pixel Awakening Gems, [PATH] Vanguard Shield HP & Block Pips, Enemy Mini HP Bars & Corrode Acid Dot!
+	# 5. Crisp Pixel Awakening Gems, Targeting Mode Badges, Vanguard HP & Block Pips, Enemy Mini HP Bars & Corrode Acid Dot!
 	for tid in sim.towers.keys():
 		var t: Dictionary = sim.towers[tid]
-		var is_path_v := String(t.get("deploy_slot", "HIGH")) == "PATH"
+		var is_path_v := String(t.get("deploy_slot", t.get("placement", "HIGH"))) == "PATH"
 		var pos := cell_center_iso(int(t["cell_idx"]), not is_path_v)
 		var level := int(t["level"])
 		var is_oc := float(t["overclock_timer"]) > 0.0
@@ -1286,19 +1373,9 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 			var gcol := Color("#FFE28A") if int(t.get("finish_tier", 0)) == 4 else (COL_OC_GOLD if is_oc else (Color("#E0AAFF") if level >= 3 else COL_AMBER))
 			canvas.draw_rect(Rect2(gx - 1.0, y_gem - 1.0, 2.0, 2.0), gcol)
 
-		if is_path_v:
-			# Vanguard Shield HP Bar + Block Pips (active pinned enemies vs block_cap)
-			var vh_w := 14.0
-			var vh_y := floorf(y_gem + 3.0)
-			var vh_r := clampf(float(t.get("hp", 100.0)) / maxf(1.0, float(t.get("max_hp", 100.0))), 0.0, 1.0)
-			canvas.draw_rect(Rect2(floor(pos.x - vh_w * 0.5) - 1.0, vh_y - 1.0, vh_w + 2.0, 4.0), Color(0.04, 0.06, 0.09, 0.92))
-			canvas.draw_rect(Rect2(floor(pos.x - vh_w * 0.5), vh_y, ceil(vh_w * vh_r), 2.0), Color("#3CE8B5") if vh_r > 0.35 else COL_AMBER)
-			var bcap := int(t.get("block_cap", 2))
-			var bcur := (t.get("blocked_enemy_ids", []) as Array).size()
-			for bi in range(bcap):
-				var bx := floorf(pos.x + (float(bi) - float(bcap - 1) * 0.5) * 4.0)
-				var bcol := COL_AMBER if bi < bcur else Color("#2B3B4E")
-				canvas.draw_rect(Rect2(bx - 1.0, vh_y + 3.0, 2.5, 2.0), bcol)
+		_draw_targeting_badge(canvas, pos, y_gem - 9.0, int(tid), t)
+		if is_path_v or int(t.get("block_cap", 0)) > 0:
+			_draw_vanguard_status(canvas, pos, t)
 
 	for e in sim.enemies:
 		if not bool(e["alive"]):
@@ -1315,12 +1392,8 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 		if float(e.get("armor", 0.0)) < 0.0:
 			canvas.draw_rect(Rect2(floor(pos.x + hp_w * 0.5) + 2.0, hp_y - 0.5, 2.5, 3.0), Color("#7AE582"))
 
-		if is_boss and float(e["slam_telegraph"]) > 0.0:
-			var t_row := int(e["slam_target_row"])
-			var pulse := 0.55 + 0.45 * sin(_time * 18.0)
-			var ra := grid_to_iso(0.0, float(t_row) + 0.5, 2.0)
-			var rb := grid_to_iso(6.0, float(t_row) + 0.5, 2.0)
-			canvas.draw_line(ra, rb, Color(0.95, 0.20, 0.25, 0.72 * pulse), 9.0)
+	# 5b. Boss Row-Lock Slam Edge Warning Pip & Shrinking Countdown Bar
+	_draw_boss_telegraph_overlay(canvas)
 
 	# 6. Ghost Path & Overclock Shift Preview
 	if active_card_is_shift_mode and not shift_preview.is_empty():
@@ -1391,6 +1464,369 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 	if tutorial_highlight_rail_row != -1 and tutorial_highlight_rail_dir != 0:
 		var rp := get_rail_handle_pos(tutorial_highlight_rail_row, tutorial_highlight_rail_dir)
 		canvas.draw_arc(rp, 8.0 + tp * 3.5, 0.0, TAU, 16, COL_TEAL.lerp(COL_OC_GOLD, tp), 1.4)
+
+
+func _get_tower_effective_range(t: Dictionary, level_override: int = -1) -> float:
+	var lv := level_override if level_override > 0 else int(t.get("level", 1))
+	if t.has("range"):
+		var stored_r := float(t["range"])
+		if level_override > 0 and level_override != int(t.get("level", 1)):
+			var cur_lv := int(t.get("level", 1))
+			stored_r -= (0.25 if cur_lv >= 2 else 0.0) + (0.20 if cur_lv >= 3 else 0.0)
+			stored_r += (0.25 if lv >= 2 else 0.0) + (0.20 if lv >= 3 else 0.0)
+		return stored_r
+	var def_id := String(t.get("def_id", ""))
+	var base_r := 2.0
+	if sim != null and sim.tower_defs.has(def_id):
+		base_r = float(sim.tower_defs[def_id].get("range", 2.0))
+	return base_r + (0.25 if lv >= 2 else 0.0) + (0.20 if lv >= 3 else 0.0)
+
+
+func _draw_active_range_rings() -> void:
+	# 1. Selected Legend full-clarity ring
+	if selected_tower_id != -1 and sim.towers.has(selected_tower_id):
+		var st: Dictionary = sim.towers[selected_tower_id]
+		var sc := Board6x6.from_idx(int(st["cell_idx"]))
+		var s_is_path := String(st.get("deploy_slot", st.get("placement", "HIGH"))) == "PATH"
+		var s_elev := 0.5 if s_is_path else FOUNDATION_LIFT + 0.2
+		_draw_range_ring(float(sc.x) + 0.5, float(sc.y) + 0.5, _get_tower_effective_range(st), s_elev, Color(String(st.get("color", "#2EE6D6"))), 1.0)
+
+	# 2. Hovered Legend subtle preview ring (when not dragging a card)
+	if not active_card_dragging and hover_cell >= 0 and hover_cell < Board6x6.CELL_COUNT:
+		var hov_tid := int(sim.board.tower_ids[hover_cell])
+		if hov_tid != -1 and hov_tid != selected_tower_id and sim.towers.has(hov_tid):
+			var ht: Dictionary = sim.towers[hov_tid]
+			var hc := Board6x6.from_idx(int(ht["cell_idx"]))
+			var h_is_path := String(ht.get("deploy_slot", ht.get("placement", "HIGH"))) == "PATH"
+			var h_elev := 0.5 if h_is_path else FOUNDATION_LIFT + 0.2
+			_draw_range_ring(float(hc.x) + 0.5, float(hc.y) + 0.5, _get_tower_effective_range(ht), h_elev, Color(String(ht.get("color", "#2EE6D6"))), 0.62)
+
+	# 3. Drag-deploy / merge preview ring at candidate tile
+	if active_card_dragging and not active_card_is_shift_mode and hover_cell >= 0 and hover_cell < Board6x6.CELL_COUNT and build_preview_ok:
+		var cat := String(active_card_def.get("category", ""))
+		if cat == "LEGEND" or cat == "TOWER":
+			var build_id := String(active_card_def.get("build_tower_id", ""))
+			if sim.tower_defs.has(build_id):
+				var ldef: Dictionary = sim.tower_defs[build_id]
+				var slot := String(ldef.get("deploy_slot", active_card_def.get("deploy_slot", "HIGH")))
+				var p_elev := 0.5 if slot == "PATH" else FOUNDATION_LIFT + 0.2
+				var p_col := Color(String(ldef.get("color", "#2EE6D6")))
+				var p_range := float(ldef.get("range", 2.0))
+				var ex_tid := int(sim.board.tower_ids[hover_cell])
+				if build_preview_merge and ex_tid != -1 and sim.towers.has(ex_tid):
+					var ex_t: Dictionary = sim.towers[ex_tid]
+					p_range = _get_tower_effective_range(ex_t, mini(3, int(ex_t.get("level", 1)) + 1))
+				var pc := Board6x6.from_idx(hover_cell)
+				_draw_range_ring(float(pc.x) + 0.5, float(pc.y) + 0.5, p_range, p_elev, p_col, 0.85)
+
+
+func _draw_range_ring(fx: float, fy: float, radius_tiles: float, elev: float, elem_col: Color, alpha_scale: float) -> void:
+	const SEGS := 36
+	var fill_pts := PackedVector2Array()
+	var line_pts := PackedVector2Array()
+	for k in range(SEGS + 1):
+		var a := float(k) / float(SEGS) * TAU
+		var pt := grid_to_iso(fx + cos(a) * radius_tiles, fy + sin(a) * radius_tiles, elev)
+		line_pts.append(pt)
+		if k < SEGS:
+			fill_pts.append(pt)
+	draw_colored_polygon(fill_pts, Color(elem_col.r, elem_col.g, elem_col.b, 0.10 * alpha_scale))
+	var edge_col := Color(elem_col.r, elem_col.g, elem_col.b, 0.80 * alpha_scale)
+	draw_polyline(line_pts, edge_col, 1.0)
+	# 4-cardinal isometric range tick notches for exact tile-coverage judgment
+	for card_i in range(4):
+		var a := float(card_i) * PI * 0.5
+		var p_in := grid_to_iso(fx + cos(a) * maxf(0.2, radius_tiles - 0.16), fy + sin(a) * maxf(0.2, radius_tiles - 0.16), elev)
+		var p_out := grid_to_iso(fx + cos(a) * (radius_tiles + 0.12), fy + sin(a) * (radius_tiles + 0.12), elev)
+		draw_line(p_in, p_out, Color(elem_col.r, elem_col.g, elem_col.b, 0.92 * alpha_scale), 1.0)
+
+
+func _get_active_boss_telegraph() -> Dictionary:
+	if _boss_telegraph_timer > 0.0 and _boss_telegraph_row >= 0:
+		return { "row": _boss_telegraph_row, "remaining": _boss_telegraph_timer, "max": maxf(0.1, _boss_telegraph_max) }
+	if sim != null:
+		for e in sim.enemies:
+			if bool(e["alive"]) and bool(e["is_boss"]) and float(e.get("slam_telegraph", 0.0)) > 0.0:
+				var rem := float(e["slam_telegraph"])
+				return { "row": clampi(int(e["slam_target_row"]), 0, Board6x6.SIZE - 1), "remaining": rem, "max": maxf(2.0, rem) }
+	return {}
+
+
+func _draw_boss_telegraph_ground() -> void:
+	var tg := _get_active_boss_telegraph()
+	if tg.is_empty():
+		return
+	var row := int(tg["row"])
+	var frac := clampf(float(tg["remaining"]) / float(tg["max"]), 0.0, 1.0)
+	var pulse := 0.72 if reduce_flashing else (0.48 + 0.52 * sin(_time * 16.0))
+	var fill_alpha := 0.30 if reduce_flashing else (0.20 + 0.24 * pulse)
+	var bdr_col := Color(0.95, 0.20, 0.25, 0.90) if reduce_flashing else Color(1.0, 0.26, 0.28, 0.65 + 0.35 * pulse)
+	var scroll := 0.0 if reduce_flashing else fposmod(_time * 1.4, 1.0)
+	var hw := TILE_W * 0.46
+	var hh := TILE_H * 0.46
+
+	for x in range(Board6x6.SIZE):
+		var idx := Board6x6.to_idx(x, row)
+		var kind := sim.board.kinds[idx]
+		var lift := FOUNDATION_LIFT if (kind == Board6x6.SlabKind.FOUNDATION or kind == Board6x6.SlabKind.ANCHOR_PILLAR) else 0.0
+		var c := grid_to_iso(float(x) + 0.5, float(row) + 0.5, lift + 0.3)
+		var pt_n := c + Vector2(0.0, -hh)
+		var pt_e := c + Vector2(hw, 0.0)
+		var pt_s := c + Vector2(0.0, hh)
+		var pt_w := c + Vector2(-hw, 0.0)
+		draw_colored_polygon(PackedVector2Array([pt_n, pt_e, pt_s, pt_w]), Color(0.92, 0.14, 0.20, fill_alpha))
+
+		# Animated inward warning border (steady clean double-border when reduce_flashing is on)
+		var inset := 0.88 if reduce_flashing else lerpf(0.56, 0.94, fposmod(frac * 3.0, 1.0))
+		var i_pts := PackedVector2Array([
+			c + Vector2(0.0, -hh * inset),
+			c + Vector2(hw * inset, 0.0),
+			c + Vector2(0.0, hh * inset),
+			c + Vector2(-hw * inset, 0.0),
+			c + Vector2(0.0, -hh * inset),
+		])
+		draw_polyline(i_pts, bdr_col, 1.0)
+
+		# Diagonal hazard chevron stripes inside slab diamond
+		var chev_col := Color(1.0, 0.62, 0.26, 0.56 if reduce_flashing else (0.45 + 0.38 * pulse))
+		for ci in range(2):
+			var u := fposmod(float(ci) * 0.5 + scroll, 1.0)
+			var cx_off := lerpf(-hw * 0.45, hw * 0.45, u)
+			draw_polyline(PackedVector2Array([
+				c + Vector2(cx_off - 3.0, -2.5),
+				c + Vector2(cx_off + 2.0, 0.0),
+				c + Vector2(cx_off - 3.0, 2.5),
+			]), chev_col, 1.0)
+
+
+func _draw_boss_telegraph_overlay(canvas: CanvasItem) -> void:
+	var tg := _get_active_boss_telegraph()
+	if tg.is_empty():
+		return
+	var row := int(tg["row"])
+	var frac := clampf(float(tg["remaining"]) / float(tg["max"]), 0.0, 1.0)
+	var pulse := 0.80 if reduce_flashing else (0.55 + 0.45 * sin(_time * 16.0))
+	var badge_p := grid_to_iso(-0.55, float(row) + 0.5, 13.0)
+	var bx := floorf(badge_p.x)
+	var by := floorf(badge_p.y)
+
+	# Crisp "!" warning pill
+	var pill_r := Rect2(bx - 5.0, by - 5.0, 10.0, 9.0)
+	canvas.draw_rect(pill_r.grow(1.0), Color(0.05, 0.04, 0.06, 0.92))
+	canvas.draw_rect(pill_r, Color("#B51724"))
+	var rim_col := COL_DANGER if reduce_flashing else COL_DANGER.lerp(COL_OC_GOLD, pulse)
+	canvas.draw_rect(pill_r, rim_col, false, 1.0)
+	_draw_pixel_text(canvas, "!", Vector2(bx - 1.0, by - 3.0), COL_OC_GOLD if not reduce_flashing else Color("#FFD7C2"))
+
+	# Shrinking horizontal countdown bar beneath the "!" pip
+	var bar_w := 18.0
+	var bar_r := Rect2(bx - bar_w * 0.5, by + 6.0, bar_w, 3.0)
+	canvas.draw_rect(bar_r.grow(1.0), Color(0.04, 0.05, 0.08, 0.92))
+	canvas.draw_rect(bar_r, Color("#241217"))
+	var fill_w := ceilf(bar_w * frac)
+	if fill_w > 0.0:
+		canvas.draw_rect(Rect2(bar_r.position, Vector2(fill_w, 3.0)), COL_DANGER.lerp(COL_AMBER, frac * 0.45))
+
+
+func _draw_impact_decals() -> void:
+	for dec in _impact_decals:
+		var fx := float(dec["fx"])
+		var fy := float(dec["fy"])
+		var tag := String(dec["tag"])
+		var age := float(dec["age"])
+		var ttl := maxf(0.05, float(dec["ttl"]))
+		var a := 1.0 - pow(clampf(age / ttl, 0.0, 1.0), 1.6)
+		var ix := clampi(int(floor(fx)), 0, Board6x6.SIZE - 1)
+		var iy := clampi(int(floor(fy)), 0, Board6x6.SIZE - 1)
+		var idx := Board6x6.to_idx(ix, iy)
+		var kind := sim.board.kinds[idx]
+		var elev := (FOUNDATION_LIFT + 0.35) if (kind == Board6x6.SlabKind.FOUNDATION or kind == Board6x6.SlabKind.ANCHOR_PILLAR) else 0.35
+		var c := grid_to_iso(fx, fy, elev)
+		var cx := floorf(c.x)
+		var cy := floorf(c.y)
+
+		match tag:
+			"PYRO":
+				var rpts := PackedVector2Array()
+				for k in range(13):
+					var ang := float(k) / 12.0 * TAU
+					rpts.append(c + Vector2(cos(ang) * 7.0, sin(ang) * 3.5))
+				draw_colored_polygon(rpts.slice(0, 12), Color(0.16, 0.06, 0.03, 0.46 * a))
+				draw_polyline(rpts, Color(0.98, 0.42, 0.14, 0.85 * a), 1.0)
+				draw_rect(Rect2(cx - 1.0, cy - 1.0, 2.0, 2.0), Color(1.0, 0.78, 0.28, (0.60 if reduce_flashing else 0.95) * a))
+			"CRYO":
+				var ice_col := Color(0.55, 0.90, 1.0, 0.85 * a)
+				for k in range(3):
+					var ang := float(k) * PI / 3.0
+					var v := Vector2(cos(ang) * 6.5, sin(ang) * 3.3)
+					draw_line(c - v, c + v, ice_col, 1.0)
+				draw_rect(Rect2(cx, cy, 1.5, 1.5), Color(0.92, 0.99, 1.0, (0.55 if reduce_flashing else 0.95) * a))
+			"CORRODE":
+				var rpts := PackedVector2Array()
+				for k in range(11):
+					var ang := float(k) / 10.0 * TAU
+					rpts.append(c + Vector2(cos(ang) * 6.2, sin(ang) * 3.0))
+				draw_colored_polygon(rpts.slice(0, 10), Color(0.12, 0.34, 0.14, 0.44 * a))
+				draw_polyline(rpts, Color(0.48, 0.90, 0.51, 0.82 * a), 1.0)
+				draw_rect(Rect2(cx - 3.0, cy - 1.0, 2.0, 1.5), Color(0.62, 0.98, 0.48, 0.90 * a))
+				draw_rect(Rect2(cx + 2.0, cy + 1.0, 1.5, 1.5), Color(0.62, 0.98, 0.48, 0.90 * a))
+			"VOLT":
+				var pts := PackedVector2Array([
+					c + Vector2(-6.0, -2.0),
+					c + Vector2(-2.0, 1.5),
+					c + Vector2(1.5, -1.5),
+					c + Vector2(6.0, 2.0),
+				])
+				draw_polyline(pts, Color(0.18, 0.90, 0.95, 0.72 * a), 1.8)
+				draw_polyline(pts, Color(0.75, 0.98, 1.0, (0.50 if reduce_flashing else 0.92) * a), 1.0)
+			"AETHER":
+				var rpts := PackedVector2Array()
+				for k in range(13):
+					var ang := float(k) / 12.0 * TAU
+					rpts.append(c + Vector2(cos(ang) * 6.8, sin(ang) * 3.4))
+				draw_polyline(rpts, Color(0.72, 0.46, 0.98, 0.86 * a), 1.0)
+				draw_colored_polygon(PackedVector2Array([
+					c + Vector2(0.0, -2.0),
+					c + Vector2(3.5, 0.0),
+					c + Vector2(0.0, 2.0),
+					c + Vector2(-3.5, 0.0),
+				]), Color(0.88, 0.68, 1.0, 0.82 * a))
+			_:
+				# KINETIC / fallback: warm brass-ochre dust crater arcs
+				draw_arc(c, 5.8, 0.25, 2.75, 8, Color(0.82, 0.66, 0.36, 0.76 * a), 1.0)
+				draw_arc(c, 4.2, 3.40, 5.85, 8, Color(0.66, 0.52, 0.30, 0.68 * a), 1.0)
+				draw_rect(Rect2(cx - 2.0, cy + 1.0, 1.5, 1.0), Color(0.85, 0.72, 0.46, 0.70 * a))
+				draw_rect(Rect2(cx + 2.0, cy - 1.0, 1.5, 1.0), Color(0.85, 0.72, 0.46, 0.70 * a))
+
+
+func _eval_proj_pos(pa: Vector2, pb: Vector2, tt: float, arc_h: float) -> Vector2:
+	var pos := pa.lerp(pb, tt)
+	pos.y -= sin(tt * PI) * arc_h
+	return pos
+
+
+func _draw_projectiles(canvas: CanvasItem) -> void:
+	for p in sim.projectiles:
+		var t := clampf(float(p["t"]) / maxf(0.01, float(p.get("dur", 0.18))), 0.0, 1.0)
+		var pa := grid_to_iso(float(p["x0"]), float(p["y0"]), 13.0)
+		var pb := grid_to_iso(float(p["x1"]), float(p["y1"]), 6.0)
+		var col := Color(String(p["color"]))
+		var is_oc := bool(p["is_overclock"])
+		var tag := String(p["tag"])
+		if tag == "VOLT":
+			var core := Color("#7DE2E0") if reduce_flashing else (COL_OC_GOLD if is_oc else Color("#E0FFFF"))
+			_draw_jagged_arc(canvas, pa, pb, col, core, 2.8 if is_oc else 1.8, 1.1, 2.2)
+		else:
+			var arc_h := 10.0 if tag == "KINETIC" else 4.0
+			var trail_col := col.lerp(COL_AMBER, 0.35 if reduce_flashing else 0.25) if is_oc else col
+			var w_scale := 1.25 if is_oc else 1.0
+			# 3-segment tapered glowing trail (width 2.5 -> 1.5 -> 0.8, fading alpha)
+			var seg_defs := [
+				[0.36, 0.24, 0.8, 0.26],
+				[0.24, 0.12, 1.5, 0.54],
+				[0.12, 0.00, 2.5, 0.88],
+			]
+			for sd in seg_defs:
+				var ta := maxf(0.0, t - float(sd[0]))
+				var tb := maxf(0.0, t - float(sd[1]))
+				if tb > ta:
+					var qa := _eval_proj_pos(pa, pb, ta, arc_h)
+					var qb := _eval_proj_pos(pa, pb, tb, arc_h)
+					canvas.draw_line(qa, qb, Color(trail_col.r, trail_col.g, trail_col.b, float(sd[3])), float(sd[2]) * w_scale)
+			var cur := _eval_proj_pos(pa, pb, t, arc_h)
+			var sz := 3.0 if is_oc else 2.0
+			var head_col := (COL_AMBER if reduce_flashing else COL_OC_GOLD) if is_oc else col.lightened(0.28)
+			canvas.draw_rect(Rect2(floor(cur.x - sz * 0.5), floor(cur.y - sz * 0.5), sz, sz), head_col)
+
+
+func _draw_muzzle_flashes(canvas: CanvasItem) -> void:
+	for tid in _tower_muzzle_flashes.keys():
+		if not sim.towers.has(tid):
+			continue
+		var t: Dictionary = sim.towers[tid]
+		var rem := float(_tower_muzzle_flashes[tid])
+		var f := clampf(rem / MUZZLE_FLASH_DURATION, 0.0, 1.0)
+		var is_path_v := String(t.get("deploy_slot", t.get("placement", "HIGH"))) == "PATH"
+		var base_p := cell_center_iso(int(t["cell_idx"]), not is_path_v) + Vector2(0.0, -13.0)
+		var yaw := float(_tower_aim_yaws.get(tid, 0.0))
+		var barrel_dir := Vector2(cos(yaw + PI * 0.5), sin(yaw + PI * 0.5) * 0.56)
+		var mp := base_p + barrel_dir * 5.0
+		var mx := floorf(mp.x)
+		var my := floorf(mp.y)
+		var elem_col := Color(String(t.get("color", "#FF9E2C")))
+		if reduce_flashing:
+			canvas.draw_rect(Rect2(mx - 1.5, my - 1.5, 3.0, 3.0), Color(elem_col.r, elem_col.g, elem_col.b, 0.55 * f))
+		else:
+			var span := 2.0 + 2.5 * f
+			canvas.draw_line(Vector2(mx - span, my), Vector2(mx + span, my), Color(elem_col.r, elem_col.g, elem_col.b, 0.90 * f), 1.2)
+			canvas.draw_line(Vector2(mx, my - span), Vector2(mx, my + span), Color(elem_col.r, elem_col.g, elem_col.b, 0.90 * f), 1.2)
+			canvas.draw_rect(Rect2(mx - 1.0, my - 1.0, 2.0, 2.0), Color(1.0, 0.96, 0.84, f))
+
+
+func _draw_vanguard_status(canvas: CanvasItem, pos: Vector2, t: Dictionary) -> void:
+	var base_y := floorf(pos.y + 4.0)
+	var max_hp := float(t.get("max_hp", 0.0))
+	if max_hp > 0.0:
+		var vh_w := 14.0
+		var vh_r := clampf(float(t.get("hp", 0.0)) / max_hp, 0.0, 1.0)
+		var hp_col := Color("#3CE8B5").lerp(COL_AMBER, 1.0 - (vh_r - 0.5) * 2.0) if vh_r > 0.5 else COL_DANGER.lerp(COL_AMBER, vh_r * 2.0)
+		canvas.draw_rect(Rect2(floor(pos.x - vh_w * 0.5) - 1.0, base_y - 1.0, vh_w + 2.0, 4.0), Color(0.04, 0.06, 0.09, 0.92))
+		canvas.draw_rect(Rect2(floor(pos.x - vh_w * 0.5), base_y, ceil(vh_w * vh_r), 2.0), hp_col)
+
+	var bcap := int(t.get("block_cap", 0))
+	if bcap <= 0:
+		return
+	var bcur := (t.get("blocked_enemy_ids", []) as Array).size()
+	var pip_y := base_y + 4.0
+	var total_w := float(bcap) * 4.0 - 1.0
+	var start_x := floorf(pos.x - total_w * 0.5)
+	canvas.draw_rect(Rect2(start_x - 1.0, pip_y - 1.0, total_w + 2.0, 5.0), Color(0.04, 0.06, 0.09, 0.92))
+	for bi in range(bcap):
+		var bx := start_x + float(bi) * 4.0
+		if bi < bcur:
+			canvas.draw_rect(Rect2(bx, pip_y, 3.0, 3.0), COL_TEAL)
+			canvas.draw_rect(Rect2(bx + 1.0, pip_y + 1.0, 1.0, 1.0), COL_OC_GOLD)
+		else:
+			# Filled outer + hollow inner 1x1 avoids GL subpixel outline loss on 3x3 rects
+			canvas.draw_rect(Rect2(bx, pip_y, 3.0, 3.0), Color("#8AA4C0"))
+			canvas.draw_rect(Rect2(bx + 1.0, pip_y + 1.0, 1.0, 1.0), Color("#0B1017"))
+
+
+func _draw_targeting_badge(canvas: CanvasItem, pos: Vector2, y_top: float, tid: int, t: Dictionary) -> void:
+	var mode := String(t.get("targeting_mode", "FIRST")).to_upper()
+	if tid != selected_tower_id and mode == "FIRST":
+		return
+	var lbl := "1ST"
+	match mode:
+		"STRONGEST": lbl = "MAX"
+		"WEAKEST": lbl = "MIN"
+		"CLOSEST": lbl = "NEAR"
+	var text_w := lbl.length() * 4 - 1
+	var px := floorf(pos.x - float(text_w) * 0.5)
+	var py := floorf(y_top)
+	var pill := Rect2(px - 2.0, py - 1.0, float(text_w) + 4.0, 7.0)
+	var elem_col := Color(String(t.get("color", "#2EE6D6")))
+	var bdr := COL_AMBER if tid == selected_tower_id else elem_col
+	canvas.draw_rect(pill, Color(0.04, 0.06, 0.10, 0.92))
+	canvas.draw_rect(pill, Color(bdr.r, bdr.g, bdr.b, 0.95), false, 1.0)
+	_draw_pixel_text(canvas, lbl, Vector2(px, py), COL_OC_GOLD if tid == selected_tower_id else Color("#E6F4F1"))
+
+
+func _draw_pixel_text(canvas: CanvasItem, text: String, origin: Vector2, col: Color) -> void:
+	var ox := floorf(origin.x)
+	var oy := floorf(origin.y)
+	for i in range(text.length()):
+		var ch := text[i]
+		if not PIXEL_FONT_3X5.has(ch):
+			ox += 4.0
+			continue
+		var rows: Array = PIXEL_FONT_3X5[ch]
+		for ry in range(rows.size()):
+			var row_str := String(rows[ry])
+			for rx in range(row_str.length()):
+				if row_str[rx] == "1":
+					canvas.draw_rect(Rect2(ox + float(rx), oy + float(ry), 1.0, 1.0), col)
+		ox += 4.0
 
 
 func _draw_jagged_arc(canvas: CanvasItem, a: Vector2, b: Vector2, outer_col: Color, core_col: Color, glow_w: float, core_w: float, jitter: float) -> void:

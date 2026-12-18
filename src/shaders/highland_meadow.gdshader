@@ -109,6 +109,29 @@ float eval_firelight(vec2 px, vec4 fl) {
 	return falloff * falloff * fl.w;
 }
 
+// Sparse world-grid airborne sunlit pollen mote / highland petal (1px, integer-snapped, zero shimmer)
+float eval_ambient_mote(vec2 px, float t, vec2 cell_sz, vec2 drift, vec2 seed_off, float density_thr) {
+	vec2 moved = px + floor(drift * t);
+	vec2 cell_id = floor(moved / cell_sz);
+	float h = hash21(cell_id + seed_off);
+	float alive = step(density_thr, h);
+	vec2 local = mod(moved, cell_sz);
+	vec2 base_pos = floor(vec2(
+		hash21(cell_id + seed_off + vec2(3.7, 9.1)),
+		hash21(cell_id + seed_off + vec2(11.3, 2.9))
+	) * (cell_sz - vec2(4.0))) + vec2(2.0);
+	// Gentle integer-snapped breeze bob inside the cell
+	vec2 bob = floor(vec2(
+		sin(t * 1.15 + h * 19.0) * 1.2,
+		cos(t * 1.45 + h * 27.0) * 1.1
+	));
+	vec2 target = clamp(base_pos + bob, vec2(0.0), cell_sz - vec2(1.0));
+	float dx = step(abs(local.x - target.x), 0.25);
+	float dy = step(abs(local.y - target.y), 0.25);
+	float twinkle = 0.65 + 0.35 * sin(t * 2.1 + h * 31.0);
+	return alive * dx * dy * twinkle;
+}
+
 void fragment() {
 	vec2 px = floor(UV * world_size);
 	float t = sim_time;
@@ -174,11 +197,19 @@ void fragment() {
 			col = mix(col, vec3(0.54, 0.86, 0.90), 0.55);
 		}
 
-		// Layer 4: Shoreline bank foam + sparkling sunlight pixel glints
+		// Layer 4: Shoreline bank foam + crisp world-locked 1px sunlit wave-crest sparkle glints
 		float foam_edge = step(water_depth, 0.14 + 0.04 * sin(px.y * 0.35 - t * 4.5));
-		float glint = step(0.968, hash21(floor(px * 0.5) + floor(vec2(t * 2.5, t * 1.2)))) * (1.0 - cloud);
+		float crest_noise = value_noise(floor(px / vec2(4.0, 3.0)) + vec2(2.1, 5.7));
+		float crest_phase = 0.5 + 0.5 * sin(px.y * 0.44 - t * 2.8 + crest_noise * 4.6 + (px.x - scx) * 0.10);
+		float in_crest = smoothstep(0.54, 0.94, crest_phase) * step(0.10, water_depth);
+		float g_seed = hash21(px + vec2(7.3, 13.7));
+		float g_twinkle = 0.5 + 0.5 * sin(t * (2.4 + g_seed * 2.6) + g_seed * 41.0);
+		float sunlit = 1.0 - cloud;
+		float glint_core = step(0.958, g_seed) * step(0.72, g_twinkle * in_crest) * sunlit;
+		float glint_soft = step(0.922, g_seed) * step(0.82, g_twinkle * in_crest) * sunlit * (1.0 - glint_core);
 		col = mix(col, vec3(0.84, 0.96, 0.98), foam_edge * 0.88);
-		col = mix(col, vec3(0.98, 1.0, 1.0), glint * 0.92);
+		col = mix(col, vec3(0.78, 0.97, 0.98), glint_soft * 0.62);
+		col = mix(col, vec3(0.99, 1.0, 0.95), glint_core * 0.96);
 
 		// Layer 5: Dynamic Wind-Eye Concentric White-Cyan Water Ripples + Whipped Foam!
 		if (eye_energy > 0.08) {
@@ -280,6 +311,21 @@ void fragment() {
 		float root_keep = (in_water < 0.5 && mod(px.y, 3.0) < 0.5) ? 0.45 : 0.88;
 		col = mix(col, honey_gold, dither_hi * root_keep * clamp(v * 1.15, 0.0, 1.0));
 	}
+
+	// 5. Sparse Drifting Highland Petals & Warm Sunlit Golden Dust Motes (3 parallax grid layers)
+	//    Subdued across the 6x6 stone viaduct footprint so tactical units & pickups stay razor-sharp.
+	vec2 bd = (px - vec2(213.0, 95.0)) / vec2(106.0, 56.0);
+	float outside_board = smoothstep(0.82, 1.18, abs(bd.x) + abs(bd.y));
+	float mote_sun = mix(0.28, 1.0, 1.0 - cloud);
+	float mote_mask = mix(0.18, 1.0, outside_board) * mote_sun;
+
+	float mote_far = eval_ambient_mote(px, t, vec2(28.0, 22.0), vec2(-4.5, -1.8), vec2(5.1, 13.7), 0.86);
+	float mote_mid = eval_ambient_mote(px, t, vec2(21.0, 18.0), vec2(-7.8, -2.9), vec2(23.4, 8.9), 0.88);
+	float petal_near = eval_ambient_mote(px, t, vec2(32.0, 26.0), vec2(-11.2, -4.4), vec2(41.2, 17.5), 0.90);
+
+	col = mix(col, vec3(0.98, 0.88, 0.54), mote_far * 0.48 * mote_mask);
+	col = mix(col, vec3(1.0, 0.93, 0.68), mote_mid * 0.56 * mote_mask);
+	col = mix(col, vec3(1.0, 0.93, 0.90), petal_near * 0.62 * mote_mask);
 
 	COLOR = vec4(col, 1.0);
 }
