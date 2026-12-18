@@ -374,7 +374,7 @@ def run_process_gbuffer(lid: str, slab_im: Image.Image, depth_u8: np.ndarray, no
         "node", str(PROCESS_MJS), str(raw_sheet), str(out_dir),
         "--hi-res-albedo", str(hi_path),
         "--size", "512", "--dilate", "2", "--smooth", "4", "--bevel", "4",
-        "--mask-boost", "0.10", "--detail", "0.14", "--depth-gamma", "1.06",
+        "--mask-boost", "0.14", "--detail", "0.14", "--depth-gamma", "1.12",
         "--webp", "--webp-quality", "93",
     ], capture_output=True, text=True)
     if res.returncode != 0:
@@ -484,8 +484,67 @@ def composite_card_with_popout(
     return comp.convert("RGB")
 
 
+def load_clean_hero_mask(lid: str) -> np.ndarray | None:
+    """Load precision SAM+Neural Hero-Only mask (`732x1039` float32 in [0, 1]), pruning stray background specks."""
+    mp = WORK_DIR / lid / "sam_hero_mask.png"
+    if not mp.exists():
+        return None
+    m = np.array(Image.open(mp).convert("L").resize((CW, CH), Image.Resampling.LANCZOS), dtype=np.float32) / 255.0
+    if lid == "L02":
+        # Remove tiny detached lower-left dragon-spine fragment (x < 260, y > 610) — keep strictly Morrigan + staff + pedestal!
+        m_bin = (m > 0.45).astype(np.uint8)
+        n_cc, cc_lbl, cc_stats, _ = cv2.connectedComponentsWithStats(m_bin, connectivity=8)
+        if n_cc > 1:
+            main_lbl = 1 + int(np.argmax(cc_stats[1:, cv2.CC_STAT_AREA]))
+            m_clean = (cc_lbl == main_lbl).astype(np.float32)
+            m = cv2.GaussianBlur(m_clean, (0, 0), 1.8)
+    return np.clip(m, 0.0, 1.0)
+
+
+def grade_figure_ground_albedo(slab_rgb_u8: np.ndarray, c_mask: np.ndarray, hero_m: np.ndarray, element: str) -> Image.Image:
+    """
+    Studio TCG Figure-Ground Lighting Separation:
+    - Gently recesses & tames bright misty background dragons/mirrors/mountains/VFX behind the hero (`(1 - hero_m)`),
+    - Casts a soft dark ambient-occlusion contact halo directly behind the hero's silhouette,
+    - Keeps the Main Hero (`hero_m`) at 100% crisp full luminance + subtle clarity punch so she pops immediately at 0 deg!
+    """
+    rgb = slab_rgb_u8.astype(np.float32)
+    luma = (0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]) / 255.0
+
+    # 1. Recess non-hero props (dragons, mirror glass, pale mountains, white fog, busy VFX)
+    bg_prop = np.clip((1.0 - hero_m) * c_mask, 0.0, 1.0)
+    # Tame harsh bright white fog/mirror glare behind the hero (e.g., Morrigan mist, Lingxia mountains, Rosalyn mirror!)
+    glare_tame = 1.0 - 0.30 * np.clip((luma - 0.52) / 0.48, 0.0, 1.0)
+    recess_gain = 0.72 * glare_tame
+
+    # Slight cool/deep atmospheric mood tint on recessed background elements
+    pal_dark = np.array(ELEMENT_PAL[element]["pill"], dtype=np.float32) * 0.42
+    bg_graded = rgb * recess_gain[..., None] * 0.90 + pal_dark[None, None, :] * 0.10
+
+    # 2. Soft dark ambient-occlusion separation shadow right behind the hero silhouette!
+    ao_halo = cv2.GaussianBlur(hero_m, (0, 0), 18.0) * (1.0 - hero_m)
+    ao_darken = 1.0 - 0.42 * np.clip(ao_halo * 1.45, 0.0, 1.0)
+    bg_graded = bg_graded * ao_darken[..., None]
+
+    # 3. Crisp studio clarity + subtle hero spotlight on Main Character ONLY!
+    hero_pil = Image.fromarray(slab_rgb_u8, "RGB").filter(ImageFilter.UnsharpMask(radius=1.3, percent=55, threshold=3))
+    hero_crisp = np.array(hero_pil, dtype=np.float32)
+    # Subtle warm key-light highlight lift (+6% clamped cleanly without blowing skin)
+    hero_lit = np.clip(hero_crisp * 1.06 + 3.0, 0.0, 255.0)
+
+    # Blend: sky stays pristine dark backdrop, bg_prop gets recessed moody grading, hero stays radiant focal point!
+    out = rgb * (1.0 - bg_prop[..., None]) + bg_graded * bg_prop[..., None]
+    out = out * (1.0 - hero_m[..., None]) + hero_lit * hero_m[..., None]
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGB")
+
+
 def build_centered_frameless_art_L01_L05(cfg: dict, meta: dict) -> tuple[Image.Image, np.ndarray]:
-    """Scale & center pure frameless character art so iconic dragons/wings/weapons burst cleanly over the frame!"""
+    """
+    Scale & center pure frameless character art with TRUE 4-Plane Semantic Depth + Hero-Only Mask:
+      - Plane 1 (0.02..0.07): Deep dark elemental sky
+      - Plane 2 (0.18..0.44): Recessed background dragons, mirrors, mountains & VFX (real Depth-Anything-V2 relief!)
+      - Plane 3-4 (0.76..0.99): MAIN HERO CHARACTER + handheld weapons (HIGHEST 3D elevation + Hero-Only Mask = 1.0!)
+    """
     lid = cfg["id"]
     bg_full = b5.paint_dark_elemental_backdrop(cfg["element"], cfg["seed"]).astype(np.float32)
     art_rgb, art_a = b5.key_white_background(cfg)
@@ -513,32 +572,82 @@ def build_centered_frameless_art_L01_L05(cfg: dict, meta: dict) -> tuple[Image.I
 
     el_rgb = np.array(b5.ELEMENT_INFO[cfg["element"]]["rgb"], dtype=np.float32)
     aura_glow = cv2.GaussianBlur(placed_a, (0, 0), 18.0) * (1.0 - placed_a * 0.72)
-    bg_lit = np.clip(bg_full + aura_glow[..., None] * el_rgb[None, None, :] * 0.38, 0, 255)
+    bg_lit = np.clip(bg_full + aura_glow[..., None] * el_rgb[None, None, :] * 0.34, 0, 255)
     comp = bg_lit * (1.0 - placed_a[..., None]) + placed_rgb * placed_a[..., None]
 
-    fg_bin = (placed_a > 0.35).astype(np.uint8)
-    dt = cv2.distanceTransform(fg_bin, cv2.DIST_L2, 5)
-    dt_norm = np.clip(dt / max(18.0, float(np.percentile(dt[dt > 0], 92) if np.any(dt > 0) else 40.0)), 0.0, 1.0)
-    yy_f, xx_f = np.mgrid[0:b5.H, 0:b5.W].astype(np.float32)
-    center_prox = np.exp(-(((xx_f - b5.W * 0.5) / 240.0) ** 2 + ((yy_f - meta["win_cy"]) / 300.0) ** 2))
-    art_luma = (0.299 * comp[..., 0] + 0.587 * comp[..., 1] + 0.114 * comp[..., 2]) / 255.0
-    vol_h = np.clip(cv2.GaussianBlur(np.sqrt(dt_norm) * 0.62 + center_prox * 0.28 + art_luma * 0.10, (0, 0), 4.5), 0.0, 1.0)
-
-    n_broad = b5.height_to_normal_opengl(vol_h * placed_a, strength=6.5).astype(np.float32)
-    luma_fine = cv2.GaussianBlur(art_luma, (0, 0), 0.9)
-    n_fine = b5.height_to_normal_opengl(luma_fine, strength=3.2).astype(np.float32)
-    char_norm = np.clip(n_broad * 0.62 + n_fine * 0.38, 0, 255)
-
-    slab_rgb = np.clip(comp[b5.CROP_Y0:b5.CROP_Y1, b5.CROP_X0:b5.CROP_X1], 0, 255).astype(np.uint8)
-    slab_im = Image.fromarray(slab_rgb, "RGB")
+    slab_rgb_raw = np.clip(comp[b5.CROP_Y0:b5.CROP_Y1, b5.CROP_X0:b5.CROP_X1], 0, 255).astype(np.uint8)
     c_mask = placed_a[b5.CROP_Y0:b5.CROP_Y1, b5.CROP_X0:b5.CROP_X1]
-    c_vol = vol_h[b5.CROP_Y0:b5.CROP_Y1, b5.CROP_X0:b5.CROP_X1]
-    c_norm = char_norm[b5.CROP_Y0:b5.CROP_Y1, b5.CROP_X0:b5.CROP_X1]
 
-    slab_luma = (0.299 * slab_rgb[..., 0] + 0.587 * slab_rgb[..., 1] + 0.114 * slab_rgb[..., 2]).astype(np.float32) / 255.0
-    slab_luma_s = cv2.GaussianBlur(slab_luma, (0, 0), 1.2)
-    depth_01 = (1.0 - c_mask) * (0.06 + 0.18 * slab_luma_s) + c_mask * (0.38 + 0.56 * c_vol)
-    run_process_gbuffer(lid, slab_im, np.clip(depth_01 * 255.0, 0, 255).astype(np.uint8), np.clip(c_norm, 0, 255).astype(np.uint8), np.clip(c_mask * 255.0, 0, 255).astype(np.uint8))
+    # Load SAM Hero-Only mask + Depth-Anything-V2 neural 3D relief
+    hero_m = load_clean_hero_mask(lid)
+    nd_path = WORK_DIR / lid / "neural_depth_raw.png"
+    if hero_m is not None and nd_path.exists():
+        # Clamp hero mask strictly inside cutout silhouette so sky never leaks into hero
+        hero_m = np.clip(hero_m * np.clip(c_mask * 1.4, 0.0, 1.0), 0.0, 1.0)
+        nd = np.array(Image.open(nd_path).convert("L").resize((CW, CH), Image.Resampling.LANCZOS), dtype=np.float32) / 255.0
+
+        # Apply Cinematic Studio Figure-Ground Grading to Albedo (Hero pops bright, dragons/mirror/mist recede!)
+        slab_im = grade_figure_ground_albedo(slab_rgb_raw, c_mask, hero_m, cfg["element"])
+        slab_rgb = np.array(slab_im, dtype=np.float32)
+        slab_luma = (0.299 * slab_rgb[..., 0] + 0.587 * slab_rgb[..., 1] + 0.114 * slab_rgb[..., 2]) / 255.0
+        slab_luma_s = cv2.GaussianBlur(slab_luma, (0, 0), 1.1)
+
+        # Plane 1 (Deep Sky): 0.02..0.07
+        d_sky = 0.02 + 0.05 * slab_luma_s
+
+        # Plane 2 (Recessed Background Beasts / Mirror / Mountains / VFX): 0.18..0.44 using real neural depth!
+        bg_sel = (c_mask > 0.30) & (hero_m < 0.35)
+        if np.any(bg_sel):
+            b_lo, b_hi = float(np.percentile(nd[bg_sel], 5)), float(np.percentile(nd[bg_sel], 96))
+            nd_bg = np.clip((nd - b_lo) / max(0.05, b_hi - b_lo), 0.0, 1.0)
+        else:
+            nd_bg = nd
+        d_bg_prop = 0.19 + 0.25 * nd_bg  # strictly capped at 0.44 -> huge 3D gap below Hero!
+
+        # Plane 3-4 (MAIN HERO CHARACTER + WEAPONS): 0.76..0.99 (HIGHEST ELEVATION ON CARD!)
+        hero_bin = (hero_m > 0.40).astype(np.uint8)
+        dt_h = cv2.distanceTransform(hero_bin, cv2.DIST_L2, 5)
+        dt_h_norm = np.clip(dt_h / max(14.0, float(np.percentile(dt_h[dt_h > 0], 92) if np.any(dt_h > 0) else 28.0)), 0.0, 1.0)
+        hero_sel = hero_m > 0.50
+        if np.any(hero_sel):
+            h_lo, h_hi = float(np.percentile(nd[hero_sel], 6)), float(np.percentile(nd[hero_sel], 98))
+            nd_hero = np.clip((nd - h_lo) / max(0.05, h_hi - h_lo), 0.0, 1.0)
+        else:
+            nd_hero = nd
+        hero_vol = np.clip(0.58 * nd_hero + 0.32 * np.sqrt(dt_h_norm) + 0.10 * slab_luma_s, 0.0, 1.0)
+        d_hero = 0.76 + 0.23 * hero_vol  # 0.76..0.99 pure hero relief!
+
+        # Combine 4 planes seamlessly with anti-tear cushion transitions
+        hero_blend = cv2.GaussianBlur(hero_m, (0, 0), 2.2)
+        prop_blend = np.clip(c_mask, 0.0, 1.0)
+        depth_01 = d_sky * (1.0 - prop_blend) + d_bg_prop * prop_blend
+        depth_01 = depth_01 * (1.0 - hero_blend) + d_hero * hero_blend
+        depth_01 = np.clip(depth_01, 0.0, 1.0)
+
+        # True Sculpted OpenGL 3D Normal Map from fused neural 4-plane depth + fine albedo micro-relief
+        depth_for_norm = cv2.GaussianBlur(depth_01, (0, 0), 1.8)
+        n_broad = b5.height_to_normal_opengl(depth_for_norm, strength=9.5).astype(np.float32)
+        n_fine = b5.height_to_normal_opengl(cv2.GaussianBlur(slab_luma, (0, 0), 0.85), strength=3.4).astype(np.float32)
+        c_norm = np.clip(n_broad * 0.65 + n_fine * 0.35, 0, 255)
+
+        # Hero-Only Foreground Mask (1.0 strictly on Main Hero — matches L06 VESPERA!)
+        gbuf_mask = hero_m
+    else:
+        slab_im = Image.fromarray(slab_rgb_raw, "RGB")
+        slab_luma = (0.299 * slab_rgb_raw[..., 0] + 0.587 * slab_rgb_raw[..., 1] + 0.114 * slab_rgb_raw[..., 2]).astype(np.float32) / 255.0
+        slab_luma_s = cv2.GaussianBlur(slab_luma, (0, 0), 1.2)
+        depth_01 = (1.0 - c_mask) * (0.04 + 0.10 * slab_luma_s) + c_mask * (0.50 + 0.44 * slab_luma_s)
+        c_norm = b5.height_to_normal_opengl(depth_01, strength=6.5).astype(np.float32)
+        gbuf_mask = c_mask
+
+    run_process_gbuffer(
+        lid,
+        slab_im,
+        np.clip(depth_01 * 255.0, 0, 255).astype(np.uint8),
+        np.clip(c_norm, 0, 255).astype(np.uint8),
+        np.clip(gbuf_mask * 255.0, 0, 255).astype(np.uint8),
+    )
+    # Return full cutout c_mask for Layer-3 side-rail frame-break popout (dragons/ribbons/wings burst over gold rails!)
     return slab_im, c_mask
 
 

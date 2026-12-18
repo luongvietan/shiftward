@@ -315,9 +315,9 @@ void fragment() {
 		clay = clay / (clay + vec3(0.68));
 		vec3 clay_out = pow(clamp(clay, 0.0, 1.0), vec3(0.95));
 		if (popout_only > 0.5) {
-			float pop_subj = smoothstep(0.30, 0.72, mask);
+			float pop_subj = max(smoothstep(0.30, 0.72, mask), smoothstep(0.14, 0.22, hit_depth));
 			vec2 sh_uv = clamp(pom_uv + vec2(-0.013 - tilt.x * 0.014, -0.011 + tilt.y * 0.014), vec2(0.002), vec2(0.998));
-			float sh_subj = smoothstep(0.28, 0.70, texture(mask_tex, sh_uv).r);
+			float sh_subj = max(smoothstep(0.28, 0.70, texture(mask_tex, sh_uv).r), smoothstep(0.14, 0.22, texture(depth_tex, sh_uv).r));
 			float cast_sh = sh_subj * pz.y * pz.x * 0.64;
 			float pop_a = pop_subj * pz.x;
 			float out_a = clamp(pop_a + cast_sh * (1.0 - pop_a), 0.0, 1.0);
@@ -338,20 +338,21 @@ void fragment() {
 	float motion_shift = length(tilt) + length(light_pos_xy - vec2(0.42, -0.45)) * 0.48;
 	float angle_wake = max(base_wake, smoothstep(0.02, 0.46, motion_shift));
 
-	// 1. Color-preserving sRGB sculptural shading + figure-ground depth pop
+	// 1. Color-preserving sRGB sculptural shading + strong 4-plane Hero-over-Background depth pop!
 	float diff_curve = smoothstep(-0.32, 0.86, dot(N, L));
-	float shadow_mix = mix(1.0, shadow, mix(0.28, 0.82, mask));
-	float base_floor = clamp(ambient_floor + 0.30, 0.48, 0.86);
-	float light_gain = clamp(0.94 + 0.16 * light_power * atten * spot_beam, 0.94, 1.15);
-	float sculpt = mix(base_floor, light_gain, mix(0.56 + 0.44 * diff_curve, diff_curve, mask));
+	// Allow elevated Hero (depth 0.8..1.0) to cast strong, real 3D relief shadows onto recessed dragons/mirrors behind (mask=0)!
+	float shadow_mix = mix(1.0, shadow, mix(0.76, 0.88, mask));
+	float base_floor = clamp(ambient_floor + 0.26, 0.44, 0.84);
+	float light_gain = clamp(0.94 + 0.18 * light_power * atten * spot_beam, 0.94, 1.18);
+	float sculpt = mix(base_floor, light_gain, mix(0.48 + 0.52 * diff_curve, diff_curve, mask));
 
-	float depth_sep = mix(0.91, 1.05, smoothstep(0.08, 0.88, hit_depth));
-	float bg_calm = mix(0.94, 1.0, mask);
-	vec3 shadow_tint = mix(vec3(0.92, 0.94, 1.0), vec3(1.0), shadow_mix * (0.4 + 0.6 * diff_curve));
+	float depth_sep = mix(0.82, 1.08, smoothstep(0.10, 0.88, hit_depth));
+	float bg_calm = mix(0.85, 1.05, mask);
+	vec3 shadow_tint = mix(vec3(0.90, 0.93, 1.0), vec3(1.0), shadow_mix * (0.4 + 0.6 * diff_curve));
 
 	vec3 shaded = albedo * sculpt * shadow_mix * depth_sep * bg_calm * shadow_tint;
 
-	// 2. Bevel-gated chroma-tinted GGX metallic specular (catches sculpted gold filigree + hero armor!)
+	// 2. Bevel-gated chroma-tinted GGX metallic specular (catches sculpted hero armor & weapons!)
 	float metal_mask = clamp(mask * (0.14 + 0.86 * bevel_mask) * (0.35 + 0.65 * smoothstep(0.14, 0.74, luma)) * metallic, 0.0, 1.0);
 	float roughness = mix(0.36, 0.12, metal_mask);
 	float spec_broad = ggx_specular(N, V, L, roughness) * metal_mask;
@@ -360,9 +361,9 @@ void fragment() {
 	vec3 spec_contrib = (spec_broad * 0.38 + spec_sharp * 0.48) * metal_tint * ndl * shadow * atten * light_power;
 	shaded += min(spec_contrib, vec3(0.48)) * ink_guard * hi_guard * spec_safety;
 
-	// 3. Sculpted Fresnel Rim Light
-	shaded += rim_color * fresnel * mask * (0.22 + 0.78 * bevel_mask) * (0.28 + 0.72 * rim_align)
-	        * min(light_power, 1.65) * 0.28 * hi_guard * spec_safety;
+	// 3. Sculpted Hero Silhouette Fresnel Rim Light (separates Main Hero cleanly from recessed dragon/mirror behind!)
+	shaded += rim_color * fresnel * mask * (0.32 + 0.68 * bevel_mask) * (0.32 + 0.68 * rim_align)
+	        * min(light_power, 1.65) * 0.36 * hi_guard * spec_safety;
 
 	// 4. Spot-UV Chromatic Crystal Dispersion on vivid glowing gems, eyes, flames & weapons
 	float spot_uv = smoothstep(0.44, 0.80, sat) * smoothstep(0.30, 0.86, luma) * mask * (1.0 - skin_guard);
@@ -444,9 +445,9 @@ void fragment() {
 		vec3 final_rgb = clamp(final_col, 0.0, 1.0);
 		if (popout_only > 0.5) {
 			// Layer-3 3D Frame-Break Pop-Out: full matching POM + GGX + 5-Tier Holo + dynamic cast drop-shadow onto gold frame!
-			float pop_subj = smoothstep(0.30, 0.72, mask);
+			float pop_subj = max(smoothstep(0.30, 0.72, mask), smoothstep(0.14, 0.22, hit_depth));
 			vec2 sh_uv = clamp(pom_uv + vec2(-0.013 - tilt.x * 0.014, -0.011 + tilt.y * 0.014), vec2(0.002), vec2(0.998));
-			float sh_subj = smoothstep(0.28, 0.70, texture(mask_tex, sh_uv).r);
+			float sh_subj = max(smoothstep(0.28, 0.70, texture(mask_tex, sh_uv).r), smoothstep(0.14, 0.22, texture(depth_tex, sh_uv).r));
 			float cast_sh = sh_subj * pz.y * pz.x * 0.66;
 			float pop_a = pop_subj * pz.x;
 			float out_a = clamp(pop_a + cast_sh * (1.0 - pop_a), 0.0, 1.0);
