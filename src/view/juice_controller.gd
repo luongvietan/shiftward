@@ -57,6 +57,7 @@ var _elapsed_time: float = 0.0
 var _flash_timestamps: Array[float] = []
 var _overclock_streak: int = 0
 var _overclock_streak_timer: float = 0.0
+var _popup_lane_idx: int = 0
 var _font: Font
 
 
@@ -212,8 +213,11 @@ func _soften_flash_color(color: Color) -> Color:
 func spawn_popup(pos: Vector2, text: String, color: Color, scale_val: float = 1.0, rise: float = 34.0, life: float = 0.85) -> void:
 	if _popups.size() > 70:
 		_popups.pop_front()
+	const LANES: Array[float] = [0.0, -16.0, 16.0, -8.0, 8.0]
+	var lane_x: float = LANES[_popup_lane_idx % LANES.size()]
+	_popup_lane_idx = (_popup_lane_idx + 1) % LANES.size()
 	_popups.append({
-		"pos": pos + Vector2(randf_range(-10.0, 10.0), randf_range(-6.0, 4.0)),
+		"pos": pos + Vector2(lane_x, randf_range(-5.0, 3.0)),
 		"text": text,
 		"color": color,
 		"scale": scale_val,

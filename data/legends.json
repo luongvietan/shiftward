@@ -76,7 +76,7 @@
       "shift_bonus": { "type": "LINE_SHOCK", "duration": 2.8 },
       "overclock_ult": "TRIAD_ARC_FENCE",
       "conduit_desc": "+1 Chain Lightning bounce & +15% DMG to adjacent Legends.",
-      "desc": "Abyssal chain lightning (+3 bounces, bonus vs [Slow]). Ult: Arcs electric fence between all Triad Legends + 3s Shock."
+      "desc": "Abyssal chain lightning (+3 bounces, bonus vs [Slow]). Ult: Arcs electric fence between all Triad Legends + 2.5s Shock."
     },
     {
       "id": "L03",
@@ -138,7 +138,7 @@
       "shift_bonus": { "type": "PIVOT_SLOW", "duration": 2.8 },
       "overclock_ult": "ABSOLUTE_FREEZE",
       "conduit_desc": "+15% DMG vs Slowed targets & +15% DMG to adjacent Legends.",
-      "desc": "Floating jade-ice sword volleys with 35% AOE Slow. Ult: Absolute Freeze locks all foes in range for 1.5s."
+      "desc": "Floating jade-ice sword volleys with 35% AOE Slow. Ult: Absolute Freeze locks all foes in range for 1.0s–1.45s."
     },
     {
       "id": "L05",

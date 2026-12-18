@@ -95,7 +95,8 @@ vec3 eval_wind_eye(vec2 px, vec4 eye, float t) {
 	// Counter-rotating tangential + radial gust
 	vec2 swirl = vec2(-dir.y, dir.x) * 0.42 + dir * 0.88;
 	float inner_depress = smoothstep(r * 0.92, r * 0.20, dist) * eye.w;
-	float ring_band = exp(-pow((dist - r * 0.82) / max(3.5, r * 0.22), 2.0)) * eye.w;
+	float w_u = (dist - r * 0.82) / max(3.5, r * 0.22);
+	float ring_band = exp(-(w_u * w_u)) * eye.w;
 	float ripple = sin(dist * 0.72 - t * 14.0) * 0.5 + 0.5;
 	return vec3(swirl * (inner_depress + ring_band * 1.25), ring_band * 1.15 - inner_depress * 0.85 + ring_band * ripple * 0.35);
 }
@@ -337,7 +338,8 @@ void fragment() {
 	float outside_board = smoothstep(0.82, 1.18, board_d);
 
 	// Subtle crimson-amber volcanic rim glow hugging the stone viaduct perimeter in Wave 5 Eclipse!
-	float rim_band = exp(-pow((board_d - 1.07) / 0.24, 2.0));
+	float b_u = (board_d - 1.07) / 0.24;
+	float rim_band = exp(-(b_u * b_u));
 	float rim_pulse = 0.84 + 0.16 * sin(t * 2.2 + px.x * 0.045 + px.y * 0.03);
 	float rim_dither = step(bayer * 0.65, rim_band * rim_pulse);
 	vec3 dusk_rim = vec3(0.96, 0.62, 0.20) * (m1 * (1.0 - m2) * 0.20 * rim_band);

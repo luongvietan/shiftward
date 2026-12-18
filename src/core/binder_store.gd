@@ -57,7 +57,7 @@ func _init_defaults() -> void:
 	career = _default_career()
 	milestones.clear()
 	for lid in CORE_STARTER_UNLOCKS:
-		var def_finish := 3 if lid in ["L02", "L04", "L06"] else 1
+		var def_finish := 2 if lid in ["L02", "L04", "L06"] else 1
 		unlocked[lid] = {
 			"owned": true,
 			"copies": 1,
@@ -84,7 +84,7 @@ func load_from_disk() -> bool:
 	# Ensure all 6 active Legends remain inspectable in 360° Holo Binder
 	for lid in CORE_STARTER_UNLOCKS:
 		if not unlocked.has(lid):
-			unlocked[lid] = { "owned": true, "copies": 1, "best_finish": 3 if lid in ["L02", "L04", "L06"] else 1, "seals": [] }
+			unlocked[lid] = { "owned": true, "copies": 1, "best_finish": 2 if lid in ["L02", "L04", "L06"] else 1, "seals": [] }
 	heirlooms.clear()
 	var h_arr: Variant = d.get("heirlooms", [])
 	if typeof(h_arr) == TYPE_ARRAY:
@@ -170,13 +170,15 @@ func get_active_run_summary(custom_path: String = "") -> Dictionary:
 	var d := load_active_run(custom_path)
 	if d.is_empty():
 		return {}
+	var sv_raw: Variant = d.get("seed_value", "20261218")
+	var seed_i := String(sv_raw).to_int() if typeof(sv_raw) == TYPE_STRING else int(sv_raw)
 	return {
 		"wave": int(d.get("wave_index", 1)),
 		"hazard": int(d.get("hazard_level", 0)),
 		"core_hp": int(d.get("core_hp", SimEngine.MAX_CORE_HP)),
 		"max_core_hp": int(d.get("max_core_hp", SimEngine.MAX_CORE_HP)),
 		"endless": bool(d.get("endless_mode", false)),
-		"seed": int(d.get("seed_value", 20261218)),
+		"seed": seed_i,
 	}
 
 
@@ -216,7 +218,7 @@ func evaluate_milestones(sim_ctx: Dictionary) -> Array[String]:
 	grant.call("M07_HAZARD_CONQUEROR", victory and haz_lv >= 2)
 	grant.call("M08_APEX_ARCHITECT", victory and haz_lv >= 3)
 	grant.call("M09_ENDLESS_VOYAGER", endless_v and wave_v >= 8)
-	grant.call("M10_GRAND_COLLECTOR", count_owned() >= CORE_STARTER_UNLOCKS.size())
+	grant.call("M10_GRAND_COLLECTOR", count_owned() >= CORE_STARTER_UNLOCKS.size() and count_high_tier_legends() >= 3)
 
 	if not newly_unlocked.is_empty():
 		save_to_disk()
@@ -335,5 +337,15 @@ func count_owned() -> int:
 	var c := 0
 	for k in unlocked.keys():
 		if bool(unlocked[k].get("owned", false)):
+			c += 1
+	return c
+
+
+func count_high_tier_legends() -> int:
+	var c := 0
+	for lid in ACTIVE_LEGEND_IDS:
+		var has_h := not get_heirloom_for(lid).is_empty()
+		var fin := get_best_finish(lid)
+		if fin >= 3 or has_h:
 			c += 1
 	return c

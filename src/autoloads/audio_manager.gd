@@ -107,6 +107,11 @@ func _process(delta: float) -> void:
 		return
 	if _bgm_combat_player != null:
 		_bgm_combat_player.volume_db = BGM_BASE_VOLUME_DB + linear_to_db(maxf(0.0005, _current_intensity))
+	if _bgm_player != null and _bgm_combat_player != null and _bgm_player.playing and _bgm_combat_player.playing:
+		var pos_prep := _bgm_player.get_playback_position()
+		var pos_combat := _bgm_combat_player.get_playback_position()
+		if absf(pos_combat - pos_prep) > 0.035:
+			_bgm_combat_player.seek(pos_prep)
 	if _lowpass_effect != null:
 		if absf(_slowmo_current_cutoff - _slowmo_target_cutoff) > 5.0:
 			_slowmo_current_cutoff = lerpf(_slowmo_current_cutoff, _slowmo_target_cutoff, 1.0 - exp(-14.0 * dt))
@@ -267,11 +272,33 @@ func _prepare_loop_stream(path: String) -> AudioStream:
 	if stream is AudioStreamWAV:
 		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		stream.loop_begin = 0
-		if stream.data.size() > 0:
-			var bytes_per_sample := 2 if stream.format == AudioStreamWAV.FORMAT_16_BITS else 1
-			var channels := 2 if stream.stereo else 1
-			stream.loop_end = int(stream.data.size() / (bytes_per_sample * channels))
+		var total_frames := int(round(stream.get_length() * float(stream.mix_rate)))
+		if total_frames > 0:
+			stream.loop_end = total_frames
 	return stream if stream is AudioStream else null
+
+
+func ensure_bgm_started() -> void:
+	if DisplayServer.get_name() == "headless" or _bgm_player == null:
+		return
+	if not bgm_enabled or muted:
+		return
+	if not _bgm_player.playing or (_bgm_combat_player != null and _bgm_combat_player.stream != null and not _bgm_combat_player.playing):
+		start_bgm()
+
+
+func toggle_bgm() -> bool:
+	bgm_enabled = not bgm_enabled
+	if DisplayServer.get_name() == "headless":
+		return bgm_enabled
+	if not bgm_enabled:
+		if _bgm_player != null:
+			_bgm_player.stop()
+		if _bgm_combat_player != null:
+			_bgm_combat_player.stop()
+	else:
+		ensure_bgm_started()
+	return bgm_enabled
 
 
 func start_bgm() -> void:
@@ -283,10 +310,11 @@ func start_bgm() -> void:
 	var combat_stream := _prepare_loop_stream(BGM_COMBAT_PATH)
 	if prep_stream == null:
 		prep_stream = _prepare_loop_stream(BGM_PATH)
-	if prep_stream != null:
+	if prep_stream != null and _bgm_player.stream != prep_stream:
 		_bgm_player.stream = prep_stream
 	if combat_stream != null and _bgm_combat_player != null:
-		_bgm_combat_player.stream = combat_stream
+		if _bgm_combat_player.stream != combat_stream:
+			_bgm_combat_player.stream = combat_stream
 		_bgm_combat_player.volume_db = BGM_BASE_VOLUME_DB + linear_to_db(maxf(0.0005, _current_intensity))
 	# Start both bar-synced layers on the exact same frame so beat & harmony stay locked!
 	if prep_stream != null and not _bgm_player.playing:
@@ -320,6 +348,8 @@ func set_muted(is_muted: bool) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	AudioServer.set_bus_mute(0, muted)
+	if not muted:
+		ensure_bgm_started()
 
 
 func set_tactical_slowmo(active: bool) -> void:

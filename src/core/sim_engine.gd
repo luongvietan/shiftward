@@ -935,8 +935,8 @@ func play_card_shift(card_uid: int, kind: int, target: Variant, dir: int) -> Dic
 		if has_relic("R05") and not _r05_used_this_wave:
 			_r05_used_this_wave = true
 			deck.energy += 1
-			deck.draw_cards(1)
-			_emit("relic_triggered", { "relic_id": "R05" })
+			var drawn_r05 := deck.draw_cards(1)
+			_emit("relic_triggered", { "relic_id": "R05", "drew": not drawn_r05.is_empty() })
 		var oc_pulse_hit_ids := {}
 		for ci in oc_cells:
 			var cc := Board6x6.from_idx(int(ci))
@@ -1697,11 +1697,26 @@ func _tick_enemies(dt: float) -> void:
 				var hp_frac := float(e["hp"]) / maxf(1.0, float(e["max_hp"]))
 				if not bool(e.get("slam_1_done", false)) and hp_frac <= 0.65:
 					var pick_row := 4 if cy != 4 else 3
+					e["slam_1_row"] = pick_row
 					e["slam_target_row"] = pick_row
 					e["slam_telegraph"] = 2.0
 					_emit("boss_slam_telegraph", { "row": pick_row, "duration": 2.0, "enemy_id": e["id"] })
 				elif bool(e.get("slam_1_done", false)) and not bool(e.get("slam_2_done", false)) and hp_frac <= 0.30:
-					var pick_row2 := 3 if cy != 3 else 4
+					var prev_row := int(e.get("slam_1_row", -1))
+					var pick_row2 := -1
+					for cand_r: int in [3, 4, 2, 1]:
+						if cand_r == prev_row:
+							continue
+						var already_locked := false
+						for cx_l in range(Board6x6.SIZE):
+							if board.temp_lock_timers[Board6x6.to_idx(cx_l, cand_r)] > 0.0:
+								already_locked = true
+								break
+						if not already_locked:
+							pick_row2 = cand_r
+							break
+					if pick_row2 == -1:
+						pick_row2 = 3 if prev_row != 3 else 4
 					e["slam_target_row"] = pick_row2
 					e["slam_telegraph"] = 2.0
 					_emit("boss_slam_telegraph", { "row": pick_row2, "duration": 2.0, "enemy_id": e["id"] })
@@ -1920,7 +1935,7 @@ func _tick_towers(dt: float) -> void:
 			final_dmg = maxf(1.0, floorf(final_dmg * 1.75))
 
 		_spawn_projectile(tid, tag, tfx, tfy, float(target["fx"]), float(target["fy"]), String(t["color"]), is_oc)
-		_apply_direct_damage(target, final_dmg, tag, eff_pierce, is_oc, false, true)
+		_apply_direct_damage(target, final_dmg, tag, eff_pierce, is_oc, false, true, false, is_crit)
 		_record_legend_dmg(t, final_dmg)
 
 		# Apply CORRODE Armor Shred (down to -35 negative armor!)
@@ -2091,7 +2106,8 @@ func _apply_direct_damage(
 	is_overclock: bool = false,
 	is_dot: bool = false,
 	already_mitigated: bool = false,
-	is_true_damage: bool = false
+	is_true_damage: bool = false,
+	is_crit: bool = false
 ) -> void:
 	if not bool(e["alive"]):
 		return
@@ -2112,7 +2128,7 @@ func _apply_direct_damage(
 	e["hit_flash"] = 0.09
 	_emit("enemy_damaged", {
 		"enemy_id": e["id"], "fx": e["fx"], "fy": e["fy"],
-		"damage": int(final_d), "tag": tag, "is_overclock": is_overclock, "is_dot": is_dot,
+		"damage": int(final_d), "tag": tag, "is_overclock": is_overclock, "is_dot": is_dot, "is_crit": is_crit,
 	})
 	if float(e["hp"]) <= 0.0:
 		e["alive"] = false
@@ -2284,7 +2300,7 @@ func serialize_run_state() -> Dictionary:
 
 	return {
 		"version": 1,
-		"seed_value": int(rng.master_seed) if rng != null else 20261218,
+		"seed_value": str(int(rng.master_seed)) if rng != null else "20261218",
 		"hazard_level": hazard_level,
 		"endless_mode": endless_mode,
 		"wave_index": wave_index,
@@ -2348,7 +2364,8 @@ func restore_run_state(state: Dictionary, data_bundle: Dictionary, p_binder: Bin
 	starter_deck_ids = data_bundle.get("starter_deck", [])
 	binder = p_binder
 
-	var seed_val := int(state.get("seed_value", 20261218))
+	var seed_raw: Variant = state.get("seed_value", "20261218")
+	var seed_val := String(seed_raw).to_int() if typeof(seed_raw) == TYPE_STRING else int(seed_raw)
 	rng = SeededRng.new(seed_val)
 	var rng_raw: Variant = state.get("rng", {})
 	if typeof(rng_raw) == TYPE_DICTIONARY:
@@ -2397,7 +2414,7 @@ func restore_run_state(state: Dictionary, data_bundle: Dictionary, p_binder: Bin
 	current_relic_choices.clear()
 	for ro_item in state.get("current_relic_offers", []):
 		var rid_o := String(ro_item)
-		if relic_defs.has(rid_o):
+		if relic_defs.has(rid_o) and not relics.has(rid_o) and not current_relic_offers.has(rid_o):
 			current_relic_offers.append(rid_o)
 			current_relic_choices.append(rid_o)
 
@@ -2552,6 +2569,21 @@ func restore_run_state(state: Dictionary, data_bundle: Dictionary, p_binder: Bin
 	if typeof(oc_raw) == TYPE_DICTIONARY:
 		for ok in (oc_raw as Dictionary).keys():
 			triad_cooldowns[String(ok)] = float(oc_raw[ok])
+
+	# Defensive clean-slate sanitization whenever restoring into WAVE_PREP (including coerced mid-combat saves!)
+	if phase == Phase.WAVE_PREP:
+		board.temp_lock_timers.fill(0.0)
+		_r05_used_this_wave = false
+		triad_cooldowns.clear()
+		for tid in towers.keys():
+			var td_s: Dictionary = towers[tid]
+			td_s["blocked_enemy_ids"] = []
+			td_s["overclock_timer"] = 0.0
+			td_s["overclock_mult"] = 1.0
+			td_s["cooldown"] = 0.0
+			td_s["hit_flash"] = 0.0
+			if String(td_s.get("deploy_slot", "HIGH")) == "PATH":
+				td_s["hp"] = float(td_s["max_hp"])
 
 	run_legend_stats.clear()
 	var rls_raw: Variant = state.get("run_legend_stats", {})

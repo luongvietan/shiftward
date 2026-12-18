@@ -613,6 +613,7 @@ func _init() -> void:
 	sim_crit.towers[cr_tid]["level"] = 2
 	sim_crit.towers[cr_tid]["cooldown"] = 0.0
 	var saw_crit_spike := false
+	var saw_crit_flag := false
 	for _att in range(40):
 		sim_crit._spawn_enemy("crawler")
 		var ce: Dictionary = sim_crit.enemies.back()
@@ -626,8 +627,10 @@ func _init() -> void:
 		for ev in sim_crit.drain_events():
 			if String(ev["type"]) == "enemy_damaged" and int(ev["damage"]) >= 30:
 				saw_crit_spike = true
+			if String(ev["type"]) == "enemy_damaged" and bool(ev.get("is_crit", false)):
+				saw_crit_flag = true
 		ce["alive"] = false
-	_assert(saw_crit_spike, "R06 must trigger 1.75x Crits on Lv2+ Legends deterministically")
+	_assert(saw_crit_spike and saw_crit_flag, "R06 must trigger 1.75x Crits AND emit is_crit=true on Lv2+ Legends deterministically")
 
 	# Test 20: Hazard Levels 0..3 scaling + Hazard III Dual Boss Slam (65% & 30%, 5.5s lock)
 	var sh0 := SimEngine.new(); sh0.init_with_data(data, 7500, null, 0)
@@ -644,18 +647,21 @@ func _init() -> void:
 	var h3_boss: Dictionary = sh3.enemies.back()
 	h3_boss["hp"] = float(h3_boss["max_hp"]) * 0.60
 	var slam_locks := 0
+	var slam_rows: Array[int] = []
 	for _tk in range(75):
 		sh3.step(SimEngine.FIXED_DT)
 		for ev in sh3.drain_events():
 			if String(ev["type"]) == "boss_row_locked" and is_equal_approx(float(ev["duration"]), 5.5):
 				slam_locks += 1
+				slam_rows.append(int(ev["row"]))
 	h3_boss["hp"] = float(h3_boss["max_hp"]) * 0.25
 	for _tk in range(75):
 		sh3.step(SimEngine.FIXED_DT)
 		for ev in sh3.drain_events():
 			if String(ev["type"]) == "boss_row_locked" and is_equal_approx(float(ev["duration"]), 5.5):
 				slam_locks += 1
-	_assert(slam_locks == 2, "Hazard III Anchor Brute must execute dual 5.5s slams at 65%% and 30%% HP (got %d)" % slam_locks)
+				slam_rows.append(int(ev["row"]))
+	_assert(slam_locks == 2 and slam_rows.size() == 2 and slam_rows[0] != slam_rows[1], "Hazard III Anchor Brute must execute dual 5.5s slams on TWO DISTINCT rows (got %d, rows=%s)" % [slam_locks, str(slam_rows)])
 
 	# Test 21: Endless Overdrive Mode (Wave 5 Victory -> Wave 6 Prep, Wave 8 Boss, preview & deck invariants!)
 	var sim_end := SimEngine.new()
@@ -693,7 +699,9 @@ func _init() -> void:
 	sim_src.board.add_row_heat(4)
 	sim_src.triad_cooldowns["TEST_TRIAD"] = 3.25
 	sim_src._recompute_run_score()
-	var json_str := JSON.stringify(sim_src.serialize_run_state())
+	var ser_raw := sim_src.serialize_run_state()
+	_assert(typeof(ser_raw["seed_value"]) == TYPE_STRING, "seed_value must be serialized as string to preserve precision")
+	var json_str := JSON.stringify(ser_raw)
 	var parsed_state = JSON.parse_string(json_str)
 	_assert(typeof(parsed_state) == TYPE_DICTIONARY, "Serialized run state must parse cleanly back from JSON")
 
@@ -708,7 +716,7 @@ func _init() -> void:
 			all_int_keys = false
 	_assert(all_int_keys and sim_dst.towers.has(rt_l03_tid), "Restored towers Dictionary must have integer keys after JSON round-trip")
 	_assert(String(sim_dst.towers[rt_l03_tid]["targeting_mode"]) == "STRONGEST" and int(sim_dst.towers[rt_l03_tid]["deploy_cost"]) == rt_l03_cost, "Restored tower must preserve targeting_mode and deploy_cost")
-	_assert(sim_dst.board.row_heat[4] == 1 and sim_dst.triad_cooldowns.has("TEST_TRIAD"), "Restored board heat and overclock cooldowns must match")
+	_assert(sim_dst.board.row_heat[4] == 1 and sim_dst.triad_cooldowns.is_empty(), "Restored WAVE_PREP must preserve board heat and sanitize combat overclock cooldowns")
 	_assert(sim_dst.deck.hand.size() == sim_src.deck.hand.size() and sim_dst.deck.draw_pile.size() == sim_src.deck.draw_pile.size() and bool(sim_dst.verify_deck_invariants()["ok"]), "Restored deck piles and invariants must match identically")
 	var rec_after := sim_dst.recall_legend(rt_l03_tid)
 	_assert(bool(rec_after["ok"]) and bool(sim_dst.verify_deck_invariants()["ok"]), "Recalling a player Legend after JSON restore must succeed and keep deck invariants")
@@ -733,7 +741,12 @@ func _init() -> void:
 		"core_hp": 10, "max_core_hp": 10, "hazard_level": 3,
 		"wave_reached": 9, "endless_mode": true,
 	})
-	_assert(new_ms.size() == 10 and tb.milestones.size() == 10, "Full qualifying context must unlock all 10 Milestones (got %d)" % new_ms.size())
+	_assert(new_ms.size() == 9 and not tb.has_milestone("M10_GRAND_COLLECTOR") and tb.count_high_tier_legends() == 0, "M10_GRAND_COLLECTOR must stay locked on fresh 6-owned profile until 3+ Legends reach finish_tier >= 3 (got %d/10)" % new_ms.size())
+	tb.record_card_acquired({ "id": "L01", "finish_tier": 3, "seal_id": "BULWARK" })
+	tb.record_card_acquired({ "id": "L02", "finish_tier": 3, "seal_id": "VOLTAIC" })
+	tb.record_card_acquired({ "id": "L03", "finish_tier": 4, "seal_id": "SWIFT" })
+	var m10_ms := tb.evaluate_milestones({})
+	_assert(tb.count_high_tier_legends() == 3 and m10_ms.has("M10_GRAND_COLLECTOR") and tb.milestones.size() == 10, "M10_GRAND_COLLECTOR must unlock once 3+ distinct Legends reach finish_tier >= 3")
 	var dup_ms := tb.evaluate_milestones({ "overclock_triggers": 5, "victory": true })
 	_assert(dup_ms.is_empty(), "Re-evaluating already-unlocked Milestones must return empty array")
 	tb.record_run_result(sim_dst, true)
@@ -769,6 +782,35 @@ func _init() -> void:
 			am_node.free()
 	else:
 		_assert(false, "AudioManager script must load cleanly")
+
+	# Test 25: Iteration 5A mid-combat restore sanitization & relic offer dedup
+	var sim_mc := SimEngine.new()
+	sim_mc.init_with_data(data, 8888, null, 0)
+	sim_mc.relics = ["R01"]
+	sim_mc.deck.energy = 10
+	var mc_vg_cell := Board6x6.to_idx(1, 4)
+	sim_mc.play_card_build_or_cast(_find_card_uid(sim_mc, "L01"), mc_vg_cell)
+	var mc_vg_tid := sim_mc.board.tower_ids[mc_vg_cell]
+	sim_mc.towers[mc_vg_tid]["blocked_enemy_ids"] = [42, 43]
+	sim_mc.towers[mc_vg_tid]["hp"] = 50.0
+	sim_mc.towers[mc_vg_tid]["overclock_timer"] = 4.5
+	sim_mc.towers[mc_vg_tid]["cooldown"] = 2.0
+	sim_mc.towers[mc_vg_tid]["hit_flash"] = 0.2
+	sim_mc.board.lock_row_temporarily(4, 5.0)
+	sim_mc._r05_used_this_wave = true
+	sim_mc.triad_cooldowns["DIRTY"] = 3.0
+	sim_mc.phase = SimEngine.Phase.WAVE_COMBAT
+	var dirty_ser := sim_mc.serialize_run_state()
+	dirty_ser["phase"] = SimEngine.Phase.WAVE_COMBAT
+	dirty_ser["current_relic_offers"] = ["R01", "R02", "R02", "R03"]
+	var sim_clean := SimEngine.new()
+	_assert(sim_clean.restore_run_state(dirty_ser, data, null), "restore_run_state() must succeed on coerced mid-combat save")
+	var ct: Dictionary = sim_clean.towers[mc_vg_tid]
+	_assert(sim_clean.phase == SimEngine.Phase.WAVE_PREP, "Mid-combat save must coerce safely back to WAVE_PREP")
+	_assert((ct["blocked_enemy_ids"] as Array).is_empty() and is_equal_approx(float(ct["hp"]), float(ct["max_hp"])), "Restored Vanguard must clear blocked_enemy_ids and recover full hp=max_hp")
+	_assert(is_equal_approx(float(ct["overclock_timer"]), 0.0) and is_equal_approx(float(ct["cooldown"]), 0.0) and is_equal_approx(float(ct["hit_flash"]), 0.0), "Restored towers must sanitize overclock, cooldown, and hit_flash")
+	_assert(is_equal_approx(sim_clean.board.temp_lock_timers[Board6x6.to_idx(0, 4)], 0.0) and not sim_clean._r05_used_this_wave and sim_clean.triad_cooldowns.is_empty(), "Restored WAVE_PREP must clear boss row locks, R05 flag, and triad cooldowns")
+	_assert(sim_clean.current_relic_offers.size() == 2 and not sim_clean.current_relic_offers.has("R01"), "Restored relic offers must deduplicate and filter already-owned relics")
 
 	print("=== RESULTS: %d PASSED | %d FAILED ===" % [passed, failed])
 	quit(0 if failed == 0 else 1)

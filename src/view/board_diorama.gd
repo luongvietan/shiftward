@@ -556,6 +556,8 @@ func reset_visuals() -> void:
 	_tower_muzzle_flashes.clear()
 	_tower_drop_anims.clear()
 	_tower_recoil_anims.clear()
+	_tower_aim_yaws.clear()
+	_enemy_yaws.clear()
 	_oc_flash_cells.clear()
 	_row_blast_flashes.clear()
 	_wind_eyes.clear()
@@ -1668,11 +1670,13 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 		var hp_ratio := clampf(float(e["hp"]) / maxf(1.0, float(e["max_hp"])), 0.0, 1.0)
 		canvas.draw_rect(Rect2(floor(pos.x - hp_w * 0.5) - 1.0, hp_y - 1.0, hp_w + 2.0, hp_h + 2.0), Color(0.05, 0.06, 0.09, 0.92))
 		canvas.draw_rect(Rect2(floor(pos.x - hp_w * 0.5), hp_y, ceil(hp_w * hp_ratio), hp_h), COL_AMBER if is_boss else COL_DANGER)
-		# Emerald acid corrosion pip when Armor shredded below 0, or cyan shield pip when Aegis-buffed!
+		# Emerald acid corrosion pip when Armor shredded below 0 AND cyan shield pip when Aegis-buffed (both simultaneously!)
+		var pip_x := floorf(pos.x + hp_w * 0.5) + 2.0
+		if float(e.get("aura_armor", 0.0)) > 0.0:
+			canvas.draw_rect(Rect2(pip_x, hp_y - 0.5, 2.5, 3.0), Color("#2EE6D6"))
+			pip_x += 3.5
 		if float(e.get("armor", 0.0)) < 0.0:
-			canvas.draw_rect(Rect2(floor(pos.x + hp_w * 0.5) + 2.0, hp_y - 0.5, 2.5, 3.0), Color("#7AE582"))
-		elif float(e.get("aura_armor", 0.0)) > 0.0:
-			canvas.draw_rect(Rect2(floor(pos.x + hp_w * 0.5) + 2.0, hp_y - 0.5, 2.5, 3.0), Color("#2EE6D6"))
+			canvas.draw_rect(Rect2(pip_x, hp_y - 0.5, 2.5, 3.0), Color("#7AE582"))
 		_draw_enemy_status_icons(canvas, floorf(pos.x), hp_y - 6.0, e)
 
 	# 5b. Boss Row-Lock Slam Edge Warning Pip & Shrinking Countdown Bar
@@ -1722,6 +1726,7 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 		return
 	var sv := String(active_card_def.get("shift_vector", ""))
 	var emphasize_rails := active_card_dragging or tutorial_highlight_rail_row != -1
+	var dim_inactive_handles := active_card_dragging and active_card_is_shift_mode and bool(shift_preview.get("valid", false))
 	for r: int in [0, 1, 3, 4, 5]:
 		var heat := sim.board.row_heat[r]
 		var row_locked := heat >= 2
@@ -1729,12 +1734,13 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 			var hp := get_rail_handle_pos(r, d)
 			var is_hov: bool = (hover_rail_row == r and hover_rail_dir == d)
 			var is_tut: bool = (tutorial_highlight_rail_row == r and tutorial_highlight_rail_dir == d)
+			var h_alpha := 0.34 if (dim_inactive_handles and not is_hov) else 1.0
 			var rad := 6.0 if (is_hov or is_tut) else (4.6 if emphasize_rails else 3.8)
 			var bg := Color("#4B151B") if row_locked else (COL_TEAL if (is_hov or is_tut) else (Color("#163940") if emphasize_rails else Color("#151C28")))
 			var bdr := COL_DANGER if row_locked else (COL_OC_GOLD if (is_hov or is_tut) else (COL_TEAL if emphasize_rails else COL_BRASS))
-			canvas.draw_circle(hp, rad + 1.0, Color(0.04, 0.06, 0.09, 0.85))
-			canvas.draw_circle(hp, rad, bg)
-			canvas.draw_arc(hp, rad, 0.0, TAU, 16, bdr, 1.0)
+			canvas.draw_circle(hp, rad + 1.0, Color(0.04, 0.06, 0.09, 0.85 * h_alpha))
+			canvas.draw_circle(hp, rad, Color(bg.r, bg.g, bg.b, bg.a * h_alpha))
+			canvas.draw_arc(hp, rad, 0.0, TAU, 16, Color(bdr.r, bdr.g, bdr.b, bdr.a * h_alpha), 1.0)
 			# Crisp pixel arrow chevron inside handle
 			var dir_v := (grid_to_iso(1.0, 0.0, 0.0) - grid_to_iso(0.0, 0.0, 0.0)).normalized() * float(d)
 			var perp := Vector2(-dir_v.y, dir_v.x)
@@ -1743,14 +1749,17 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 				hp + dir_v * 2.6,
 				hp - dir_v * 1.8 + perp * 2.0,
 				hp - dir_v * 1.8 - perp * 2.0,
-			]), col_arr)
+			]), Color(col_arr.r, col_arr.g, col_arr.b, col_arr.a * h_alpha))
 
 	if active_card_dragging and (sv == "PIVOT_2X2" or sv == "ANY"):
 		for pv in PIVOT_COORDS:
 			var pp := get_pivot_handle_pos(pv.x, pv.y)
 			var is_h := (hover_pivot == pv)
-			canvas.draw_circle(pp, 4.8 if is_h else 3.5, COL_TEAL if is_h else Color("#16343B"))
-			canvas.draw_arc(pp, 4.8 if is_h else 3.5, 0.0, TAU, 14, COL_OC_GOLD if is_h else COL_TEAL, 1.0)
+			var pv_alpha := 0.34 if (dim_inactive_handles and not is_h) else 1.0
+			var pv_fill := COL_TEAL if is_h else Color("#16343B")
+			var pv_bdr := COL_OC_GOLD if is_h else COL_TEAL
+			canvas.draw_circle(pp, 4.8 if is_h else 3.5, Color(pv_fill.r, pv_fill.g, pv_fill.b, pv_fill.a * pv_alpha))
+			canvas.draw_arc(pp, 4.8 if is_h else 3.5, 0.0, TAU, 14, Color(pv_bdr.r, pv_bdr.g, pv_bdr.b, pv_bdr.a * pv_alpha), 1.0)
 
 	# 8. Tutorial Pulse Reticles
 	var tp := 0.5 + 0.5 * sin(_time * 8.0)

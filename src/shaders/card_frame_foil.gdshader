@@ -66,7 +66,7 @@ float frame_diamond_glitter(vec2 uv, vec2 t_vec, float aspect) {
 		float cross_star = exp(-abs(d.x) * 32.0) * exp(-abs(d.y) * 7.5)
 		                 + exp(-abs(d.y) * 32.0) * exp(-abs(d.x) * 7.5);
 		float core = smoothstep(0.14, 0.0, r);
-		float twinkle = pow(0.5 + 0.5 * sin(rnd * 37.0 + t_vec.x * 13.5 - t_vec.y * 10.5 + TIME * 2.1), 6.0);
+		float twinkle = pow(max(0.0, 0.5 + 0.5 * sin(rnd * 37.0 + t_vec.x * 13.5 - t_vec.y * 10.5 + TIME * 2.1)), 6.0);
 		stars += step(0.76, rnd) * (core + cross_star * 0.85) * twinkle;
 	}
 	return stars;
@@ -101,8 +101,10 @@ void fragment() {
 
 			// 1. Sweeping diagonal brushed-gold specular sheen responding directly to mouse tilt!
 			float diag = fuv.x * 0.72 + fuv.y * 0.68;
-			float beam1 = exp(-pow((diag - 0.52 + tilt.x * 0.48 - tilt.y * 0.34), 2.0) * 32.0);
-			float beam2 = exp(-pow((diag - 0.14 + tilt.x * 0.36 - tilt.y * 0.24), 2.0) * 48.0) * 0.55;
+			float b1_u = diag - 0.52 + tilt.x * 0.48 - tilt.y * 0.34;
+			float b2_u = diag - 0.14 + tilt.x * 0.36 - tilt.y * 0.24;
+			float beam1 = exp(-(b1_u * b1_u) * 32.0);
+			float beam2 = exp(-(b2_u * b2_u) * 48.0) * 0.55;
 			float phase = diag * 1.9 + tilt.x * 1.65 - tilt.y * 1.35 + TIME * 0.10;
 
 			vec3 sheen_col = vec3(1.0, 0.94, 0.76);

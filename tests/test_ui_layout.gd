@@ -480,6 +480,10 @@ func _initialize() -> void:
 				push_error("[FAIL] 360° Collector Inspector has NO focused control at %s!" % str(sz))
 			else:
 				print("  [PASS] %s 360° Collector Inspector focused!" % str(sz))
+			for ft_i in range(5):
+				if ui.overlays.find_child("FinishTierBtn%d" % ft_i, true, false) == null:
+					failed += 1
+					push_error("[FAIL] Missing FinishTierBtn%d in Inspector at %s!" % [ft_i, str(sz)])
 			for hit in _scan_forbidden_strings(ui.overlays, "Inspector[%s]" % str(sz)):
 				failed += 1
 				push_error("[FAIL] " + hit)
@@ -516,7 +520,23 @@ func _initialize() -> void:
 			if loc_node != null:
 				loc_node.set_language("VI")
 				await process_frame
-			print("  [PASS] %s Victory Screen (VI/EN) ContinueEndlessButton + zero dev jargon OK!" % str(sz))
+			# Verify Victory -> Binder -> Close Binder returns cleanly to ScreenId.END (NOT TITLE!)
+			var v_binder_btn := ui.overlays.find_child("VictoryOpenBinderBtn", true, false) as Button
+			if v_binder_btn == null:
+				failed += 1
+				push_error("[FAIL] VictoryOpenBinderBtn missing on Victory screen at %s!" % str(sz))
+			else:
+				v_binder_btn.pressed.emit()
+				await process_frame
+				if ui.overlays.current_screen != ui.overlays.ScreenId.BINDER:
+					failed += 1
+					push_error("[FAIL] VictoryOpenBinderBtn did not open Binder at %s!" % str(sz))
+				ui.overlays._close_binder_return()
+				await process_frame
+				if ui.overlays.current_screen != ui.overlays.ScreenId.END:
+					failed += 1
+					push_error("[FAIL] Closing Binder opened from Victory must return to ScreenId.END (got %d) at %s!" % [ui.overlays.current_screen, str(sz)])
+			print("  [PASS] %s Victory Screen (VI/EN) ContinueEndlessButton + Victory->Binder->END + zero dev jargon OK!" % str(sz))
 
 		# 4. Pause Modal check in BOTH VI and EN (bounds, focus trap, initial ResumeButton focus, sliders & accessibility toggles!)
 		for lang in LOCALES:
@@ -663,6 +683,16 @@ func _initialize() -> void:
 								failed += 1
 								push_error("[FAIL] SFX_Combo mix offset/send mismatch at %s!" % str(sz))
 						print("  [PASS] %s Pause Settings (SFX_Bus Mix/Firelight/Shake/ReduceFlash + 12-Node FocusTrap) OK!" % str(sz))
+						# Verify KEY_V does NOT toggle X-Ray while Pause Modal is open!
+						var xray_before: bool = ui.board_diorama.xray_slices_enabled
+						var ev_v := InputEventKey.new()
+						ev_v.keycode = KEY_V
+						ev_v.pressed = true
+						ui._input(ev_v)
+						await process_frame
+						if ui.board_diorama.xray_slices_enabled != xray_before:
+							failed += 1
+							push_error("[FAIL] KEY_V leaked through Pause Modal and toggled X-Ray at %s!" % str(sz))
 
 		# Restore defaults before next viewport size
 		if loc_node != null:

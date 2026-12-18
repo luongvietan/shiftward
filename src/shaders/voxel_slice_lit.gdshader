@@ -122,11 +122,11 @@ void fragment() {
 
 		if (hit_mat < 0.62) {
 			// Material 128 (0.50): Faceted Crystal / Canopy Glass (high specular + Fresnel rim)
-			spec = pow(ndoth, 24.0) * 1.45 * (1.0 - cloud_dim * 0.6);
-			rim = vec3(0.58, 0.86, 1.0) * pow(1.0 - ndotv, 2.2) * 0.42;
+			spec = pow(max(0.0, ndoth), 24.0) * 1.45 * (1.0 - cloud_dim * 0.6);
+			rim = vec3(0.58, 0.86, 1.0) * pow(max(0.0, 1.0 - ndotv), 2.2) * 0.42;
 		} else if (hit_mat < 0.86) {
 			// Material 192 (0.75): Brushed Brass / Steel Metal (crisp warm metallic highlight)
-			spec = pow(ndoth, 16.0) * 1.15 * (1.0 - cloud_dim * 0.55);
+			spec = pow(max(0.0, ndoth), 16.0) * 1.15 * (1.0 - cloud_dim * 0.55);
 		}
 
 		// Subtle base ambient occlusion near z=0 for grounded contact depth
@@ -147,7 +147,7 @@ void fragment() {
 		final_col = mix(final_col, vec3(0.56, 0.86, 1.0), freeze_tint * 0.45);
 	}
 	if (overclock_glow > 0.01) {
-		float rim_f = pow(1.0 - ndotv, 1.8);
+		float rim_f = pow(max(0.0, 1.0 - ndotv), 1.8);
 		final_col += vec3(1.0, 0.78, 0.24) * (0.22 + rim_f * 0.68) * overclock_glow;
 	}
 	if (hit_flash > 0.01) {

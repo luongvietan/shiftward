@@ -98,7 +98,7 @@ func _ready() -> void:
 	_art_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_art_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_art_view.stretch_mode = TextureRect.STRETCH_SCALE
-	_art_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_art_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(_art_view)
 
 	# 2. Layer 2 (Middle): Sculpted Nano Banana 3 Frame + 4x Code-Gen Text with Synchronized 3D Tilt & Gold Filigree Sparkle!
@@ -120,7 +120,7 @@ func _ready() -> void:
 	_popout_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_popout_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_popout_view.stretch_mode = TextureRect.STRETCH_SCALE
-	_popout_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_popout_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_popout_view.visible = false
 	add_child(_popout_view)
 
@@ -151,6 +151,10 @@ func _ready() -> void:
 			_hud_overlay.queue_redraw()
 
 
+func _calc_card_scale() -> float:
+	return clampf(size.x / 220.0, 0.45, 1.4)
+
+
 func _layout_art_rect() -> void:
 	if _art_view == null:
 		return
@@ -159,6 +163,11 @@ func _layout_art_rect() -> void:
 		_art_view.position = Vector2.ZERO
 		_art_view.size = size
 		_art_view.stretch_mode = TextureRect.STRETCH_SCALE
+		var c_scale := _calc_card_scale()
+		if _holo_mat != null:
+			_holo_mat.set_shader_parameter("card_scale", c_scale)
+		if _popout_mat != null:
+			_popout_mat.set_shader_parameter("card_scale", c_scale)
 		if _frame_view != null:
 			_frame_view.position = Vector2.ZERO
 			_frame_view.size = size
@@ -239,12 +248,13 @@ func _bind_art_material() -> void:
 	if not gb.is_empty():
 		_using_holo_gbuffer = true
 		_art_view.texture = gb["albedo"] as Texture2D
-		_art_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		_art_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		_art_view.stretch_mode = TextureRect.STRETCH_SCALE
 		if _holo_mat == null:
 			_holo_mat = ShaderMaterial.new()
 			_holo_mat.shader = RelightHoloShader
 		var ac := _accent_color()
+		var c_scale := _calc_card_scale()
 		_holo_mat.set_shader_parameter("depth_tex", gb["depth"])
 		_holo_mat.set_shader_parameter("normal_tex", gb["normal"])
 		_holo_mat.set_shader_parameter("mask_tex", gb["mask"])
@@ -257,6 +267,7 @@ func _bind_art_material() -> void:
 		_holo_mat.set_shader_parameter("corner_radius", 0.036)
 		_holo_mat.set_shader_parameter("perspective_amt", 0.18 if showcase_mode else 0.12)
 		_holo_mat.set_shader_parameter("popout_only", 0.0)
+		_holo_mat.set_shader_parameter("card_scale", c_scale)
 		_holo_mat.set_shader_parameter("debug_mode", debug_mode)
 		_holo_mat.set_shader_parameter("reveal_amount", 1.0)
 		_art_view.material = _holo_mat
@@ -274,6 +285,7 @@ func _bind_art_material() -> void:
 		if _popout_view != null:
 			if is_legend and ftex != null and pztex != null:
 				_popout_view.texture = gb["albedo"] as Texture2D
+				_popout_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 				if _popout_mat == null:
 					_popout_mat = ShaderMaterial.new()
 					_popout_mat.shader = RelightHoloShader
@@ -290,6 +302,7 @@ func _bind_art_material() -> void:
 				_popout_mat.set_shader_parameter("corner_radius", 0.036)
 				_popout_mat.set_shader_parameter("perspective_amt", 0.18 if showcase_mode else 0.12)
 				_popout_mat.set_shader_parameter("popout_only", 1.0)
+				_popout_mat.set_shader_parameter("card_scale", c_scale)
 				_popout_mat.set_shader_parameter("debug_mode", debug_mode)
 				_popout_mat.set_shader_parameter("reveal_amount", 1.0)
 				_popout_view.material = _popout_mat
@@ -354,6 +367,7 @@ func _process(delta: float) -> void:
 		var p_amt := 0.20 if (showcase_mode or is_hovered or is_selected) else 0.11
 		var f_str := 0.90 if (is_hovered or is_selected or showcase_mode) else 0.65
 		var d_amp := 0.064 if showcase_mode else 0.044
+		var c_scale := _calc_card_scale()
 		# Synchronize 3D mouse-tilt, POM & foil across ALL 3 Layers (Base Holo + Gold Frame + Pop-Out Break-Frame)!
 		_holo_mat.set_shader_parameter("tilt", Vector2(tx, ty))
 		_holo_mat.set_shader_parameter("light_pos_xy", Vector2(0.42 + tx * 0.55, -0.45 - ty * 0.55))
@@ -362,6 +376,7 @@ func _process(delta: float) -> void:
 		_holo_mat.set_shader_parameter("wave_pos", reveal_wave)
 		_holo_mat.set_shader_parameter("depth_amp", d_amp)
 		_holo_mat.set_shader_parameter("perspective_amt", p_amt)
+		_holo_mat.set_shader_parameter("card_scale", c_scale)
 		_holo_mat.set_shader_parameter("debug_mode", debug_mode)
 		if _frame_mat != null:
 			_frame_mat.set_shader_parameter("tilt", Vector2(tx, ty))
@@ -376,6 +391,7 @@ func _process(delta: float) -> void:
 			_popout_mat.set_shader_parameter("wave_pos", reveal_wave)
 			_popout_mat.set_shader_parameter("depth_amp", d_amp)
 			_popout_mat.set_shader_parameter("perspective_amt", p_amt)
+			_popout_mat.set_shader_parameter("card_scale", c_scale)
 			_popout_mat.set_shader_parameter("debug_mode", debug_mode)
 	elif _fallback_mat != null:
 		_fallback_mat.set_shader_parameter("tilt_x", _hover_tilt.x)
@@ -510,28 +526,30 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 			var csz := _font_bold.get_string_size(str(eff_cost), HORIZONTAL_ALIGNMENT_CENTER, -1, f_c)
 			c.draw_string(_font_bold, gem_c + Vector2(-csz.x * 0.5, csz.y * 0.34), str(eff_cost), HORIZONTAL_ALIGNMENT_LEFT, -1, f_c, Color("#F8FFF8"))
 
-		# 3. Dynamic In-Run Tectonic Seal Jewel Chip (tucked cleanly inside top-right art window BELOW SR/SSR header!)
+		var loc_c := _get_autoload("Loc")
+		# 3. Dynamic In-Run Tectonic Seal Jewel Chip (tucked cleanly at lower-right corner of art window above stat pill — zero crown clipping!)
 		if seal_id != "":
 			var scol := _seal_color(seal_id)
-			var f_s := maxi(7, int(round((7.0 if seal_id.length() >= 8 else 7.8) * sc)))
-			var ssz := _font_bold.get_string_size(seal_id, HORIZONTAL_ALIGNMENT_LEFT, -1, f_s)
-			var pad_x := 4.5 * sc
-			var chip_h := 12.5 * sc
-			var chip_w := ssz.x + pad_x * 2.0
-			var sp := Vector2(s.x - chip_w - 14.0 * sc, s.y * 0.228)
-			c.draw_rect(Rect2(sp, Vector2(chip_w, chip_h)), Color(0.04, 0.06, 0.11, 0.90))
+			var seal_txt := String(loc_c.seal_short(seal_id)) if loc_c != null else seal_id
+			var f_s := maxi(7, int(round((6.6 if seal_txt.length() >= 8 else 7.4) * sc)))
+			var ssz := _font_bold.get_string_size(seal_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_s)
+			var pad_x := 4.2 * sc
+			var chip_h := 12.0 * sc
+			var chip_w := minf(s.x - 24.0 * sc, ssz.x + pad_x * 2.0)
+			var sp := Vector2(s.x - chip_w - 13.0 * sc, s.y * 0.575)
+			c.draw_rect(Rect2(sp, Vector2(chip_w, chip_h)), Color(0.04, 0.06, 0.11, 0.92))
 			c.draw_rect(Rect2(sp, Vector2(chip_w, chip_h)), scol, false, maxf(1.0, 1.1 * sc))
-			c.draw_string(_font_bold, sp + Vector2(pad_x, chip_h * 0.76), seal_id, HORIZONTAL_ALIGNMENT_LEFT, -1, f_s, scol)
+			c.draw_string(_font_bold, sp + Vector2(pad_x, chip_h * 0.76), seal_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_s, scol)
 
-		# 4. Awaken Level Chip (ONLY when merged to Lv2 or Lv3 SSR; stacks cleanly under Seal chip!)
+		# 4. Awaken Level Chip (ONLY when merged to Lv2 or Lv3 SSR; stacks cleanly above Seal chip!)
 		if awaken_lv >= 2:
 			var lv_txt := "★ Lv%d" % awaken_lv
 			var lv_col := COL_GOLD_24K if awaken_lv >= 3 else Color("#E0AAFF")
 			var f_lv := maxi(8, int(round(8.0 * sc)))
 			var lv_sz := _font_bold.get_string_size(lv_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_lv)
 			var lv_w := lv_sz.x + 10.0 * sc
-			var lv_y := s.y * 0.228 + (15.0 * sc if seal_id != "" else 0.0)
-			var lp := Vector2(s.x - lv_w - 14.0 * sc, lv_y)
+			var lv_y := s.y * 0.575 - (14.5 * sc if seal_id != "" else 0.0)
+			var lp := Vector2(s.x - lv_w - 13.0 * sc, lv_y)
 			c.draw_rect(Rect2(lp, Vector2(lv_w, 13.0 * sc)), Color(0.06, 0.04, 0.12, 0.92))
 			c.draw_rect(Rect2(lp, Vector2(lv_w, 13.0 * sc)), lv_col, false, 1.0)
 			c.draw_string(_font_bold, lp + Vector2(5.0 * sc, 10.0 * sc), lv_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_lv, lv_col)
@@ -540,16 +558,17 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 		var bonus_a := int(card_inst.get("bonus_atk", 0))
 		var bonus_d := int(card_inst.get("bonus_def", 0))
 		if battle_mark != "":
-			var f_bm := maxi(7, int(round(7.6 * sc)))
-			var bmsz := _font_bold.get_string_size("★ " + battle_mark, HORIZONTAL_ALIGNMENT_CENTER, -1, f_bm)
-			var bw_box := minf(s.x - 24.0 * sc, bmsz.x + 12.0 * sc)
+			var bm_disp := String(loc_c.format_battle_mark(battle_mark)) if loc_c != null else battle_mark
+			var f_bm := maxi(7, int(round(7.4 * sc)))
+			var bmsz := _font_bold.get_string_size("★ " + bm_disp, HORIZONTAL_ALIGNMENT_CENTER, -1, f_bm)
+			var bw_box := minf(s.x - 20.0 * sc, bmsz.x + 12.0 * sc)
 			var bp := Vector2((s.x - bw_box) * 0.5, s.y * 0.656)
 			c.draw_rect(Rect2(bp, Vector2(bw_box, 13.5 * sc)), Color(0.10, 0.08, 0.02, 0.92))
 			c.draw_rect(Rect2(bp, Vector2(bw_box, 13.5 * sc)), COL_GOLD_24K, false, 1.0)
-			c.draw_string(_font_bold, Vector2((s.x - bmsz.x) * 0.5, bp.y + 10.2 * sc), "★ " + battle_mark, HORIZONTAL_ALIGNMENT_LEFT, -1, f_bm, COL_GOLD_24K)
+			c.draw_string(_font_bold, Vector2((s.x - bmsz.x) * 0.5, bp.y + 10.2 * sc), "★ " + bm_disp, HORIZONTAL_ALIGNMENT_LEFT, -1, f_bm, COL_GOLD_24K)
 		elif bonus_a > 0 or bonus_d > 0:
-			var b_txt := "+%d ATK / +%d DEF" % [bonus_a, bonus_d]
-			var f_bu := maxi(7, int(round(7.2 * sc)))
+			var b_txt := String(loc_c.tf("card_buff_pill_fmt", [bonus_a, bonus_d])) if loc_c != null else ("+%d ATK / +%d DEF" % [bonus_a, bonus_d])
+			var f_bu := maxi(7, int(round(6.8 * sc)))
 			var busz := _font_bold.get_string_size(b_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, f_bu)
 			var bp := Vector2((s.x - busz.x - 10.0 * sc) * 0.5, s.y * 0.658)
 			c.draw_rect(Rect2(bp, Vector2(busz.x + 10.0 * sc, 12.5 * sc)), Color(0.04, 0.08, 0.12, 0.88))
@@ -616,7 +635,7 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 	var b_rect := Rect2(Vector2(6.0 * sc, art_bot + 4.0 * sc), Vector2(s.x - 12.0 * sc, 42.0 * sc))
 	c.draw_rect(b_rect, Color("#231D15") if shift_morph < 0.5 else Color("#141922"))
 	c.draw_rect(Rect2(b_rect.position, Vector2(3.0 * sc, b_rect.size.y)), COL_AMBER if playable_build else Color("#5A4226"))
-	var cat_lbl := "SLAB RUNE" if String(card_def.get("category", "")) == "SLAB_RUNE" else "SPELL"
+	var cat_lbl := (String(loc_n.t("insp_card_mode_rune")) if String(card_def.get("category", "")) == "SLAB_RUNE" else String(loc_n.t("insp_card_mode_spell"))) if loc_n != null else ("SLAB RUNE" if String(card_def.get("category", "")) == "SLAB_RUNE" else "SPELL")
 	c.draw_string(_font_bold, b_rect.position + Vector2(6.0 * sc, 13.0 * sc), cat_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(round(9.0 * sc))), COL_AMBER)
 	var bd := String(loc_n.card_build_desc(card_def)) if loc_n != null else String(card_def.get("build_desc", ""))
 	if bd.length() > 24:
@@ -628,7 +647,7 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 	c.draw_rect(Rect2(s_rect.position, Vector2(3.0 * sc, s_rect.size.y)), COL_TEAL if playable_shift else Color("#284B4E"))
 	var sv := String(card_def.get("shift_vector", "ROW_SLIDE"))
 	var sv_lbl := (String(loc_n.t("vec_pivot")) if sv == "PIVOT_2X2" else String(loc_n.t("vec_row"))) if loc_n != null else sv
-	c.draw_string(_font_bold, s_rect.position + Vector2(6.0 * sc, 13.0 * sc), "SHIFT: " + sv_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(round(9.0 * sc))), COL_TEAL)
+	c.draw_string(_font_bold, s_rect.position + Vector2(6.0 * sc, 13.0 * sc), ("%s: %s" % [String(loc_n.t("mode_shift")) if loc_n != null else "SHIFT", sv_lbl]), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(round(9.0 * sc))), COL_TEAL)
 	var sd := String(loc_n.card_shift_desc(card_def)) if loc_n != null else String(card_def.get("shift_desc", ""))
 	if sd.length() > 24:
 		sd = sd.substr(0, 23) + "."

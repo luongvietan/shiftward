@@ -13,6 +13,7 @@ signal continue_run_requested()
 signal continue_endless_requested()
 signal hazard_selected(level: int)
 signal resume_requested()
+signal hud_modal_closed()
 signal restart_requested()
 signal return_to_title_requested()
 signal draft_chosen(card_id: String)
@@ -64,6 +65,8 @@ var _binder_preview_all: bool = false
 var _last_binder_ref: BinderStore = null
 var _last_legend_defs: Dictionary = {}
 var _last_card_defs: Dictionary = {}
+var _last_inspector_legend_id: String = ""
+var _last_end_screen_args: Dictionary = {}
 
 # Live setting labels & values mirrored into Title / Pause menus
 var setting_slowmo_label: String = "Làm Chậm: 0.25x"
@@ -227,6 +230,9 @@ func refresh_locale() -> void:
 		ScreenId.BINDER:
 			if _last_binder_ref != null:
 				show_binder(_last_binder_ref, _last_legend_defs, _last_card_defs)
+		ScreenId.INSPECTOR:
+			if _last_binder_ref != null and _last_inspector_legend_id != "":
+				show_collector_inspector(_last_inspector_legend_id, _last_binder_ref, _last_legend_defs, _last_card_defs)
 
 
 func _make_cta(text: String, bg: Color, border: Color, txt_col: Color = Color("#0E1117"), min_sz: Vector2 = Vector2(200, 40)) -> Button:
@@ -874,6 +880,10 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 
 func show_collector_inspector(legend_id: String, binder: BinderStore, legend_defs: Dictionary, card_defs: Dictionary) -> void:
 	_clear_root()
+	_last_inspector_legend_id = legend_id
+	_last_binder_ref = binder
+	_last_legend_defs = legend_defs
+	_last_card_defs = card_defs
 	current_screen = ScreenId.INSPECTOR
 	visible = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -919,7 +929,8 @@ func show_collector_inspector(legend_id: String, binder: BinderStore, legend_def
 	flip_btn.pressed.connect(func(): big_card.show_card_back = not big_card.show_card_back)
 	ctrl_row.add_child(flip_btn)
 
-	var mode_names := ["3D HOLO", "SO SÁNH 2D|3D", "CLAY SCULPT"] if Loc.lang == "VI" else ["3D HOLO", "2D | 3D SPLIT", "CLAY SCULPT"]
+	var clay_lbl := Loc.t("mode_clay_sculpt")
+	var mode_names := ["3D HOLO", "SO SÁNH 2D|3D", clay_lbl] if Loc.lang == "VI" else ["3D HOLO", "2D | 3D SPLIT", clay_lbl]
 	var mode_btn := _make_cta("XEM: " + mode_names[0] if Loc.lang == "VI" else "MODE: " + mode_names[0], Color("#1C132D"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(148, 32))
 	mode_btn.add_theme_font_size_override("font_size", 11)
 	mode_btn.pressed.connect(func():
@@ -957,15 +968,39 @@ func show_collector_inspector(legend_id: String, binder: BinderStore, legend_def
 	# 5 Finish Tier Switcher Buttons (0=PBR, 1=SAR Etch, 2=Cosmos, 3=SSR Prism, 4=24K Gold!)
 	var fin_row := HBoxContainer.new()
 	fin_row.add_theme_constant_override("separation", 6)
+	var fin_btns: Array[Button] = []
+	var apply_fin_active := func(active_ft: int) -> void:
+		for bi in range(fin_btns.size()):
+			var b := fin_btns[bi]
+			var is_act := (bi == active_ft)
+			var b_bdr := Color("#FFE28A") if bi == 4 else (Color("#A5F3FC") if is_act else accent.darkened(0.15))
+			var b_bg := (Color("#4A3510") if bi == 4 else Color("#123947")) if is_act else Color("#141B29")
+			var b_txt := Color("#FFF6CC") if (is_act and bi == 4) else (Color("#F8FAFC") if is_act else Color("#94A3B8"))
+			var st_f := ShiftwardTheme.make_cta_button_styles(b_bg, b_bdr)
+			for sk in st_f.keys():
+				if is_act:
+					var sb_act := st_f[sk] as StyleBoxFlat
+					if sb_act != null:
+						sb_act.set_border_width_all(2)
+						sb_act.shadow_color = Color(b_bdr.r, b_bdr.g, b_bdr.b, 0.45)
+						sb_act.shadow_size = 6
+				b.add_theme_stylebox_override(sk, st_f[sk])
+			b.add_theme_color_override("font_color", b_txt)
+			b.add_theme_color_override("font_hover_color", Color("#FFFFFF"))
+			b.add_theme_color_override("font_focus_color", b_txt)
 	for ft in range(5):
-		var fb := _make_cta(Loc.t("finish_%d" % ft), Color("#1A2233"), Color("#FFE28A") if ft == 4 else accent, Color("#F8FAFC"), Vector2(108, 32))
+		var fb := _make_cta(Loc.t("finish_%d" % ft), Color("#141B29"), Color("#FFE28A") if ft == 4 else accent, Color("#94A3B8"), Vector2(108, 32))
+		fb.name = "FinishTierBtn%d" % ft
 		fb.add_theme_font_size_override("font_size", 11)
+		fin_btns.append(fb)
 		var cap_ft := ft
 		fb.pressed.connect(func():
 			big_card.set_finish_tier_live(cap_ft)
 			big_card.reveal_wave = 0.0
+			apply_fin_active.call(cap_ft)
 		)
 		fin_row.add_child(fb)
+	apply_fin_active.call(start_fin)
 	right_col.add_child(fin_row)
 
 	# Full Lore & Tactical Stats Panel
@@ -981,7 +1016,7 @@ func show_collector_inspector(legend_id: String, binder: BinderStore, legend_def
 	var el_s := Loc.element_name(String(ldef.get("tag", "")))
 	var ult_s := Loc.legend_ult_name(legend_id, String(ldef.get("overclock_ult", "")))
 	var h_line := ("\n[color=#FFE28A][b]%s[/b] %s (+%d ATK / +%d DEF)[/color]" % [
-		Loc.t("insp_heirloom_lbl"), String(heirloom["battle_mark"]), int(heirloom["bonus_atk"]), int(heirloom["bonus_def"])
+		Loc.t("insp_heirloom_lbl"), Loc.format_battle_mark(String(heirloom["battle_mark"])), int(heirloom["bonus_atk"]), int(heirloom["bonus_def"])
 	]) if not heirloom.is_empty() else ""
 
 	rtl.text = (
@@ -1014,6 +1049,15 @@ func _close_binder_return() -> void:
 		show_title_screen()
 	elif _return_screen_after_binder == ScreenId.PAUSE:
 		show_pause_menu()
+	elif _return_screen_after_binder == ScreenId.END and not _last_end_screen_args.is_empty():
+		show_end_screen(
+			bool(_last_end_screen_args["victory"]),
+			_last_end_screen_args["telemetry"] as Dictionary,
+			_last_end_screen_args["mvp_candidates"] as Array[Dictionary],
+			bool(_last_end_screen_args["engraved_done"])
+		)
+	elif _return_screen_after_binder == ScreenId.NONE:
+		hud_modal_closed.emit()
 	else:
 		resume_requested.emit()
 
@@ -1309,7 +1353,7 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 			"title": "2. TRƯỢT BÀN ĐÁ & KÉO QUÁI" if is_vi else "2. TECTONIC SHIFT & DRAG",
 			"col": ShiftwardTheme.COL_TEAL,
 			"lid": "L04",
-			"body": "Kéo BẤT KỲ thẻ nào lên Ray Trượt <> hoặc Xoay 2x2 ngay giữa trận! Khi hàng đá trượt, Tiên Phong KÉO LUÔN CẢ BẦY QUÁI đang ghìm vào vùng Quá Tải!" if is_vi else "Drop ANY card onto a teal Rail <> or 2x2 Pivot mid-wave! Sliding slabs DRAG pinned foes alongside your Vanguards straight into Overclock killzones!",
+			"body": "Kéo thẻ vào Ray Trượt tương ứng (Ray Hàng <> hoặc Xoay 2x2; riêng VESPERA trượt TỰ DO!) ngay giữa trận! Khi hàng đá trượt, Tiên Phong KÉO LUÔN CẢ BẦY QUÁI đang ghìm vào vùng Quá Tải!" if is_vi else "Drop a card onto its matching Shift rail (Row <> or 2x2 Pivot; VESPERA fits ANY!) mid-wave! Sliding slabs DRAG pinned foes alongside your Vanguards straight into Overclock killzones!",
 		},
 		{
 			"title": "3. QUÁ TẢI x3-6 & DI SẢN 24K" if is_vi else "3. OVERCLOCK x3-6 & 24K HEIRLOOM",
@@ -1380,7 +1424,7 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 		if _return_screen_after_help == ScreenId.PAUSE:
 			show_pause_menu()
 		elif _return_screen_after_help == ScreenId.NONE:
-			resume_requested.emit()
+			hud_modal_closed.emit()
 		else:
 			show_title_screen()
 	)
@@ -1467,6 +1511,12 @@ func show_relic_offer(relic_ids: Array[String], relic_defs: Dictionary) -> void:
 
 func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array[Dictionary] = [], engraved_done: bool = false) -> void:
 	_clear_root()
+	_last_end_screen_args = {
+		"victory": victory,
+		"telemetry": telemetry.duplicate(true),
+		"mvp_candidates": mvp_candidates.duplicate(true),
+		"engraved_done": engraved_done,
+	}
 	current_screen = ScreenId.END
 	visible = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1595,9 +1645,10 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 	btn_row.add_child(again_btn)
 
 	var binder_btn := _make_cta(Loc.t("btn_binder"), Color("#201438"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(228, 42))
+	binder_btn.name = "VictoryOpenBinderBtn"
 	binder_btn.add_theme_font_size_override("font_size", 11)
 	binder_btn.pressed.connect(func():
-		_return_screen_after_binder = ScreenId.TITLE
+		_return_screen_after_binder = ScreenId.END
 		open_binder_requested.emit()
 	)
 	btn_row.add_child(binder_btn)
