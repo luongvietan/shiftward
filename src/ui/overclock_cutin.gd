@@ -5,6 +5,7 @@ extends Control
 ## without blocking player input (mouse_filter = IGNORE).
 
 const RelightHoloShader = preload("res://src/shaders/relight_holo_card.gdshader")
+const FrameFoilShader = preload("res://src/shaders/card_frame_foil.gdshader")
 const TOTAL_DURATION: float = 0.52 # 0.08s slam-in + 0.32s full holo sweep + 0.12s dissolve
 
 var _active: bool = false
@@ -18,6 +19,7 @@ var _mult_text: String = "x3.0"
 var _portrait: TextureRect
 var _frame_overlay: TextureRect
 var _holo_mat: ShaderMaterial
+var _frame_mat: ShaderMaterial
 var _font_bold: Font
 var _font_reg: Font
 
@@ -44,7 +46,9 @@ func _ready() -> void:
 	_frame_overlay.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_frame_overlay.stretch_mode = TextureRect.STRETCH_SCALE
 	_frame_overlay.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_frame_overlay.material = null
+	_frame_mat = ShaderMaterial.new()
+	_frame_mat.shader = FrameFoilShader
+	_frame_overlay.material = _frame_mat
 	add_child(_frame_overlay)
 
 
@@ -75,11 +79,18 @@ func trigger_cutin(payload: Dictionary) -> void:
 		_holo_mat.set_shader_parameter("foil_strength", 0.96)
 		_holo_mat.set_shader_parameter("aspect_ratio", CardWidget.CARD_ASPECT)
 		_holo_mat.set_shader_parameter("corner_radius", 0.036)
+		_holo_mat.set_shader_parameter("perspective_amt", 0.12)
 		_holo_mat.set_shader_parameter("debug_mode", 0)
 		_holo_mat.set_shader_parameter("rim_color", Vector3(_accent.r, _accent.g, _accent.b))
 		var ftex := ArtRegistry.get_legend_frame(lid)
 		_frame_overlay.texture = ftex
 		_frame_overlay.visible = (ftex != null)
+		if _frame_mat != null:
+			_frame_mat.set_shader_parameter("finish_tier", fin)
+			_frame_mat.set_shader_parameter("foil_strength", 0.96)
+			_frame_mat.set_shader_parameter("aspect_ratio", CardWidget.CARD_ASPECT)
+			_frame_mat.set_shader_parameter("perspective_amt", 0.12)
+			_frame_mat.set_shader_parameter("rim_color", Vector3(_accent.r, _accent.g, _accent.b))
 	else:
 		_portrait.visible = false
 		_frame_overlay.visible = false
@@ -127,6 +138,8 @@ func _update_layout_and_shader() -> void:
 		_holo_mat.set_shader_parameter("tilt", Vector2(tx, ty))
 		_holo_mat.set_shader_parameter("light_pos_xy", Vector2(0.42 + tx * 0.60, -0.45 - ty * 0.50))
 		_holo_mat.set_shader_parameter("wave_pos", t * 1.28)
+		if _frame_mat != null:
+			_frame_mat.set_shader_parameter("tilt", Vector2(tx, ty))
 
 
 func _draw() -> void:

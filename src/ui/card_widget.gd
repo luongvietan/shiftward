@@ -14,6 +14,7 @@ signal card_drag_started(card_uid: int)
 signal card_hovered(card_uid: int, is_hovering: bool)
 
 const RelightHoloShader = preload("res://src/shaders/relight_holo_card.gdshader")
+const FrameFoilShader = preload("res://src/shaders/card_frame_foil.gdshader")
 const LegacyFoilShader = preload("res://src/shaders/card_tilt3d.gdshader")
 
 # Exact physical TCG card slab ratio matching calibrated 512x727 (0.7045) G-Buffers!
@@ -63,6 +64,7 @@ var _hover_tilt: Vector2 = Vector2.ZERO
 var _art_view: TextureRect
 var _frame_view: TextureRect
 var _holo_mat: ShaderMaterial
+var _frame_mat: ShaderMaterial
 var _using_holo_gbuffer: bool = false
 var _fallback_foil: ColorRect
 var _fallback_mat: ShaderMaterial
@@ -97,14 +99,16 @@ func _ready() -> void:
 	_art_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	add_child(_art_view)
 
-	# 2. Layer 2 (Top): Razor-Sharp Independent Vector-Coded Static Frame Overlay (ZERO shader effects!)
+	# 2. Layer 2 (Top): Sculpted Nano Banana 3 Frame + 4x Code-Gen Text with Synchronized 3D Tilt & Gold Filigree Sparkle!
 	_frame_view = TextureRect.new()
 	_frame_view.name = "StaticCardFrame"
 	_frame_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_frame_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_frame_view.stretch_mode = TextureRect.STRETCH_SCALE
 	_frame_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_frame_view.material = null
+	_frame_mat = ShaderMaterial.new()
+	_frame_mat.shader = FrameFoilShader
+	_frame_view.material = _frame_mat
 	_frame_view.visible = false
 	add_child(_frame_view)
 
@@ -225,6 +229,7 @@ func _bind_art_material() -> void:
 		_holo_mat.set_shader_parameter("rim_color", Vector3(ac.r, ac.g, ac.b))
 		_holo_mat.set_shader_parameter("aspect_ratio", CARD_ASPECT)
 		_holo_mat.set_shader_parameter("corner_radius", 0.036)
+		_holo_mat.set_shader_parameter("perspective_amt", 0.18 if showcase_mode else 0.12)
 		_holo_mat.set_shader_parameter("debug_mode", debug_mode)
 		_holo_mat.set_shader_parameter("reveal_amount", 1.0)
 		_art_view.material = _holo_mat
@@ -232,6 +237,12 @@ func _bind_art_material() -> void:
 			var ftex := ArtRegistry.get_legend_frame(card_id)
 			_frame_view.texture = ftex
 			_frame_view.visible = (ftex != null) and not show_card_back
+			if _frame_mat != null:
+				_frame_mat.set_shader_parameter("rim_color", Vector3(ac.r, ac.g, ac.b))
+				_frame_mat.set_shader_parameter("finish_tier", finish_tier)
+				_frame_mat.set_shader_parameter("aspect_ratio", CARD_ASPECT)
+				_frame_mat.set_shader_parameter("perspective_amt", 0.18 if showcase_mode else 0.12)
+				_frame_mat.set_shader_parameter("foil_strength", 0.88 if showcase_mode else 0.68)
 		_fallback_foil.visible = false
 	else:
 		_using_holo_gbuffer = false
@@ -283,14 +294,22 @@ func _process(delta: float) -> void:
 	if _using_holo_gbuffer and _holo_mat != null:
 		var tx := clampf(_hover_tilt.x + custom_light_offset.x, -1.25, 1.25)
 		var ty := clampf(_hover_tilt.y + custom_light_offset.y, -1.25, 1.25)
-		# Bind exact uniform names from relight_holo_card.gdshader!
+		var p_amt := 0.20 if (showcase_mode or is_hovered or is_selected) else 0.11
+		var f_str := 0.90 if (is_hovered or is_selected or showcase_mode) else 0.65
+		# Synchronize 3D mouse-tilt & foil across BOTH Layer 1 (Character Holo) and Layer 2 (Sculpted Gold Frame)!
 		_holo_mat.set_shader_parameter("tilt", Vector2(tx, ty))
 		_holo_mat.set_shader_parameter("light_pos_xy", Vector2(0.42 + tx * 0.55, -0.45 - ty * 0.55))
 		_holo_mat.set_shader_parameter("finish_tier", finish_tier)
-		_holo_mat.set_shader_parameter("foil_strength", 0.88 if (is_hovered or is_selected or showcase_mode) else 0.62)
+		_holo_mat.set_shader_parameter("foil_strength", f_str)
 		_holo_mat.set_shader_parameter("wave_pos", reveal_wave)
 		_holo_mat.set_shader_parameter("depth_amp", 0.064 if showcase_mode else 0.044)
+		_holo_mat.set_shader_parameter("perspective_amt", p_amt)
 		_holo_mat.set_shader_parameter("debug_mode", debug_mode)
+		if _frame_mat != null:
+			_frame_mat.set_shader_parameter("tilt", Vector2(tx, ty))
+			_frame_mat.set_shader_parameter("finish_tier", finish_tier)
+			_frame_mat.set_shader_parameter("foil_strength", f_str)
+			_frame_mat.set_shader_parameter("perspective_amt", p_amt)
 	elif _fallback_mat != null:
 		_fallback_mat.set_shader_parameter("tilt_x", _hover_tilt.x)
 		_fallback_mat.set_shader_parameter("tilt_y", _hover_tilt.y)
@@ -394,19 +413,37 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 			_draw_rounded_border(c, Rect2(Vector2(-1.5, -1.5), s + Vector2(3.0, 3.0)), Color(rim_col.r, rim_col.g, rim_col.b, 0.95), maxf(2.4, 2.6 * sc), corner_px + 1.5)
 			_draw_rounded_border(c, Rect2(Vector2(-3.5, -3.5), s + Vector2(7.0, 7.0)), Color(rim_col.r, rim_col.g, rim_col.b, 0.30), maxf(1.5, 2.0 * sc), corner_px + 3.5)
 
-		# 2. SWIFT Seal Cost Discount Gem Override (ONLY when energy cost is modified in-run!)
+		# 2. SWIFT Seal Cost Discount Gem Override (faceted emerald hex nested inside sculpted gold bezel!)
 		if seal_id == "SWIFT":
 			var base_cost := int(card_def.get("energy_cost", 1))
 			var eff_cost := maxi(0, base_cost - 1)
-			var gem_c := Vector2(s.x * 0.136, s.y * 0.100)
-			var gem_r := maxf(8.5, 10.5 * sc)
-			c.draw_circle(gem_c, gem_r, Color("#10B981"))
-			c.draw_arc(gem_c, gem_r, 0.0, TAU, 18, Color("#A7F3D0"), maxf(1.4, 1.5 * sc), true)
-			var f_c := maxi(10, int(round(12.0 * sc)))
+			var gem_c := Vector2(s.x * 0.190, s.y * 0.136)
+			var rx := s.x * 0.054
+			var ry := s.y * 0.042
+			var hex_pts := PackedVector2Array([
+				gem_c + Vector2(0.0, -ry),
+				gem_c + Vector2(rx * 0.92, -ry * 0.50),
+				gem_c + Vector2(rx * 0.92, ry * 0.50),
+				gem_c + Vector2(0.0, ry),
+				gem_c + Vector2(-rx * 0.92, ry * 0.50),
+				gem_c + Vector2(-rx * 0.92, -ry * 0.50),
+			])
+			c.draw_colored_polygon(hex_pts, Color("#0E9F6E"))
+			var hi_pts := PackedVector2Array([
+				gem_c + Vector2(0.0, -ry * 0.88),
+				gem_c + Vector2(rx * 0.80, -ry * 0.42),
+				gem_c + Vector2(0.0, 0.0),
+				gem_c + Vector2(-rx * 0.80, -ry * 0.42),
+			])
+			c.draw_colored_polygon(hi_pts, Color("#34D399", 0.55))
+			var ring_pts := PackedVector2Array(hex_pts)
+			ring_pts.append(hex_pts[0])
+			c.draw_polyline(ring_pts, Color("#A7F3D0", 0.92), maxf(1.0, 1.15 * sc), true)
+			var f_c := maxi(10, int(round(11.5 * sc)))
 			var csz := _font_bold.get_string_size(str(eff_cost), HORIZONTAL_ALIGNMENT_CENTER, -1, f_c)
-			c.draw_string(_font_bold, gem_c + Vector2(-csz.x * 0.5, csz.y * 0.34), str(eff_cost), HORIZONTAL_ALIGNMENT_LEFT, -1, f_c, Color("#05140E"))
+			c.draw_string(_font_bold, gem_c + Vector2(-csz.x * 0.5, csz.y * 0.34), str(eff_cost), HORIZONTAL_ALIGNMENT_LEFT, -1, f_c, Color("#F8FFF8"))
 
-		# 3. Dynamic In-Run Tectonic Seal Jewel Chip (neatly tucked under top-right Rarity stamp!)
+		# 3. Dynamic In-Run Tectonic Seal Jewel Chip (tucked neatly top-right of art window!)
 		if seal_id != "":
 			var scol := _seal_color(seal_id)
 			var f_s := maxi(7, int(round((7.0 if seal_id.length() >= 8 else 7.8) * sc)))
@@ -414,7 +451,7 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 			var pad_x := 4.5 * sc
 			var chip_h := 12.5 * sc
 			var chip_w := ssz.x + pad_x * 2.0
-			var sp := Vector2(s.x - chip_w - 8.5 * sc, s.y * 0.156)
+			var sp := Vector2(s.x - chip_w - 14.0 * sc, s.y * 0.172)
 			c.draw_rect(Rect2(sp, Vector2(chip_w, chip_h)), Color(0.04, 0.06, 0.11, 0.90))
 			c.draw_rect(Rect2(sp, Vector2(chip_w, chip_h)), scol, false, maxf(1.0, 1.1 * sc))
 			c.draw_string(_font_bold, sp + Vector2(pad_x, chip_h * 0.76), seal_id, HORIZONTAL_ALIGNMENT_LEFT, -1, f_s, scol)
@@ -426,20 +463,20 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 			var f_lv := maxi(8, int(round(8.0 * sc)))
 			var lv_sz := _font_bold.get_string_size(lv_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_lv)
 			var lv_w := lv_sz.x + 10.0 * sc
-			var lv_y := s.y * 0.156 + (15.0 * sc if seal_id != "" else 0.0)
-			var lp := Vector2(s.x - lv_w - 8.5 * sc, lv_y)
+			var lv_y := s.y * 0.172 + (15.0 * sc if seal_id != "" else 0.0)
+			var lp := Vector2(s.x - lv_w - 14.0 * sc, lv_y)
 			c.draw_rect(Rect2(lp, Vector2(lv_w, 13.0 * sc)), Color(0.06, 0.04, 0.12, 0.92))
 			c.draw_rect(Rect2(lp, Vector2(lv_w, 13.0 * sc)), lv_col, false, 1.0)
 			c.draw_string(_font_bold, lp + Vector2(5.0 * sc, 10.0 * sc), lv_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_lv, lv_col)
 
-		# 5. Engraved 24K Heirloom Trophy Ribbon OR Stat Buff Pill (ONLY if engraved / buffed!)
+		# 5. Engraved 24K Heirloom Trophy Ribbon OR Stat Buff Pill (sits cleanly at bottom of art window!)
 		var bonus_a := int(card_inst.get("bonus_atk", 0))
 		var bonus_d := int(card_inst.get("bonus_def", 0))
 		if battle_mark != "":
 			var f_bm := maxi(7, int(round(7.6 * sc)))
 			var bmsz := _font_bold.get_string_size("★ " + battle_mark, HORIZONTAL_ALIGNMENT_CENTER, -1, f_bm)
-			var bw_box := minf(s.x - 14.0 * sc, bmsz.x + 12.0 * sc)
-			var bp := Vector2((s.x - bw_box) * 0.5, s.y * 0.785)
+			var bw_box := minf(s.x - 24.0 * sc, bmsz.x + 12.0 * sc)
+			var bp := Vector2((s.x - bw_box) * 0.5, s.y * 0.656)
 			c.draw_rect(Rect2(bp, Vector2(bw_box, 13.5 * sc)), Color(0.10, 0.08, 0.02, 0.92))
 			c.draw_rect(Rect2(bp, Vector2(bw_box, 13.5 * sc)), COL_GOLD_24K, false, 1.0)
 			c.draw_string(_font_bold, Vector2((s.x - bmsz.x) * 0.5, bp.y + 10.2 * sc), "★ " + battle_mark, HORIZONTAL_ALIGNMENT_LEFT, -1, f_bm, COL_GOLD_24K)
@@ -447,7 +484,7 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 			var b_txt := "+%d ATK / +%d DEF" % [bonus_a, bonus_d]
 			var f_bu := maxi(7, int(round(7.2 * sc)))
 			var busz := _font_bold.get_string_size(b_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, f_bu)
-			var bp := Vector2((s.x - busz.x - 10.0 * sc) * 0.5, s.y * 0.785)
+			var bp := Vector2((s.x - busz.x - 10.0 * sc) * 0.5, s.y * 0.658)
 			c.draw_rect(Rect2(bp, Vector2(busz.x + 10.0 * sc, 12.5 * sc)), Color(0.04, 0.08, 0.12, 0.88))
 			c.draw_rect(Rect2(bp, Vector2(busz.x + 10.0 * sc, 12.5 * sc)), COL_TEAL, false, 1.0)
 			c.draw_string(_font_bold, bp + Vector2(5.0 * sc, 9.6 * sc), b_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_bu, COL_TEAL)

@@ -35,7 +35,34 @@ uniform float reveal_amount = 1.0;                // 0 = flat 2D, 1 = full 3D re
 uniform float wave_pos = -0.5;                    // Awakening scanline sweep (-0.4..1.5)
 uniform float aspect_ratio = 0.7045;              // Physical card slab aspect (512 / 727)
 uniform float corner_radius = 0.036;              // Anti-aliased rounded TCG slab corner radius
+uniform float perspective_amt = 0.16;             // Synchronized 3D planar mouse-tilt radians (matches card_frame_foil!)
 uniform int debug_mode = 0;                       // 0=Final 3D, 1=2D|3D Compare Split, 2=Clay Sculpt Relight
+
+// Exact 3D planar card perspective projection (1:1 lockstep with card_frame_foil.gdshader!)
+vec2 tilt_uv_3d(vec2 uv, vec2 t_in, float max_rad, float aspect) {
+	if (max_rad < 0.001) {
+		return uv;
+	}
+	vec2 p = uv * 2.0 - 1.0;
+	p *= 1.04;
+	float ax = clamp(t_in.x, -1.15, 1.15) * max_rad;
+	float ay = clamp(-t_in.y, -1.15, 1.15) * max_rad;
+	float cx = cos(ax), sx = sin(ax);
+	float cy = cos(ay), sy = sin(ay);
+	float cam_z = 3.6;
+	vec3 ro = vec3(0.0, 0.0, cam_z);
+	vec3 rd = normalize(vec3(p.x * aspect, p.y, -cam_z));
+	vec3 bx = vec3(cx, 0.0, -sx);
+	vec3 by = vec3(sx * sy, cy, cx * sy);
+	vec3 bn = normalize(cross(bx, by));
+	float denom = dot(rd, bn);
+	if (abs(denom) < 0.001) {
+		return vec2(-2.0);
+	}
+	float dist_hit = -dot(ro, bn) / denom;
+	vec3 hit = ro + rd * dist_hit;
+	return vec2(dot(hit, bx) / max(aspect, 0.01), dot(hit, by)) * 0.5 + 0.5;
+}
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -202,7 +229,10 @@ float sar_micro_etch(vec2 uv, float depth, vec2 n_xy, float aspect, vec2 t_vec) 
 }
 
 void fragment() {
-	vec2 base_uv = UV;
+	vec2 base_uv = tilt_uv_3d(UV, tilt, perspective_amt, aspect_ratio);
+	if (base_uv.x < 0.0 || base_uv.x > 1.0 || base_uv.y < 0.0 || base_uv.y > 1.0) {
+		discard;
+	}
 	// Anti-aliased rounded TCG slab corner clip
 	float slab_sdf = rounded_card_sdf(base_uv, aspect_ratio, corner_radius);
 	float slab_alpha = 1.0 - smoothstep(-0.004, 0.002, slab_sdf);
