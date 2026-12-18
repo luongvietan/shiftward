@@ -1,13 +1,27 @@
 class_name OverlaysUI
 extends Control
-## Modal Overlays & Nested Keyword Tooltip Renderer for SHIFTWARD Prototype v0.1:
-## 1. Draft 1-of-3 Card Overlay (+ Skip for +2 HP & +15g)
-## 2. Wave 3 Relic 1-of-3 Choice Overlay
-## 3. Victory / Defeat Scorecard Overlay (1-click Play Again + Live Telemetry + Copy JSON)
+## Unified Responsive Screen Stack & Modal Overlays for SHIFTWARD v0.2
+## (per awesome-gamedev-agent-skills / game-ui-ux & godot-ui-control):
+## - True Full-Rect responsive anchoring across 1280x720, 1280x800, and 1536x720 Ultrawide
+## - Illustrated Title Screen (featuring Nano Banana 3 key_art_title.png)
+## - Pause / Accessibility Settings Modal (Slow-Mo, Shake, Audio, Resume, Restart, Title)
+## - Visual Illustrated How-To-Play Guide (3-step tectonic breakdown with painted thumbnails)
+## - Illustrated 1-of-3 Dual-Cast Card Draft Overlay
+## - Relic Vault 1-of-3 Overlay
+## - Victory / Defeat Telemetry Scorecard Overlay
+## - Automatic grab_focus() on every screen open for keyboard/gamepad accessibility!
 
+signal start_campaign_requested()
+signal resume_requested()
+signal restart_requested()
+signal return_to_title_requested()
 signal draft_chosen(card_id: String)
 signal relic_chosen(relic_id: String)
-signal play_again_requested()
+signal slowmo_cycle_requested()
+signal shake_toggle_requested()
+signal mute_toggle_requested()
+
+enum ScreenId { NONE = 0, TITLE = 1, PAUSE = 2, HOW_TO_PLAY = 3, DRAFT = 4, RELIC = 5, END = 6 }
 
 const KEYWORD_GLOSSARY: Dictionary = {
 	"Overclock": "[color=#FF9E2C][b]OVERCLOCK[/b][/color]: Shift a slab so 3 adjacent towers have 3 distinct tags (Line or L) -> [b]x3.0 DMG[/b] (+0.5x per extra tower) + [b]+45% Armor Pierce[/b] + Seismic Pulse for 4s!",
@@ -17,14 +31,20 @@ const KEYWORD_GLOSSARY: Dictionary = {
 	"Shock": "[color=#00F0FF][b]SHOCK[/b][/color]: +20% DMG taken from Chain Lightning and Overclocked attacks.",
 	"Oil": "[color=#D48C46][b]OIL SLAB[/b][/color]: Enemies walking over Oil take +35% PYRO damage for 3.5s.",
 	"Haste": "[color=#F4C430][b]HASTE SLAB[/b][/color]: Tower standing on this slab gains +28% Attack Speed.",
-	"Heated": "[color=#FF7043][b]HEATED AXIS[/b][/color]: Sliding the same row twice costs +1 Energy (2x = Overheated, +2 Energy). Cools each wave.",
+	"Heated": "[color=#FF7043][b]HEATED AXIS[/b][/color]: Sliding the same row twice costs +1 Energy (2x = Overheated, Locked). Cools each wave.",
 	"Anchor": "[color=#D4A446][b]ANCHOR[/b][/color]: Fixed obsidian keystone row/slab that never shifts.",
 }
 
+var current_screen: int = ScreenId.NONE
+var _return_screen_after_help: int = ScreenId.TITLE
 var _backdrop: ColorRect
-var _modal_box: PanelContainer
-var _modal_vbox: VBoxContainer
+var _root_container: Control
 var _last_telemetry_json: String = ""
+
+# Live setting labels mirrored into Title / Pause menus
+var setting_slowmo_label: String = "Slow-Mo: 0.25x"
+var setting_shake_label: String = "Screen Shake: ON"
+var setting_mute_label: String = "Audio SFX: ON"
 
 
 static func extract_keywords_bbcode(text: String) -> String:
@@ -36,228 +56,543 @@ static func extract_keywords_bbcode(text: String) -> String:
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_TOP_LEFT)
-	position = Vector2.ZERO
-	size = Vector2(1280, 720)
-	z_index = 200
+	theme = ShiftwardTheme.build_theme()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
 
 	_backdrop = ColorRect.new()
-	_backdrop.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_backdrop.position = Vector2.ZERO
-	_backdrop.size = Vector2(1280, 720)
-	_backdrop.color = Color(0.03, 0.04, 0.07, 0.88)
+	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_backdrop.color = Color(0.03, 0.04, 0.07, 0.86)
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_backdrop)
 
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	center.position = Vector2.ZERO
-	center.size = Vector2(1280, 720)
-	add_child(center)
-
-	_modal_box = PanelContainer.new()
-	_modal_box.custom_minimum_size = Vector2(720, 420)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#131822")
-	sb.border_color = Color("#FF9E2C")
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(8)
-	sb.set_content_margin_all(24)
-	_modal_box.add_theme_stylebox_override("panel", sb)
-	center.add_child(_modal_box)
-
-	_modal_vbox = VBoxContainer.new()
-	_modal_vbox.add_theme_constant_override("separation", 16)
-	_modal_box.add_child(_modal_vbox)
+	_root_container = Control.new()
+	_root_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_root_container)
 
 
 func hide_overlay() -> void:
+	current_screen = ScreenId.NONE
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_clear_modal()
+	_clear_root()
 
 
-func _clear_modal() -> void:
-	for ch in _modal_vbox.get_children():
+func _clear_root() -> void:
+	for ch in _root_container.get_children():
 		ch.queue_free()
 
 
-func _make_styled_btn(text: String, bg: Color, border: Color, txt_col: Color = Color("#EDF2F7"), min_sz: Vector2 = Vector2(180, 42)) -> Button:
+func _make_cta(text: String, bg: Color, border: Color, txt_col: Color = Color("#0E1117"), min_sz: Vector2 = Vector2(210, 42)) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = min_sz
-	var st := StyleBoxFlat.new()
-	st.bg_color = bg
-	st.border_color = border
-	st.set_border_width_all(2)
-	st.set_corner_radius_all(5)
-	var hov := st.duplicate()
-	hov.bg_color = bg.lightened(0.14)
-	var prs := st.duplicate()
-	prs.bg_color = bg.darkened(0.12)
-	b.add_theme_stylebox_override("normal", st)
-	b.add_theme_stylebox_override("hover", hov)
-	b.add_theme_stylebox_override("pressed", prs)
+	b.focus_mode = Control.FOCUS_ALL
+	var styles := ShiftwardTheme.make_cta_button_styles(bg, border)
+	for k in styles.keys():
+		b.add_theme_stylebox_override(k, styles[k])
 	b.add_theme_color_override("font_color", txt_col)
 	b.add_theme_color_override("font_hover_color", txt_col)
+	b.add_theme_color_override("font_focus_color", txt_col)
 	b.add_theme_font_size_override("font_size", 14)
 	return b
 
 
-func show_draft_offer(wave_cleared: int, card_ids: Array[String], card_defs: Dictionary) -> void:
-	_clear_modal()
+func _create_centered_modal(min_sz: Vector2, border_col: Color = ShiftwardTheme.COL_AMBER) -> VBoxContainer:
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root_container.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = min_sz
+	panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121722"), border_col, 8, 22, true))
+	center.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	panel.add_child(vb)
+	return vb
+
+
+# ==============================================================================
+# 1. ILLUSTRATED TITLE SCREEN (NANO BANANA 3 KEY ART HERO)
+# ==============================================================================
+
+func show_title_screen() -> void:
+	_clear_root()
+	current_screen = ScreenId.TITLE
 	visible = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_backdrop.color = Color(0.03, 0.04, 0.06, 1.0)
+
+	# Full-bleed Key Art Hero Illustration
+	var key_tex := ArtRegistry.get_tex("key_art_title")
+	if key_tex != null:
+		var art := TextureRect.new()
+		art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		art.texture = key_tex
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_root_container.add_child(art)
+
+	# Right-aligned smoky vignette scrim for crisp WCAG AA menu legibility
+	var scrim := ColorRect.new()
+	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scrim.color = Color(0.04, 0.06, 0.10, 0.42)
+	scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root_container.add_child(scrim)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_right", 52)
+	margin.add_theme_constant_override("margin_left", 52)
+	margin.add_theme_constant_override("margin_top", 36)
+	margin.add_theme_constant_override("margin_bottom", 36)
+	_root_container.add_child(margin)
+
+	var hbox := HBoxContainer.new()
+	margin.add_child(hbox)
+
+	# Left Bottom Badge (Key Art breathes freely on the left 60%!)
+	var left_vb := VBoxContainer.new()
+	left_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_vb.alignment = BoxContainer.ALIGNMENT_END
+	hbox.add_child(left_vb)
+
+	var badge := Label.new()
+	badge.text = "PLAYABLE PROTOTYPE v0.2  |  5 WAVES + MINI-BOSS  |  12 DUAL-CAST CARDS"
+	badge.add_theme_color_override("font_color", Color("#CBD5E1"))
+	badge.add_theme_font_size_override("font_size", 12)
+	left_vb.add_child(badge)
+
+	# Right Floating Obsidian Command Card
+	var right_center := CenterContainer.new()
+	hbox.add_child(right_center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(390, 440)
+	card.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.08, 0.13, 0.92), ShiftwardTheme.COL_BRASS, 10, 28, true))
+	right_center.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	card.add_child(vb)
+
+	var kicker := Label.new()
+	kicker.text = "TECTONIC DECKBUILDER TOWER DEFENSE"
+	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	kicker.add_theme_color_override("font_color", ShiftwardTheme.COL_TEAL)
+	kicker.add_theme_font_size_override("font_size", 11)
+	vb.add_child(kicker)
 
 	var title := Label.new()
-	title.text = "WAVE %d CLEARED — DRAFT 1 NEW DUAL-CAST CARD" % wave_cleared
+	title.text = "SHIFTWARD"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_color_override("font_color", Color("#FF9E2C"))
+	title.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER)
+	title.add_theme_font_size_override("font_size", 42)
+	vb.add_child(title)
+
+	var pitch := Label.new()
+	pitch.text = "Every card builds a tower OR shifts the battlefield.\nSnap 3 distinct tower tags together mid-wave to unleash Faultline Overclock x3.0!"
+	pitch.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pitch.autowrap_mode = TextServer.AUTOWRAP_WORD
+	pitch.add_theme_color_override("font_color", Color("#CBD5E1"))
+	pitch.add_theme_font_size_override("font_size", 13)
+	vb.add_child(pitch)
+
+	var sep := HSeparator.new()
+	vb.add_child(sep)
+
+	var play_btn := _make_cta("PLAY CAMPAIGN (5 WAVES)", ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(330, 50))
+	play_btn.name = "PlayCampaignButton"
+	play_btn.add_theme_font_size_override("font_size", 16)
+	play_btn.pressed.connect(func(): start_campaign_requested.emit())
+	vb.add_child(play_btn)
+
+	var help_btn := _make_cta("HOW TO PLAY (VISUAL GUIDE)", Color("#162933"), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(330, 42))
+	help_btn.pressed.connect(func(): show_how_to_play(ScreenId.TITLE))
+	vb.add_child(help_btn)
+
+	# Quick Accessibility / Audio Settings Row
+	var opt_row := HBoxContainer.new()
+	opt_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	opt_row.add_theme_constant_override("separation", 8)
+	var b_slow := _make_cta(setting_slowmo_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(160, 34))
+	b_slow.add_theme_font_size_override("font_size", 11)
+	b_slow.pressed.connect(func():
+		slowmo_cycle_requested.emit()
+		b_slow.text = setting_slowmo_label
+	)
+	var b_sfx := _make_cta(setting_mute_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(160, 34))
+	b_sfx.add_theme_font_size_override("font_size", 11)
+	b_sfx.pressed.connect(func():
+		mute_toggle_requested.emit()
+		b_sfx.text = setting_mute_label
+	)
+	opt_row.add_child(b_slow)
+	opt_row.add_child(b_sfx)
+	vb.add_child(opt_row)
+
+	var foot := Label.new()
+	foot.text = "Drag or Click-to-Target  |  Space: Pause  |  Z: Undo"
+	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	foot.add_theme_color_override("font_color", ShiftwardTheme.COL_MUTED)
+	foot.add_theme_font_size_override("font_size", 11)
+	vb.add_child(foot)
+
+	# Mandatory gamepad/keyboard focus on open (game-ui-ux Pattern #4)
+	play_btn.grab_focus.call_deferred()
+
+
+# ==============================================================================
+# 2. PAUSE & ACCESSIBILITY SETTINGS MENU
+# ==============================================================================
+
+func show_pause_menu() -> void:
+	_clear_root()
+	current_screen = ScreenId.PAUSE
+	visible = true
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_backdrop.color = Color(0.03, 0.04, 0.07, 0.80)
+
+	var vb := _create_centered_modal(Vector2(420, 390), ShiftwardTheme.COL_TEAL)
+
+	var title := Label.new()
+	title.text = "TACTICAL PAUSE"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER)
+	title.add_theme_font_size_override("font_size", 24)
+	vb.add_child(title)
+
+	var resume_btn := _make_cta("RESUME BATTLE", ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(340, 44))
+	resume_btn.name = "ResumeButton"
+	resume_btn.pressed.connect(func(): resume_requested.emit())
+	vb.add_child(resume_btn)
+
+	var help_btn := _make_cta("HOW TO PLAY", Color("#162832"), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(340, 38))
+	help_btn.pressed.connect(func(): show_how_to_play(ScreenId.PAUSE))
+	vb.add_child(help_btn)
+
+	# Accessibility toggles (per game-feel Workflow #4!)
+	var b_slow := _make_cta(setting_slowmo_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(340, 36))
+	b_slow.pressed.connect(func():
+		slowmo_cycle_requested.emit()
+		b_slow.text = setting_slowmo_label
+	)
+	vb.add_child(b_slow)
+
+	var b_shk := _make_cta(setting_shake_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(340, 36))
+	b_shk.pressed.connect(func():
+		shake_toggle_requested.emit()
+		b_shk.text = setting_shake_label
+	)
+	vb.add_child(b_shk)
+
+	var b_sfx := _make_cta(setting_mute_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(340, 36))
+	b_sfx.pressed.connect(func():
+		mute_toggle_requested.emit()
+		b_sfx.text = setting_mute_label
+	)
+	vb.add_child(b_sfx)
+
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	var rst_btn := _make_cta("RESTART RUN", Color("#2B1A1E"), ShiftwardTheme.COL_DANGER, Color("#FCA5A5"), Vector2(164, 38))
+	rst_btn.pressed.connect(func(): restart_requested.emit())
+	var ttl_btn := _make_cta("TITLE SCREEN", Color("#18202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#CBD5E1"), Vector2(164, 38))
+	ttl_btn.pressed.connect(func(): return_to_title_requested.emit())
+	row.add_child(rst_btn)
+	row.add_child(ttl_btn)
+	vb.add_child(row)
+
+	resume_btn.grab_focus.call_deferred()
+
+
+# ==============================================================================
+# 3. VISUAL HOW-TO-PLAY OVERLAY (WITH PAINTED ART THUMBNAILS)
+# ==============================================================================
+
+func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
+	_clear_root()
+	_return_screen_after_help = return_to
+	current_screen = ScreenId.HOW_TO_PLAY
+	visible = true
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_backdrop.color = Color(0.03, 0.04, 0.07, 0.88)
+
+	var vb := _create_centered_modal(Vector2(780, 440), ShiftwardTheme.COL_TEAL)
+
+	var title := Label.new()
+	title.text = "HOW TO PLAY SHIFTWARD — MASTER THE FAULTLINE"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER)
 	title.add_theme_font_size_override("font_size", 22)
-	_modal_vbox.add_child(title)
+	vb.add_child(title)
+
+	var cols := HBoxContainer.new()
+	cols.alignment = BoxContainer.ALIGNMENT_CENTER
+	cols.add_theme_constant_override("separation", 16)
+	vb.add_child(cols)
+
+	var pillars := [
+		{
+			"title": "1. BUILD & MERGE (AMBER)",
+			"col": ShiftwardTheme.COL_AMBER,
+			"tex": ArtRegistry.get_tex("tower_T01"),
+			"body": "Drop any Tower card onto a raised Obsidian Slab to build. Drop an identical card onto an existing tower to MERGE it up to Lv3!"
+		},
+		{
+			"title": "2. TECTONIC SHIFT (TEAL)",
+			"col": ShiftwardTheme.COL_TEAL,
+			"tex": ArtRegistry.get_tex("card_surge"),
+			"body": "Drop ANY card onto a teal Rail Handle (<>) to slide that entire row mid-combat (or use Pivot 2x2). Auto Slow-Mo lets you preview the Ghost Path safely!"
+		},
+		{
+			"title": "3. OVERCLOCK x3.0 (GOLD)",
+			"col": ShiftwardTheme.COL_AMBER_LIGHT,
+			"tex": ArtRegistry.get_tex("card_overclock"),
+			"body": "Shift so 3 adjacent towers of 3 DIFFERENT tags form a Line or L-Triad! Triggers x3.0 DMG, +45% Armor Shred & an explosive Seismic Pulse!"
+		},
+	]
+
+	for p in pillars:
+		var box := PanelContainer.new()
+		box.custom_minimum_size = Vector2(232, 285)
+		box.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#171E2C"), p["col"], 6, 12))
+		var bvb := VBoxContainer.new()
+		bvb.add_theme_constant_override("separation", 10)
+		box.add_child(bvb)
+
+		var lbl := Label.new()
+		lbl.text = String(p["title"])
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.add_theme_color_override("font_color", p["col"])
+		lbl.add_theme_font_size_override("font_size", 13)
+		bvb.add_child(lbl)
+
+		if p["tex"] != null:
+			var tr := TextureRect.new()
+			tr.texture = p["tex"]
+			tr.custom_minimum_size = Vector2(204, 112)
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			bvb.add_child(tr)
+
+		var desc := Label.new()
+		desc.text = String(p["body"])
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD
+		desc.add_theme_color_override("font_color", Color("#E2E8F0"))
+		desc.add_theme_font_size_override("font_size", 12)
+		bvb.add_child(desc)
+		cols.add_child(box)
+
+	var back_row := HBoxContainer.new()
+	back_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var back_btn := _make_cta("GOT IT — BACK", ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(220, 42))
+	back_btn.pressed.connect(func():
+		if _return_screen_after_help == ScreenId.PAUSE:
+			show_pause_menu()
+		else:
+			show_title_screen()
+	)
+	back_row.add_child(back_btn)
+	vb.add_child(back_row)
+	back_btn.grab_focus.call_deferred()
+
+
+# ==============================================================================
+# 4. ILLUSTRATED DRAFT 1-OF-3 CARD OVERLAY
+# ==============================================================================
+
+func show_draft_offer(wave_cleared: int, card_ids: Array[String], card_defs: Dictionary) -> void:
+	_clear_root()
+	current_screen = ScreenId.DRAFT
+	visible = true
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_backdrop.color = Color(0.03, 0.04, 0.07, 0.86)
+
+	var vb := _create_centered_modal(Vector2(760, 460), ShiftwardTheme.COL_AMBER)
+
+	var title := Label.new()
+	title.text = "WAVE %d CLEARED — DRAFT 1 DUAL-CAST CARD" % wave_cleared
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER)
+	title.add_theme_font_size_override("font_size", 22)
+	vb.add_child(title)
 
 	var sub := Label.new()
 	sub.text = "Every card works BOTH ways: drop on a Slab to Build/Cast, or drop on a teal Rail <> to Tectonic Shift!"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_color_override("font_color", Color("#A8B4C4"))
 	sub.add_theme_font_size_override("font_size", 13)
-	_modal_vbox.add_child(sub)
+	vb.add_child(sub)
 
 	var hbox := HBoxContainer.new()
 	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.add_theme_constant_override("separation", 20)
-	_modal_vbox.add_child(hbox)
+	hbox.add_theme_constant_override("separation", 18)
+	vb.add_child(hbox)
 
+	var first_btn: Button = null
 	for cid in card_ids:
 		var cdef: Dictionary = card_defs[cid]
 		var panel := PanelContainer.new()
-		panel.custom_minimum_size = Vector2(210, 265)
-		var ps := StyleBoxFlat.new()
-		ps.bg_color = Color("#1A212E")
-		ps.border_color = Color(String(cdef.get("color", "#FF9E2C")))
-		ps.set_border_width_all(2)
-		ps.set_corner_radius_all(6)
-		ps.set_content_margin_all(12)
-		panel.add_theme_stylebox_override("panel", ps)
+		panel.custom_minimum_size = Vector2(222, 312)
+		var border_col := ShiftwardTheme.COL_AMBER if String(cdef.get("category", "")) == "TOWER" else ShiftwardTheme.COL_TEAL
+		panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#182030"), border_col, 7, 12, true))
 
-		var vb := VBoxContainer.new()
-		vb.add_theme_constant_override("separation", 8)
-		panel.add_child(vb)
+		var cvb := VBoxContainer.new()
+		cvb.add_theme_constant_override("separation", 7)
+		panel.add_child(cvb)
 
 		var hdr := Label.new()
 		hdr.text = "[%dE] %s" % [int(cdef["energy_cost"]), String(cdef["name"])]
-		hdr.add_theme_color_override("font_color", Color("#FFF2C2"))
-		hdr.add_theme_font_size_override("font_size", 15)
-		vb.add_child(hdr)
+		hdr.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER_LIGHT)
+		hdr.add_theme_font_size_override("font_size", 14)
+		cvb.add_child(hdr)
+
+		# Hand-painted Nano Banana 3 Artwork Preview!
+		var art_tex := ArtRegistry.get_card_art(cdef)
+		if art_tex != null:
+			var art_box := PanelContainer.new()
+			art_box.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#0D1119"), ShiftwardTheme.COL_BRASS_DIM, 4, 2))
+			var tr := TextureRect.new()
+			tr.texture = art_tex
+			tr.custom_minimum_size = Vector2(190, 92)
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED if ArtRegistry.is_card_art_sprite(cdef) else TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			art_box.add_child(tr)
+			cvb.add_child(art_box)
 
 		var b_lbl := Label.new()
 		b_lbl.text = "BUILD / CAST:\n" + String(cdef.get("build_desc", ""))
 		b_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
 		b_lbl.add_theme_color_override("font_color", Color("#FFD599"))
-		b_lbl.add_theme_font_size_override("font_size", 12)
+		b_lbl.add_theme_font_size_override("font_size", 11)
 		b_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		vb.add_child(b_lbl)
+		cvb.add_child(b_lbl)
 
 		var s_lbl := Label.new()
 		var sv := String(cdef.get("shift_vector", "ROW_SLIDE"))
 		var sv_lbl := "PIVOT 2x2" if sv == "PIVOT_2X2" else ("ROW / 2x2" if sv == "ANY" else "SLIDE ROW")
-		s_lbl.text = "SHIFT SIDE (%s):\n%s" % [sv_lbl, String(cdef.get("shift_desc", ""))]
+		s_lbl.text = "SHIFT (%s):\n%s" % [sv_lbl, String(cdef.get("shift_desc", ""))]
 		s_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
 		s_lbl.add_theme_color_override("font_color", Color("#7BF5EA"))
-		s_lbl.add_theme_font_size_override("font_size", 12)
-		vb.add_child(s_lbl)
+		s_lbl.add_theme_font_size_override("font_size", 11)
+		cvb.add_child(s_lbl)
 
-		var pick_btn := _make_styled_btn("ADD TO DECK", Color("#FF9E2C"), Color("#FFF2C2"), Color("#0E1117"), Vector2(180, 36))
+		var pick_btn := _make_cta("ADD TO DECK", ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(194, 34))
 		var cap_id := cid
 		pick_btn.pressed.connect(func(): draft_chosen.emit(cap_id))
-		vb.add_child(pick_btn)
-
+		cvb.add_child(pick_btn)
+		if first_btn == null:
+			first_btn = pick_btn
 		hbox.add_child(panel)
 
 	var skip_row := HBoxContainer.new()
 	skip_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	var skip_btn := _make_styled_btn("SKIP DRAFT  (+2 Core HP & +15 Gold)", Color("#1D2532"), Color("#4B5B73"), Color("#DCE5F2"), Vector2(300, 38))
+	var skip_btn := _make_cta("SKIP DRAFT  (+2 Core HP & +15 Gold)", Color("#1A2332"), ShiftwardTheme.COL_SLATE_BORDER, Color("#DCE5F2"), Vector2(310, 36))
 	skip_btn.pressed.connect(func(): draft_chosen.emit("SKIP_HEAL"))
 	skip_row.add_child(skip_btn)
-	_modal_vbox.add_child(skip_row)
+	vb.add_child(skip_row)
 
+	if first_btn != null:
+		first_btn.grab_focus.call_deferred()
+
+
+# ==============================================================================
+# 5. RELIC VAULT OVERLAY
+# ==============================================================================
 
 func show_relic_offer(relic_ids: Array[String], relic_defs: Dictionary) -> void:
-	_clear_modal()
+	_clear_root()
+	current_screen = ScreenId.RELIC
 	visible = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_backdrop.color = Color(0.03, 0.04, 0.07, 0.86)
+
+	var vb := _create_centered_modal(Vector2(740, 380), ShiftwardTheme.COL_TEAL)
 
 	var title := Label.new()
 	title.text = "TECTONIC RELIC VAULT — CHOOSE 1 PERMANENT RELIC"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_color_override("font_color", Color("#2EE6D6"))
+	title.add_theme_color_override("font_color", ShiftwardTheme.COL_TEAL)
 	title.add_theme_font_size_override("font_size", 22)
-	_modal_vbox.add_child(title)
+	vb.add_child(title)
 
 	var sub := Label.new()
-	sub.text = "Wave 4 Siege & Wave 5 Mini-Boss Anchor Brute lie ahead. Empower your build!"
+	sub.text = "Wave 4 Siege & Wave 5 Mini-Boss Anchor Brute lie ahead. Empower your bastion!"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_color_override("font_color", Color("#A8B4C4"))
 	sub.add_theme_font_size_override("font_size", 13)
-	_modal_vbox.add_child(sub)
+	vb.add_child(sub)
 
 	var hbox := HBoxContainer.new()
 	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.add_theme_constant_override("separation", 20)
-	_modal_vbox.add_child(hbox)
+	hbox.add_theme_constant_override("separation", 18)
+	vb.add_child(hbox)
 
+	var first_btn: Button = null
 	for rid in relic_ids:
 		var rdef: Dictionary = relic_defs[rid]
+		var rcol := Color(String(rdef.get("color", "#2EE6D6")))
 		var panel := PanelContainer.new()
-		panel.custom_minimum_size = Vector2(210, 235)
-		var ps := StyleBoxFlat.new()
-		ps.bg_color = Color("#15202B")
-		ps.border_color = Color(String(rdef.get("color", "#2EE6D6")))
-		ps.set_border_width_all(2)
-		ps.set_corner_radius_all(6)
-		ps.set_content_margin_all(14)
-		panel.add_theme_stylebox_override("panel", ps)
+		panel.custom_minimum_size = Vector2(215, 240)
+		panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#15202E"), rcol, 7, 14, true))
 
-		var vb := VBoxContainer.new()
-		vb.add_theme_constant_override("separation", 10)
-		panel.add_child(vb)
+		var rvb := VBoxContainer.new()
+		rvb.add_theme_constant_override("separation", 10)
+		panel.add_child(rvb)
 
 		var nm := Label.new()
 		nm.text = "* " + String(rdef["name"])
-		nm.add_theme_color_override("font_color", Color(String(rdef.get("color", "#2EE6D6"))))
+		nm.add_theme_color_override("font_color", rcol)
 		nm.add_theme_font_size_override("font_size", 16)
-		vb.add_child(nm)
+		rvb.add_child(nm)
 
 		var desc := Label.new()
 		desc.text = String(rdef["desc"])
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD
-		desc.add_theme_color_override("font_color", Color("#EDF2F7"))
+		desc.add_theme_color_override("font_color", Color("#F1F5F9"))
 		desc.add_theme_font_size_override("font_size", 13)
 		desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		vb.add_child(desc)
+		rvb.add_child(desc)
 
-		var btn := _make_styled_btn("EQUIP RELIC", Color("#2EE6D6"), Color("#FFF2C2"), Color("#0E1117"), Vector2(180, 38))
+		var btn := _make_cta("EQUIP RELIC", ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(184, 38))
 		var cap_rid := rid
 		btn.pressed.connect(func(): relic_chosen.emit(cap_rid))
-		vb.add_child(btn)
-
+		rvb.add_child(btn)
+		if first_btn == null:
+			first_btn = btn
 		hbox.add_child(panel)
 
+	if first_btn != null:
+		first_btn.grab_focus.call_deferred()
+
+
+# ==============================================================================
+# 6. VICTORY / DEFEAT TELEMETRY SCORECARD
+# ==============================================================================
 
 func show_end_screen(victory: bool, telemetry: Dictionary) -> void:
-	_clear_modal()
+	_clear_root()
+	current_screen = ScreenId.END
 	visible = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_backdrop.color = Color(0.03, 0.04, 0.07, 0.88)
 	_last_telemetry_json = JSON.stringify(telemetry, "  ")
+
+	var vb := _create_centered_modal(Vector2(700, 390), ShiftwardTheme.COL_AMBER if victory else ShiftwardTheme.COL_DANGER)
 
 	var title := Label.new()
 	title.text = "CITADEL SECURED — VICTORY!" if victory else "CORE BREACHED — DEFEAT"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_color_override("font_color", Color("#FF9E2C") if victory else Color("#E63946"))
+	title.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER if victory else ShiftwardTheme.COL_DANGER)
 	title.add_theme_font_size_override("font_size", 28)
-	_modal_vbox.add_child(title)
+	vb.add_child(title)
 
 	var sub := Label.new()
 	sub.text = "Anchor Brute shattered! All 5 Waves survived." if victory else (
@@ -266,17 +601,10 @@ func show_end_screen(victory: bool, telemetry: Dictionary) -> void:
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_color_override("font_color", Color("#CBD5E1"))
 	sub.add_theme_font_size_override("font_size", 14)
-	_modal_vbox.add_child(sub)
+	vb.add_child(sub)
 
-	# Scorecard Grid
 	var grid_panel := PanelContainer.new()
-	var gs := StyleBoxFlat.new()
-	gs.bg_color = Color("#0F131B")
-	gs.border_color = Color("#2C374A")
-	gs.set_border_width_all(1)
-	gs.set_corner_radius_all(6)
-	gs.set_content_margin_all(16)
-	grid_panel.add_theme_stylebox_override("panel", gs)
+	grid_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#0D1119"), ShiftwardTheme.COL_SLATE_BORDER, 6, 16))
 
 	var builds := int(telemetry.get("build_uses", 0))
 	var shifts := int(telemetry.get("shift_uses", 0))
@@ -287,7 +615,7 @@ func show_end_screen(victory: bool, telemetry: Dictionary) -> void:
 	var stats := RichTextLabel.new()
 	stats.bbcode_enabled = true
 	stats.fit_content = true
-	stats.custom_minimum_size = Vector2(620, 145)
+	stats.custom_minimum_size = Vector2(620, 140)
 	stats.text = (
 		"[color=#FF9E2C][b]RUN TELEMETRY SCORECARD[/b][/color]\n"
 		+ "• Core HP Remaining: [b]%d / 15[/b]    |    Wave Reached: [b]%d / 5[/b]    |    Enemies Defeated: [b]%d[/b]\n"
@@ -309,20 +637,26 @@ func show_end_screen(victory: bool, telemetry: Dictionary) -> void:
 		float(telemetry.get("run_duration_sec", 0.0)),
 	]
 	grid_panel.add_child(stats)
-	_modal_vbox.add_child(grid_panel)
+	vb.add_child(grid_panel)
 
 	var btn_row := HBoxContainer.new()
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	btn_row.add_theme_constant_override("separation", 18)
+	btn_row.add_theme_constant_override("separation", 16)
 
-	var again_btn := _make_styled_btn("> PLAY AGAIN (NEW SEED)", Color("#FF9E2C"), Color("#FFF2C2"), Color("#0E1117"), Vector2(240, 44))
-	again_btn.pressed.connect(func(): play_again_requested.emit())
+	var again_btn := _make_cta("PLAY AGAIN (NEW SEED)", ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(220, 44))
+	again_btn.pressed.connect(func(): restart_requested.emit())
 	btn_row.add_child(again_btn)
 
-	var copy_btn := _make_styled_btn("COPY TELEMETRY JSON", Color("#1C2736"), Color("#2EE6D6"), Color("#2EE6D6"), Vector2(210, 44))
+	var copy_btn := _make_cta("COPY TELEMETRY JSON", Color("#162832"), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(205, 44))
 	copy_btn.pressed.connect(func():
 		DisplayServer.clipboard_set(_last_telemetry_json)
 		copy_btn.text = "COPIED TO CLIPBOARD!"
 	)
 	btn_row.add_child(copy_btn)
-	_modal_vbox.add_child(btn_row)
+
+	var title_btn := _make_cta("TITLE SCREEN", Color("#171E2C"), ShiftwardTheme.COL_SLATE_BORDER, Color("#CBD5E1"), Vector2(150, 44))
+	title_btn.pressed.connect(func(): return_to_title_requested.emit())
+	btn_row.add_child(title_btn)
+
+	vb.add_child(btn_row)
+	again_btn.grab_focus.call_deferred()

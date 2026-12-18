@@ -1,0 +1,120 @@
+[
+  {
+    "id": "ASSET-001",
+    "mode": "opaque",
+    "w": 1280,
+    "h": 720,
+    "src": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\c040baca-d266-43dd-a89f-f3f716776214\\shiftward_arena_backdrop_v2_1797597177609.jpg",
+    "dst": "d:\\gamstu\\shiftward\\assets\\art\\bg\\bg_citadel_arena.png"
+  },
+  {
+    "id": "ASSET-002",
+    "mode": "opaque",
+    "w": 1280,
+    "h": 720,
+    "src": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\c040baca-d266-43dd-a89f-f3f716776214\\shiftward_key_art_1797597177007.jpg",
+    "dst": "d:\\gamstu\\shiftward\\assets\\art\\bg\\key_art_title.png"
+  },
+  {
+    "id": "ASSET-003",
+    "mode": "sprite",
+    "size": 256,
+    "src": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\c040baca-d266-43dd-a89f-f3f716776214\\ember_ballista_sprite_1797597161378.jpg",
+    "dst": "d:\\gamstu\\shiftward\\assets\\art\\sprites\\tower_pyro_ballista.png"
+  },
+  {
+    "id": "ASSET-004",
+    "mode": "sprite",
+    "size": 256,
+    "src": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\c040baca-d266-43dd-a89f-f3f716776214\\arc_pylon_sprite_v2_1797597176742.jpg",
+    "dst": "d:\\gamstu\\shiftward\\assets\\art\\sprites\\tower_volt_pylon.png"
+  },
+  {
+    "id": "ASSET-005",
+    "mode": "sprite",
+    "size": 256,
+    "src": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\c040baca-d266-43dd-a89f-f3f716776214\\frost_spire_tower_clean_1797597179527.jpg",
+    "dst": "d:\\gamstu\\shiftward\\assets\\art\\sprites\\tower_cryo_spire.png"
+  },
+  {
+    "id": "ASSET-006",
+    "mode": "sprite",
+    "size": 256,
+    "src": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\c040baca-d266-43dd-a89f-f3f716776214\\stone_trebuchet_sprite_1797597163731.jpg",
+    "dst": "d:\\gamstu\\shiftward\\assets\\art\\sprites\\tower_kinetic_trebuchet.png"
+  },
+  {
+    "id": "ASSET-007",
+    "mode": "sprite",
+    "size": 256,
+    "src": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\c040baca-d266-43dd-a89f-f3f716776214\\basalt_crawler_sprite_final_1797597233446.jpg",
+    "dst": "d:\\gamstu\\shiftward\\assets\\art\\sprites\\enemy_crawler.png"
+  },
+  {
+    "id": "ASSET-008",
+    "mode": "sprite",
+    "size": 256,
+    "src": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\c040baca-d266-43dd-a89f-f3f716776214\\cinder_sprinter_sprite_clean_1797597205567.jpg",
+    "dst": "d:\\gamstu\\shiftward\\assets\\art\\sprites\\enemy_sprinter.png"
+  },
+  {
+    "id": "ASSET-009",
+    "mode": "sprite",
+    "size": 256,
+    "src": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\c040baca-d266-43dd-a89f-f3f716776214\\ironclad_golem_sprite_1797597185475.jpg",
+    "dst": "d:\\gamstu\\shiftward\\assets\\art\\sprites\\enemy_golem.png"
+  },
+  {
+    "id": "ASSET-010",
+    "mode": "sprite",
+    "size": 256,
+    "src": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\c040baca-d266-43dd-a89f-f3f716776214\\anchor_brute_boss_sprite_1797597186939.jpg",
+    "dst": "d:\\gamstu\\shiftward\\assets\\art\\sprites\\enemy_boss_anchor_brute.png"
+  },
+  {
+    "id": "ASSET-011",
+    "mode": "sprite",
+    "size": 256,
+    "src": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\c040baca-d266-43dd-a89f-f3f716776214\\bastion_core_citadel_sprite_clean_1797597203530.jpg",
+    "dst": "d:\\gamstu\\shiftward\\assets\\art\\sprites\\landmark_core_citadel.png"
+  },
+  {
+    "id": "ASSET-012",
+    "mode": "sprite",
+    "size": 256,
+    "src": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\c040baca-d266-43dd-a89f-f3f716776214\\tectonic_anchor_pillar_1797597186811.jpg",
+    "dst": "d:\\gamstu\\shiftward\\assets\\art\\sprites\\landmark_anchor_pillar.png"
+  },
+  {
+    "id": "ASSET-013",
+    "mode": "opaque",
+    "w": 256,
+    "h": 144,
+    "src": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\c040baca-d266-43dd-a89f-f3f716776214\\faultline_magma_sweep_card_art_1797597219561.jpg",
+    "dst": "d:\\gamstu\\shiftward\\assets\\art\\cards\\card_magma_sweep.png"
+  },
+  {
+    "id": "ASSET-014",
+    "mode": "opaque",
+    "w": 256,
+    "h": 144,
+    "src": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\c040baca-d266-43dd-a89f-f3f716776214\\tectonic_surge_conduit_draw_1797597223936.jpg",
+    "dst": "d:\\gamstu\\shiftward\\assets\\art\\cards\\card_tectonic_surge.png"
+  },
+  {
+    "id": "ASSET-015",
+    "mode": "opaque",
+    "w": 256,
+    "h": 144,
+    "src": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\c040baca-d266-43dd-a89f-f3f716776214\\overclock_resonance_card_art_1797597226469.jpg",
+    "dst": "d:\\gamstu\\shiftward\\assets\\art\\cards\\card_overclock_rune.png"
+  },
+  {
+    "id": "ASSET-016",
+    "mode": "opaque",
+    "w": 256,
+    "h": 144,
+    "src": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\c040baca-d266-43dd-a89f-f3f716776214\\cryo_flux_glacial_lock_card_art_1797597218999.jpg",
+    "dst": "d:\\gamstu\\shiftward\\assets\\art\\cards\\card_cryo_flux.png"
+  }
+]

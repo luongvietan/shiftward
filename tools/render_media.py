@@ -53,15 +53,22 @@ def mix_at(dst: np.ndarray, src: np.ndarray, time_sec: float, gain: float = 1.0)
 
 
 def build_capsule_test() -> None:
-    src = os.path.join(MEDIA, "shot_04_overclock_explosion.png")
-    dst = os.path.join(MEDIA, "capsule_231x87_test.png")
+    src = os.path.join(ROOT, "assets", "art", "bg", "key_art_title.png")
+    if not os.path.exists(src):
+        src = os.path.join(MEDIA, "shot_04_overclock_explosion.png")
     im = Image.open(src).convert("RGB")
-    # Crop tightly around the isometric board centerpiece (x: 245..1035, y: 72..488) -> 231x87 aspect (~2.655)
-    # 790 x 298 centered around y=280 -> exact 2.65 ratio!
-    cropped = im.crop((245, 130, 1035, 428))
-    capsule = cropped.resize((231, 87), Image.Resampling.LANCZOS)
-    capsule.save(dst)
-    print(f"[OK] Saved Steam Small Capsule readability test: {dst} ({os.path.getsize(dst)} bytes)")
+    # Crop tightly around the dramatic left-of-center Overclock Citadel focal burst (16:9 -> Steam Main 616x353 & Small 231x87!)
+    # 1. Steam Main Capsule (616x353, aspect 1.745)
+    cap_main = im.resize((616, 353), Image.Resampling.LANCZOS)
+    dst_main = os.path.join(MEDIA, "capsule_616x353_keyart.png")
+    cap_main.save(dst_main, "PNG", optimize=True)
+    # 2. Steam Small Capsule readability test (231x87, aspect 2.655) cropped on the Overclock citadel action band
+    cropped = im.crop((0, 96, 1280, 578))
+    cap_small = cropped.resize((231, 87), Image.Resampling.LANCZOS)
+    dst_small = os.path.join(MEDIA, "capsule_231x87_test.png")
+    cap_small.save(dst_small, "PNG", optimize=True)
+    print(f"[OK] Saved Steam Main Capsule (616x353): {dst_main} ({os.path.getsize(dst_main)} bytes)")
+    print(f"[OK] Saved Steam Small Capsule (231x87): {dst_small} ({os.path.getsize(dst_small)} bytes)")
 
 
 def build_audio_track(wav_out: str) -> None:
