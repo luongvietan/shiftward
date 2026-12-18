@@ -43,11 +43,12 @@
        - `"CLOSEST"`: smallest Euclidean distance to tower `(fx, fy)`.
 2. **Tactical Recall / Reposition (`tower-defense` Economy Table: Sell/Recall refund):**
    - Public method `recall_legend(tid: int) -> Dictionary` on `SimEngine`:
-     - Allowed during `Phase.PREP` or `Phase.COMBAT` if `towers.has(tid)`.
-     - Pushes undo snapshot first if in `Phase.PREP`.
+     - Allowed during `Phase.WAVE_PREP` or `Phase.WAVE_COMBAT` if `towers.has(tid)`.
+     - Rejects synthetic pre-placed starter Garrison Legends (`int(card_inst.get("uid", -1)) < 0`) with `{ "ok": false, "reason": "GARRISON_LOCKED" }` so deck conservation stays 100% strict (no untracked SSR minting).
+     - Pushes undo snapshot first if in `Phase.WAVE_PREP`.
      - Releases any enemies blocked by `tid` (`_release_vanguard_blocks(tid)`), clears `board.tower_ids[cell_idx] = -1`, erases `tid` from `towers`.
-     - Returns the Legend's preserved `card_inst` (with its exact `uid`, `finish_tier`, `seal_id`, `bonus_atk`, `bonus_def`, `battle_mark`) back into `deck.discard_pile` (or `deck.hand` during `Phase.PREP` if `deck.hand.size() < DeckController.MAX_HAND_SIZE`, else `deck.discard_pile`) so NO card instance is ever lost or duplicated!
-     - Refund: during `Phase.PREP`, refunds `1` Energy (clamped `<= deck.max_energy + 1`) + `10` Gold; during `Phase.COMBAT`, refunds `15` Gold (repositioning possible, never free!).
+     - Returns the Legend's preserved `card_inst` (with its exact `uid >= 0`, `finish_tier`, `seal_id`, `bonus_atk`, `bonus_def`, `battle_mark`) back into `deck.discard_pile` (or `deck.hand` during `Phase.WAVE_PREP` if `deck.hand.size() < DeckController.MAX_HAND_SIZE`, else `deck.discard_pile`) so NO card instance is ever lost or duplicated!
+     - Refund: during `Phase.WAVE_PREP`, refunds `mini(1, deploy_cost)` Energy (clamped `<= deck.max_energy + 1`, never exceeding actual cost) + `0` Gold (repositioning without infinite Gold/Energy farming!); during `Phase.WAVE_COMBAT`, refunds `0` Energy + `15` Gold (repositioning possible, never free!).
      - Recomputes path & conduits (`_recompute_path_and_conduits()`), emits `"legend_recalled"` (`{ "tower_id", "def_id", "cell_idx", "energy_refund", "gold_refund", "returned_to_hand" }`), returns `{ "ok": true, ... }`.
 3. **Prep Mulligan (`card-game` Gotcha: visible redraw tool instead of hidden pity):**
    - On `DeckController`: add `mulligan_used_this_wave: bool = false` (reset to `false` in `start_wave_hand()`, persisted in `serialize_state()` / `restore_state()`).
@@ -143,7 +144,7 @@
 2. **Interactive Placed-Legend Tactical Action Bar + Prep Mulligan + Next-Wave Preview (`src/view/main_game.gd`):**
    - **Click placed Legend on 6×6 board** (when not dragging a card): selects that Legend (`diorama.selected_tower_id = tid`), draws its isometric attack range ring, and reveals a sleek compact **Legend Action Pill** (anchored cleanly above the bottom-right Start/Combat panel or inside the right inspector — ZERO overlap with board or cards!) containing:
      - Legend Name + Lv + Targeting Cycle button (`Mục tiêu: ĐẦU` / `Target: FIRST` — clicking calls `sim.cycle_tower_targeting(tid)` + tactile SFX + updates diorama badge!).
-     - Recall button (`Thu hồi (+1E/+10V)` in Prep or `Thu hồi (+15V)` in Combat — clicking calls `sim.recall_legend(tid)` + `JuiceController.feedback(SMALL, ...)`!).
+     - Recall button (`Thu hồi (+1E)` / `Recall (+1E)` in Prep, `Thu hồi (+15V)` / `Recall (+15G)` in Combat; disabled with tooltip for starter Garrison Legends whose `card_inst.uid < 0` — clicking calls `sim.recall_legend(tid)` + `JuiceController.feedback(SMALL, ...)`!).
      - Clicking an empty board cell or pressing `Esc` clears selection cleanly.
    - **Prep Mulligan Button (`Đổi Bài 1×` / `Mulligan 1×`)**: Placed cleanly in the left Energy/Deck card beside `< Hoàn Tác (Z)` during Prep; calls `sim.mulligan_prep_hand()`, triggers `card_draw` SFX, disables after use or during Combat.
    - **Next-Wave Threat Preview**: Inside the top-left Wave Briefing card, add a crisp 2-line **Next Wave Preview** footer populated from `sim.get_next_wave_preview()` (localized VI/EN).
