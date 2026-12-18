@@ -503,36 +503,33 @@ def load_clean_hero_mask(lid: str) -> np.ndarray | None:
 
 def grade_figure_ground_albedo(slab_rgb_u8: np.ndarray, c_mask: np.ndarray, hero_m: np.ndarray, element: str) -> Image.Image:
     """
-    Studio TCG Figure-Ground Lighting Separation:
-    - Gently recesses & tames bright misty background dragons/mirrors/mountains/VFX behind the hero (`(1 - hero_m)`),
-    - Casts a soft dark ambient-occlusion contact halo directly behind the hero's silhouette,
-    - Keeps the Main Hero (`hero_m`) at 100% crisp full luminance + subtle clarity punch so she pops immediately at 0 deg!
+    Vespera-Calibrated Figure-Ground Balance:
+    - Preserves full vibrant color & detail of dragons, mirrors, mountains, and VFX (ZERO over-darkening or muddy grey!),
+    - Applies only a light natural studio balance (~0.91 on bg props, gentle highlight roll-off strictly above luma 0.78),
+    - Adds a refined soft 16% ambient-occlusion contact edge behind the hero so depth separation comes cleanly from
+      4-plane 3D POM + subtle studio lighting — matching L06 VESPERA as the visual benchmark!
     """
     rgb = slab_rgb_u8.astype(np.float32)
     luma = (0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]) / 255.0
 
-    # 1. Recess non-hero props (dragons, mirror glass, pale mountains, white fog, busy VFX)
+    # 1. Gentle Vespera-standard background restraint (keeps vivid dragon scales, ribbons & glow rich!)
     bg_prop = np.clip((1.0 - hero_m) * c_mask, 0.0, 1.0)
-    # Tame harsh bright white fog/mirror glare behind the hero (e.g., Morrigan mist, Lingxia mountains, Rosalyn mirror!)
-    glare_tame = 1.0 - 0.30 * np.clip((luma - 0.52) / 0.48, 0.0, 1.0)
-    recess_gain = 0.72 * glare_tame
+    glare_tame = 1.0 - 0.12 * np.clip((luma - 0.76) / 0.24, 0.0, 1.0)
+    recess_gain = 0.91 * glare_tame
 
-    # Slight cool/deep atmospheric mood tint on recessed background elements
-    pal_dark = np.array(ELEMENT_PAL[element]["pill"], dtype=np.float32) * 0.42
-    bg_graded = rgb * recess_gain[..., None] * 0.90 + pal_dark[None, None, :] * 0.10
+    # Preserve rich color saturation (subtle contrast lift instead of muddy tint!)
+    bg_graded = rgb * recess_gain[..., None]
 
-    # 2. Soft dark ambient-occlusion separation shadow right behind the hero silhouette!
-    ao_halo = cv2.GaussianBlur(hero_m, (0, 0), 18.0) * (1.0 - hero_m)
-    ao_darken = 1.0 - 0.42 * np.clip(ao_halo * 1.45, 0.0, 1.0)
+    # 2. Refined subtle AO contact halo directly behind hero silhouette (16% max — crisp without hiding bg art!)
+    ao_halo = cv2.GaussianBlur(hero_m, (0, 0), 15.0) * (1.0 - hero_m)
+    ao_darken = 1.0 - 0.16 * np.clip(ao_halo * 1.35, 0.0, 1.0)
     bg_graded = bg_graded * ao_darken[..., None]
 
-    # 3. Crisp studio clarity + subtle hero spotlight on Main Character ONLY!
-    hero_pil = Image.fromarray(slab_rgb_u8, "RGB").filter(ImageFilter.UnsharpMask(radius=1.3, percent=55, threshold=3))
+    # 3. Subtle crisp studio clarity on Main Hero ONLY!
+    hero_pil = Image.fromarray(slab_rgb_u8, "RGB").filter(ImageFilter.UnsharpMask(radius=1.2, percent=42, threshold=3))
     hero_crisp = np.array(hero_pil, dtype=np.float32)
-    # Subtle warm key-light highlight lift (+6% clamped cleanly without blowing skin)
-    hero_lit = np.clip(hero_crisp * 1.06 + 3.0, 0.0, 255.0)
+    hero_lit = np.clip(hero_crisp * 1.04 + 2.0, 0.0, 255.0)
 
-    # Blend: sky stays pristine dark backdrop, bg_prop gets recessed moody grading, hero stays radiant focal point!
     out = rgb * (1.0 - bg_prop[..., None]) + bg_graded * bg_prop[..., None]
     out = out * (1.0 - hero_m[..., None]) + hero_lit * hero_m[..., None]
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGB")

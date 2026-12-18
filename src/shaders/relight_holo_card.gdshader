@@ -338,17 +338,17 @@ void fragment() {
 	float motion_shift = length(tilt) + length(light_pos_xy - vec2(0.42, -0.45)) * 0.48;
 	float angle_wake = max(base_wake, smoothstep(0.02, 0.46, motion_shift));
 
-	// 1. Color-preserving sRGB sculptural shading + strong 4-plane Hero-over-Background depth pop!
+	// 1. Vespera-calibrated sRGB sculptural shading + natural 4-plane Hero-over-Background depth pop!
 	float diff_curve = smoothstep(-0.32, 0.86, dot(N, L));
-	// Allow elevated Hero (depth 0.8..1.0) to cast strong, real 3D relief shadows onto recessed dragons/mirrors behind (mask=0)!
-	float shadow_mix = mix(1.0, shadow, mix(0.76, 0.88, mask));
-	float base_floor = clamp(ambient_floor + 0.26, 0.44, 0.84);
-	float light_gain = clamp(0.94 + 0.18 * light_power * atten * spot_beam, 0.94, 1.18);
-	float sculpt = mix(base_floor, light_gain, mix(0.48 + 0.52 * diff_curve, diff_curve, mask));
+	// Natural 3D relief shadow cast by elevated Hero onto rich, vibrant dragons/mirrors behind (never muddy!)
+	float shadow_mix = mix(1.0, shadow, mix(0.54, 0.84, mask));
+	float base_floor = clamp(ambient_floor + 0.29, 0.47, 0.86);
+	float light_gain = clamp(0.94 + 0.16 * light_power * atten * spot_beam, 0.94, 1.16);
+	float sculpt = mix(base_floor, light_gain, mix(0.54 + 0.46 * diff_curve, diff_curve, mask));
 
-	float depth_sep = mix(0.82, 1.08, smoothstep(0.10, 0.88, hit_depth));
-	float bg_calm = mix(0.85, 1.05, mask);
-	vec3 shadow_tint = mix(vec3(0.90, 0.93, 1.0), vec3(1.0), shadow_mix * (0.4 + 0.6 * diff_curve));
+	float depth_sep = mix(0.90, 1.06, smoothstep(0.08, 0.88, hit_depth));
+	float bg_calm = mix(0.93, 1.03, mask);
+	vec3 shadow_tint = mix(vec3(0.92, 0.94, 1.0), vec3(1.0), shadow_mix * (0.4 + 0.6 * diff_curve));
 
 	vec3 shaded = albedo * sculpt * shadow_mix * depth_sep * bg_calm * shadow_tint;
 
@@ -361,9 +361,9 @@ void fragment() {
 	vec3 spec_contrib = (spec_broad * 0.38 + spec_sharp * 0.48) * metal_tint * ndl * shadow * atten * light_power;
 	shaded += min(spec_contrib, vec3(0.48)) * ink_guard * hi_guard * spec_safety;
 
-	// 3. Sculpted Hero Silhouette Fresnel Rim Light (separates Main Hero cleanly from recessed dragon/mirror behind!)
-	shaded += rim_color * fresnel * mask * (0.32 + 0.68 * bevel_mask) * (0.32 + 0.68 * rim_align)
-	        * min(light_power, 1.65) * 0.36 * hi_guard * spec_safety;
+	// 3. Sculpted Hero Silhouette Fresnel Rim Light (crisp rim hugging Main Hero — Vespera benchmark!)
+	shaded += rim_color * fresnel * mask * (0.26 + 0.74 * bevel_mask) * (0.30 + 0.70 * rim_align)
+	        * min(light_power, 1.65) * 0.31 * hi_guard * spec_safety;
 
 	// 4. Spot-UV Chromatic Crystal Dispersion on vivid glowing gems, eyes, flames & weapons
 	float spot_uv = smoothstep(0.44, 0.80, sat) * smoothstep(0.30, 0.86, luma) * mask * (1.0 - skin_guard);
