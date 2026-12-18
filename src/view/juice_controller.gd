@@ -30,6 +30,8 @@ var shake_enabled: bool = true:
 
 var shake_strength: float = 1.0:
 	set(value):
+		if not is_finite(value):
+			return
 		shake_strength = clampf(value, 0.0, 1.0)
 		if shake_strength <= 0.0:
 			shake_offset = Vector2.ZERO
@@ -86,13 +88,13 @@ func feedback(tier: int, pos: Vector2, color: Color = Color.WHITE) -> void:
 
 
 func add_trauma(amount: float) -> void:
-	if not shake_enabled:
+	if not shake_enabled or not is_finite(amount):
 		return
 	trauma = clampf(trauma + maxf(0.0, amount), 0.0, 1.0)
 
 
 func trigger_hit_stop(duration_sec: float) -> void:
-	if duration_sec <= 0.0:
+	if not is_finite(duration_sec) or duration_sec <= 0.0:
 		return
 	if hit_stop_remaining > 0.0 and duration_sec <= hit_stop_remaining:
 		return
@@ -104,17 +106,23 @@ func is_hit_stopped() -> bool:
 
 
 func trigger_danger_flash(strength: float = 0.85) -> void:
+	if not is_finite(strength):
+		return
+	var clamped := clampf(strength, 0.0, 1.0)
+	if clamped <= 0.0:
+		return
 	_prune_flash_timestamps()
 	if _flash_timestamps.size() >= MAX_FLASHES_PER_WINDOW:
 		return
 	_flash_timestamps.append(_elapsed_time)
-	var clamped := clampf(strength, 0.0, 1.0)
 	if reduce_flashing:
 		clamped = minf(clamped * 0.5, REDUCED_FLASH_ALPHA_CAP)
 	danger_vignette = maxf(danger_vignette, clamped)
 
 
 func record_overclock_streak(pos: Vector2, mult: float) -> void:
+	if not is_finite(mult):
+		return
 	_overclock_streak += 1
 	_overclock_streak_timer = OVERCLOCK_STREAK_WINDOW_SEC
 	var label := "OVERCLOCK ×%.1f!" % mult
@@ -145,10 +153,10 @@ func reset_all() -> void:
 
 
 func _prune_flash_timestamps() -> void:
-	var cutoff := _elapsed_time - FLASH_WINDOW_SEC
+	var cutoff := _elapsed_time - FLASH_WINDOW_SEC - 0.000001
 	var kept: Array[float] = []
 	for ts in _flash_timestamps:
-		if ts > cutoff:
+		if ts >= cutoff:
 			kept.append(ts)
 	_flash_timestamps = kept
 
@@ -206,6 +214,8 @@ func spawn_shockwave_ring(pos: Vector2, color: Color, max_radius: float = 135.0,
 
 
 func update_juice(raw_dt: float) -> void:
+	if not is_finite(raw_dt):
+		return
 	var dt := maxf(0.0, raw_dt)
 	_elapsed_time += dt
 	_prune_flash_timestamps()

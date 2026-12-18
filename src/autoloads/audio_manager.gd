@@ -37,6 +37,7 @@ const COMBAT_WINDOW_MS: int = 50
 const DUCK_ATTACK_SEC: float = 0.025
 const DUCK_RELEASE_SEC: float = 0.380
 const COMBAT_VOL_JITTER_DB: float = 1.5
+const BGM_BASE_VOLUME_DB: float = -9.0
 
 var _streams: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
@@ -71,6 +72,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if not is_finite(delta):
+		return
 	var dt := maxf(0.0, delta)
 	if _combo_reset_timer > 0.0:
 		_combo_reset_timer -= dt
@@ -98,8 +101,9 @@ func _setup_audio_buses() -> void:
 		AudioServer.add_bus_effect(0, limiter)
 
 	# Create BGM_Duck BEFORE BGM_Bus so bus send DAG index order is strictly decreasing (BGM_Bus -> BGM_Duck -> Master)
+	# BGM_Bus starts at 0.0 dB to match bgm_slider = 1.0; nominal -9.0 dB mix headroom lives on _bgm_player.volume_db.
 	_bgm_duck_bus_idx = _ensure_bus("BGM_Duck", 0.0, "Master")
-	_bgm_bus_idx = _ensure_bus("BGM_Bus", -9.0, "BGM_Duck")
+	_bgm_bus_idx = _ensure_bus("BGM_Bus", 0.0, "BGM_Duck")
 	_ensure_bus("SFX_Tactile", -1.5, "Master")
 	_ensure_bus("SFX_Combat", -4.0, "Master")
 	_ensure_bus("SFX_Combo", 0.0, "Master")
@@ -132,6 +136,8 @@ func _ensure_bus(bus_name: String, vol_db: float, send_bus: String = "Master") -
 
 
 func set_bus_volume_slider(bus_name: String, slider01: float) -> void:
+	if not is_finite(slider01):
+		return
 	var g := clampf(slider01, 0.0, 1.0)
 	if bus_name == "BGM_Bus":
 		bgm_slider = g
@@ -140,15 +146,17 @@ func set_bus_volume_slider(bus_name: String, slider01: float) -> void:
 	var bus_idx := AudioServer.get_bus_index(bus_name)
 	if bus_idx == -1:
 		return
+	var should_mute := g <= 0.001 or (bus_idx == 0 and muted)
+	AudioServer.set_bus_mute(bus_idx, should_mute)
 	if g <= 0.001:
-		AudioServer.set_bus_mute(bus_idx, true)
 		AudioServer.set_bus_volume_db(bus_idx, -80.0)
 	else:
-		AudioServer.set_bus_mute(bus_idx, false)
 		AudioServer.set_bus_volume_db(bus_idx, linear_to_db(g * g))
 
 
 func duck_bgm(duration_sec: float = 0.55, depth_db: float = -7.5) -> void:
+	if not is_finite(duration_sec) or not is_finite(depth_db):
+		return
 	if duration_sec <= 0.0:
 		return
 	var target := clampf(depth_db, -40.0, 0.0)
@@ -161,6 +169,8 @@ func duck_bgm(duration_sec: float = 0.55, depth_db: float = -7.5) -> void:
 
 
 func _update_bgm_duck(dt: float) -> void:
+	if not is_finite(dt) or dt <= 0.0:
+		return
 	var prev_db := _duck_current_db
 	if _duck_active:
 		if _duck_current_db > _duck_target_db:
@@ -185,7 +195,9 @@ func _update_bgm_duck(dt: float) -> void:
 
 
 func _compute_sfx_volume_db(bus_name: String, base_vol_db: float, vol_jitter_db: float = -1.0) -> float:
-	var jitter_range := vol_jitter_db
+	if not is_finite(base_vol_db):
+		return 0.0
+	var jitter_range := vol_jitter_db if is_finite(vol_jitter_db) else -1.0
 	if jitter_range < 0.0:
 		jitter_range = COMBAT_VOL_JITTER_DB if bus_name == "SFX_Combat" else 0.0
 	if jitter_range > 0.0:
@@ -211,6 +223,7 @@ func _create_players() -> void:
 
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.bus = "BGM_Bus"
+	_bgm_player.volume_db = BGM_BASE_VOLUME_DB
 	add_child(_bgm_player)
 	start_bgm()
 
