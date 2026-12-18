@@ -160,5 +160,50 @@
     "voxels": 2564,
     "albedo": "res://assets/voxels/legend_L06_albedo.png",
     "normal": "res://assets/voxels/legend_L06_normal.png"
+  },
+  "legend_L01": {
+    "name": "legend_L01",
+    "sx": 20,
+    "sy": 20,
+    "sz": 24,
+    "voxels": 1237,
+    "albedo": "res://assets/voxels/legend_L01_albedo.png",
+    "normal": "res://assets/voxels/legend_L01_normal.png"
+  },
+  "legend_L02": {
+    "name": "legend_L02",
+    "sx": 20,
+    "sy": 20,
+    "sz": 24,
+    "voxels": 1436,
+    "albedo": "res://assets/voxels/legend_L02_albedo.png",
+    "normal": "res://assets/voxels/legend_L02_normal.png"
+  },
+  "legend_L03": {
+    "name": "legend_L03",
+    "sx": 20,
+    "sy": 20,
+    "sz": 24,
+    "voxels": 1206,
+    "albedo": "res://assets/voxels/legend_L03_albedo.png",
+    "normal": "res://assets/voxels/legend_L03_normal.png"
+  },
+  "legend_L04": {
+    "name": "legend_L04",
+    "sx": 20,
+    "sy": 20,
+    "sz": 24,
+    "voxels": 1194,
+    "albedo": "res://assets/voxels/legend_L04_albedo.png",
+    "normal": "res://assets/voxels/legend_L04_normal.png"
+  },
+  "legend_L05": {
+    "name": "legend_L05",
+    "sx": 20,
+    "sy": 20,
+    "sz": 24,
+    "voxels": 1518,
+    "albedo": "res://assets/voxels/legend_L05_albedo.png",
+    "normal": "res://assets/voxels/legend_L05_normal.png"
   }
 }

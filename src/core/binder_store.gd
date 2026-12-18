@@ -4,8 +4,8 @@ extends RefCounted
 ## 100% single-player local ownership (0% P2W, zero microtransactions).
 
 const DEFAULT_PATH: String = "user://shiftward_binder.json"
-const CORE_STARTER_UNLOCKS: Array[String] = ["L06"]
-const ACTIVE_LEGEND_IDS: Array[String] = ["L06"]
+const CORE_STARTER_UNLOCKS: Array[String] = ["L01", "L02", "L03", "L04", "L05", "L06"]
+const ACTIVE_LEGEND_IDS: Array[String] = ["L01", "L02", "L03", "L04", "L05", "L06"]
 
 var save_path: String = DEFAULT_PATH
 var wins: int = 0
@@ -24,7 +24,7 @@ func _init_defaults() -> void:
 	unlocked.clear()
 	heirlooms.clear()
 	for lid in CORE_STARTER_UNLOCKS:
-		var def_finish := 3 if lid == "L06" else 0
+		var def_finish := 3 if lid in ["L02", "L04", "L06"] else 1
 		unlocked[lid] = {
 			"owned": true,
 			"copies": 1,
@@ -48,10 +48,10 @@ func load_from_disk() -> bool:
 			var ks := String(k)
 			if ACTIVE_LEGEND_IDS.has(ks):
 				unlocked[ks] = (u[k] as Dictionary).duplicate(true)
-	# Ensure active SSR Vespera remains inspectable
+	# Ensure all 6 active Legends remain inspectable in 360° Holo Binder
 	for lid in CORE_STARTER_UNLOCKS:
 		if not unlocked.has(lid):
-			unlocked[lid] = { "owned": true, "copies": 1, "best_finish": 3 if lid == "L06" else 0, "seals": [] }
+			unlocked[lid] = { "owned": true, "copies": 1, "best_finish": 3 if lid in ["L02", "L04", "L06"] else 1, "seals": [] }
 	heirlooms.clear()
 	var h_arr: Variant = d.get("heirlooms", [])
 	if typeof(h_arr) == TYPE_ARRAY:

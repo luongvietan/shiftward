@@ -144,11 +144,11 @@ func start_new_run(seed_val: int = 20261218) -> void:
 		"merges_done": 0,
 	}
 
-	# Pre-placed 2 starter SSR VESPERA Legends matching 90s Faultline tutorial:
-	# L06 VESPERA (AETHER Wildcard, [HIGH]) @ (1,3) & (2,4)
-	# Deploying L06 VESPERA @ (3,4) -> Immediate AETHER Conduit; Sliding Row 4 LEFT (-1) -> INSTANT L-TRIAD OVERCLOCK x3 + Cut-In!
-	_place_tower_internal("L06", Board6x6.to_idx(1, 3), 1)
-	_place_tower_internal("L06", Board6x6.to_idx(2, 4), 1)
+	# Pre-placed 2 starter SSR Legends matching 90s Faultline tutorial:
+	# L02 MORRIGAN (VOLT, [HIGH]) @ (1,3) & L04 LINGXIA (CRYO, [HIGH]) @ (2,4)
+	# Deploying L03 QINGLING (CORRODE) or L06 VESPERA (AETHER) @ (3,4) -> Sliding Row 4 LEFT (-1) -> INSTANT 3-ELEMENT OVERCLOCK x3 + Cut-In!
+	_place_tower_internal("L02", Board6x6.to_idx(1, 3), 1)
+	_place_tower_internal("L04", Board6x6.to_idx(2, 4), 1)
 
 	_recompute_path_and_conduits()
 	deck.start_wave_hand(has_relic("R01"), wave_index)
@@ -1197,7 +1197,7 @@ func _has_legend_on_board(def_id: String) -> bool:
 func _tick_enemies(dt: float) -> void:
 	var goal_fx := float(Board6x6.GOAL_CELL.x) + 0.5
 	var goal_fy := float(Board6x6.GOAL_CELL.y) + 0.5
-	var has_pyroclast := _has_legend_on_board("L09")
+	var has_pyroclast := _has_legend_on_board("L01") or _has_legend_on_board("L09")
 
 	for e in enemies:
 		if not bool(e["alive"]):

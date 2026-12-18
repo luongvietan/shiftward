@@ -525,7 +525,7 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 
 	var grid := GridContainer.new()
 	grid.columns = mini(6, maxi(1, all_ids.size()))
-	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 12)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -540,7 +540,7 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 		var best_fin := 4 if not heirloom.is_empty() else binder.get_best_finish(lid)
 
 		var cell := PanelContainer.new()
-		cell.custom_minimum_size = Vector2(158, 240)
+		cell.custom_minimum_size = Vector2(154, 240)
 		var bcol := Color("#FFE28A") if best_fin == 4 else (ShiftwardTheme.element_color(String(ldef.get("tag", ""))) if owned else Color("#242D3E"))
 		cell.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121826"), bcol, 6, 6, true))
 		grid.add_child(cell)
@@ -834,22 +834,22 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 	var is_vi := (Loc.lang == "VI")
 	var pillars := [
 		{
-			"title": "1. TRIỂN KHAI & THỨC TỈNH SSR" if is_vi else "1. DEPLOY & AWAKEN SSR",
+			"title": "1. TRIỂN KHAI [CAO] & [ĐƯỜNG]" if is_vi else "1. DEPLOY [HIGH] & [PATH]",
 			"col": ShiftwardTheme.COL_AMBER,
-			"lid": "L06",
-			"body": "Đặt SSR VESPERA lên Bệ Đá để bắn lưỡi hái xuyên giáp diện rộng! Thả thẻ trùng lên nhau để Thức Tỉnh Lv2 Holo (+35%) -> Lv3 SSR Prism (+85%)!" if is_vi else "Deploy SSR VESPERA on Foundation Slabs for piercing void scythe waves! Drop duplicate cards to Awaken Lv2 Holo (+35%) -> Lv3 SSR Prism (+85%)!",
+			"lid": "L01",
+			"body": "Đặt Tiên Phong [ĐƯỜNG] (KAZURA, ROSALYN) để ghìm 2 quái trực tiếp trên lối đi, hoặc Xạ Thủ/Pháp Sư [CAO] trên Bệ Đá! Thả thẻ trùng để Thức Tỉnh Lv2 -> Lv3 SSR Prism!" if is_vi else "Deploy [PATH] Vanguards (KAZURA, ROSALYN) to block 2 foes on the road, or [HIGH] Legends on Foundation Slabs! Drop duplicates to Awaken Lv2 -> Lv3 SSR Prism!",
 		},
 		{
-			"title": "2. TRƯỢT BÀN ĐÁ 6x6" if is_vi else "2. TECTONIC SLAB SHIFT",
+			"title": "2. TRƯỢT BÀN ĐÁ & KÉO QUÁI" if is_vi else "2. TECTONIC SHIFT & DRAG",
 			"col": ShiftwardTheme.COL_TEAL,
-			"lid": "L06",
-			"body": "Kéo BẤT KỲ thẻ nào lên Ray Trượt <> hoặc Xoay 2x2 ngay giữa trận! VESPERA hỗ trợ Trượt Tự Do (Hàng hoặc 2x2) với 0 điểm Nhiệt!" if is_vi else "Drop ANY card onto a teal Rail <> or 2x2 Pivot mid-wave! VESPERA can Shift ANY row or 2x2 cluster with zero [Heated] penalty!",
+			"lid": "L04",
+			"body": "Kéo BẤT KỲ thẻ nào lên Ray Trượt <> hoặc Xoay 2x2 ngay giữa trận! Khi hàng đá trượt, Tiên Phong KÉO LUÔN CẢ BẦY QUÁI đang ghìm vào vùng Quá Tải!" if is_vi else "Drop ANY card onto a teal Rail <> or 2x2 Pivot mid-wave! Sliding slabs DRAG pinned foes alongside your Vanguards straight into Overclock killzones!",
 		},
 		{
 			"title": "3. QUÁ TẢI x3-6 & DI SẢN 24K" if is_vi else "3. OVERCLOCK x3-6 & 24K HEIRLOOM",
 			"col": ShiftwardTheme.COL_AETHER,
 			"lid": "L06",
-			"body": "Trượt ghép cụm 3 Huyền Thoại (AETHER là hệ vạn năng!) để kích Quá Tải x3.0-6.0 + Cut-In Kỳ Dị Nhật Thực! Thắng Đợt 5 để khắc vĩnh viễn Thẻ Di Sản Vàng 24K!" if is_vi else "Shift 3 Legends into a Line or L-Triad (AETHER = Wildcard!) for Overclock x3.0-6.0 + Eclipse Singularity Cut-In! Clear Wave 5 to engrave a 24K Gold Heirloom!",
+			"body": "Trượt ghép cụm 3 Huyền Thoại khác Hệ (AETHER VESPERA là hệ vạn năng!) để kích Quá Tải x3.0-6.0 + Cut-In Tuyệt Kỹ! Thắng Đợt 5 để khắc vĩnh viễn Thẻ Di Sản Vàng 24K!" if is_vi else "Shift 3 different Elements into a Line or L-Triad (AETHER VESPERA = Wildcard!) for Overclock x3.0-6.0 + Ultimate Cut-In! Clear Wave 5 to engrave a 24K Gold Heirloom!",
 		},
 	]
 

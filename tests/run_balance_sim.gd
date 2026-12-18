@@ -200,7 +200,7 @@ func _bot_pick_draft(sim: SimEngine, strat: String) -> void:
 	if sim.core_hp <= 7:
 		sim.pick_draft_card("SKIP_HEAL")
 		return
-	var pref := ["L06", "C07", "C06", "C05"] if strat != "SHIFT_SPAM" else ["C06", "C08", "C05"]
+	var pref := ["L06", "L02", "L04", "L01", "L05", "L03", "C07", "C06", "C05"] if strat != "SHIFT_SPAM" else ["C06", "C08", "L05", "C05"]
 	for p in pref:
 		for i in range(sim.current_booster_pack.size()):
 			if String(sim.current_booster_pack[i]["id"]) == p:

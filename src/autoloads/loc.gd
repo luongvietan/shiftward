@@ -37,8 +37,8 @@ const STRINGS: Dictionary = {
 		"VI": "THẺ HOLO 3D POM+GGX  •  2.5D PLY2D  •  100% SINGLE-PLAYER KHÔNG P2W",
 	},
 	"title_badge_bot": {
-		"EN": "SHIFTWARD v0.4  |  SSR VESPERA (OBSIDIAN ECLIPSE)  |  5 WAVES + BOSS",
-		"VI": "SHIFTWARD v0.4  |  SSR VESPERA (NHẬT THỰC HẮC DIỆN)  |  5 ĐỢT + TRÙM",
+		"EN": "SHIFTWARD v0.4  |  6 HOLO LEGENDS · 6 ELEMENTS  |  5 WAVES + BOSS",
+		"VI": "SHIFTWARD v0.4  |  6 HUYỀN THOẠI HOLO · 6 HỆ  |  5 ĐỢT + TRÙM",
 	},
 	"title_foot": {
 		"EN": "Drag or Click-to-Target  |  V: 2.15x X-Ray  |  Space: Pause  |  Z: Undo",
@@ -63,8 +63,8 @@ const STRINGS: Dictionary = {
 
 	# --- Status Pills & Tutorial Hints ---
 	"hint_1": {
-		"EN": "HINT 1/2: Drop VESPERA on (3,4) -> Start Wave!",
-		"VI": "GỢI Ý 1/2: Đặt VESPERA lên (3,4) -> Bắt Đầu!",
+		"EN": "HINT 1/2: Drop QINGLING or VESPERA on (3,4) -> Start Wave!",
+		"VI": "GỢI Ý 1/2: Đặt QINGLING hoặc VESPERA lên (3,4) -> Bắt Đầu!",
 	},
 	"hint_2": {
 		"EN": "HINT 2/2: Drag card to Row 4 Left <> (OVERCLOCK x3!)",
@@ -111,8 +111,8 @@ const STRINGS: Dictionary = {
 
 	# --- Binder & 360 Collector Inspector ---
 	"binder_title_fmt": {
-		"EN": "LEGENDS COLLECTION BINDER  (%d / 1 OWNED  •  %d HEIRLOOMS)",
-		"VI": "BỘ SƯU TẬP HUYỀN THOẠI  (%d / 1 SỞ HỮU  •  %d DI SẢN 24K)",
+		"EN": "LEGENDS COLLECTION BINDER  (%d / 6 OWNED  •  %d HEIRLOOMS)",
+		"VI": "BỘ SƯU TẬP HUYỀN THOẠI  (%d / 6 SỞ HỮU  •  %d DI SẢN 24K)",
 	},
 	"binder_sub": {
 		"EN": "100% Single-Player Ownership (0% P2W). Click any owned Legend to launch the 360° Holo 3D POM + GGX Collector Inspector!",
@@ -171,6 +171,11 @@ const SEAL_DESC: Dictionary = {
 }
 
 const LEGEND_VI: Dictionary = {
+	"L01": { "title": "Huyết Long Kiếm Vũ", "build": "[ĐƯỜNG] Chặn 2 quái, chém lan +4 Thiêu Đốt & đốt hàng [Nhiệt].", "shift": "Trượt Hàng (+14 ST & +3 Thiêu Đốt toàn hàng).", "ult": "BÙNG NỔ HỎA LONG" },
+	"L02": { "title": "Hắc Long Vương Hậu", "build": "[CAO] Sét chuỗi vực thẳm (+3 mục tiêu, mạnh hơn với quái Chậm).", "shift": "Trượt Hàng (Gây [Sốc Điện] 2.8s toàn hàng).", "ult": "HÀNG RÀO LÔI ĐIỆN" },
+	"L03": { "title": "Ngọc Long Xạ Thủ", "build": "[CAO] Súng song nòng phá -4.5 Giáp mỗi phát (âm tới -35 Giáp!).", "shift": "Trượt Hàng (Phá -8 Giáp quái dọc hàng).", "ult": "ĐẠI HỒNG THỦY AXIT" },
+	"L04": { "title": "Thanh Long Kiếm Sư", "build": "[CAO] Phi kiếm băng diện rộng (Làm Chậm 35%). Tuyệt kỹ Đóng Băng.", "shift": "Xoay 2x2 90° (Làm Chậm quái lân cận 2.8s).", "ult": "BĂNG PHONG TUYỆT ĐỐI" },
+	"L05": { "title": "Chủ Nhân Khóa Gương", "build": "[ĐƯỜNG] Chặn 2 quái, phản 14 ST Gương & kéo quái khi trượt!", "shift": "Xoay 2x2 90° (0 Nhiệt + Hồi 35% Máu Tiên Phong).", "ult": "KHÓA GƯƠNG ĐỊA CHẤN" },
 	"L06": { "title": "Nhật Thực Hắc Diện", "build": "[CAO] Hệ Vạn Năng ghép mọi Quá Tải! x1.35 Liên Kết.", "shift": "Trượt Hàng HOẶC Xoay 2x2 (0 Nhiệt).", "ult": "KỲ DỊ NHẬT THỰC" },
 	"C05": { "name": "Tia Lửa Đứt Gãy", "build": "Nổ toàn hàng 30 ST. Rút 1 thẻ nếu đang [Quá Tải].", "shift": "Trượt Hàng (Không tăng [Nhiệt])." },
 	"C06": { "name": "Sóng Địa Chấn", "build": "Nhận +1 Lượt Trượt và +1 Năng Lượng.", "shift": "Xoay 2x2 90° (Không tăng [Nhiệt])." },

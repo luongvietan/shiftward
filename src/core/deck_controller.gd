@@ -9,9 +9,9 @@ const BASE_SHIFT_CHARGES: int = 2
 const PASSIVE_ENERGY_INTERVAL: float = 11.0
 
 const ALL_SEALS: Array[String] = ["SWIFT", "VOLTAIC", "COOLING", "RESONANT", "BULWARK", "BLOODFORGE"]
-const CORE_LEGENDS: Array[String] = ["L06"]
-const EXPANSION_LEGENDS: Array[String] = []
-const PATH_LEGENDS: Array[String] = []
+const CORE_LEGENDS: Array[String] = ["L01", "L02", "L03", "L04", "L05", "L06"]
+const EXPANSION_LEGENDS: Array[String] = ["L02", "L04", "L06"]
+const PATH_LEGENDS: Array[String] = ["L01", "L05"]
 const SPELL_CARDS: Array[String] = ["C05", "C06", "C07", "C08", "C09", "C10"]
 
 var rng: SeededRng
@@ -145,10 +145,10 @@ func start_wave_hand(has_tectonic_grease: bool, wave_num: int) -> Array[Dictiona
 	passive_energy_timer = 0.0
 	shifted_this_wave = false
 
-	# Wave 1 deterministic opener: 2x SSR VESPERA (L06), Tectonic Surge (C06), Faultline Spark (C05), Haste Masonry (C10)!
+	# Wave 1 deterministic opener: L01 KAZURA [PATH], L03 QINGLING [HIGH], L06 VESPERA [HIGH], Tectonic Surge (C06), Faultline Spark (C05)!
 	if wave_num == 1:
 		var guaranteed: Array[Dictionary] = []
-		for want_id: String in ["L06", "L06", "C06", "C05", "C10"]:
+		for want_id: String in ["L01", "L03", "L06", "C06", "C05"]:
 			for i in range(draw_pile.size()):
 				if String(draw_pile[i]["id"]) == want_id:
 					guaranteed.append(draw_pile[i])

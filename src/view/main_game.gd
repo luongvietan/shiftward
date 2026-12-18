@@ -1665,10 +1665,12 @@ func _tick_capture_driver(delta: float) -> void:
 			1:
 				if _capture_timer >= 0.40:
 					_save_viewport_png("shot_01_prep_board.png")
-					# Preview SSR VESPERA [HIGH] on (3,4)!
-					var uid_l06 := _find_hand_uid("L06")
-					_dragging_card_uid = uid_l06
-					_selected_card_uid = uid_l06
+					# Preview L03 QINGLING [HIGH] on (3,4) to complete VOLT+CRYO+CORRODE Triad!
+					var uid_l03 := _find_hand_uid("L03")
+					if uid_l03 == -1:
+						uid_l03 = _find_hand_uid("L06")
+					_dragging_card_uid = uid_l03
+					_selected_card_uid = uid_l03
 					var cp := world_to_screen(board_diorama.cell_center_iso(Board6x6.to_idx(3, 4), true))
 					_synthetic_mouse_pos = cp
 					_handle_board_hover(cp)
@@ -1677,8 +1679,14 @@ func _tick_capture_driver(delta: float) -> void:
 			2:
 				if _capture_timer >= 0.35:
 					_save_viewport_png("shot_02_build_preview.png")
-					var uid_l06 := _find_hand_uid("L06")
-					sim.play_card_build_or_cast(uid_l06, Board6x6.to_idx(3, 4))
+					var uid_l03 := _find_hand_uid("L03")
+					if uid_l03 == -1:
+						uid_l03 = _find_hand_uid("L06")
+					sim.play_card_build_or_cast(uid_l03, Board6x6.to_idx(3, 4))
+					# Also deploy L01 KAZURA [PATH] Vanguard on (2,3) to showcase Vanguard Blocking!
+					var uid_l01 := _find_hand_uid("L01")
+					if uid_l01 != -1:
+						sim.play_card_build_or_cast(uid_l01, Board6x6.to_idx(2, 3))
 					_consume_sim_events()
 					_cancel_card_selection()
 					sim.start_wave_combat()
@@ -1737,9 +1745,9 @@ func _tick_capture_driver(delta: float) -> void:
 				if _capture_timer >= 0.45:
 					_save_viewport_png("shot_06_boss_combat.png")
 					var demo_pack: Array[Dictionary] = [
-						{ "id": "L06", "finish_tier": 1, "seal_id": "SWIFT", "serial_tag": "006/012", "bonus_atk": 16, "bonus_def": 12, "awaken_lv": 1, "battle_mark": "" },
-						{ "id": "L06", "finish_tier": 3, "seal_id": "RESONANT", "serial_tag": "006/012", "bonus_atk": 24, "bonus_def": 18, "awaken_lv": 1, "battle_mark": "" },
-						{ "id": "L06", "finish_tier": 4, "seal_id": "BLOODFORGE", "serial_tag": "006/012 ★24K", "bonus_atk": 28, "bonus_def": 24, "awaken_lv": 1, "battle_mark": "WIN#01 · 18.4k DMG", "is_heirloom": true },
+						{ "id": "L01", "finish_tier": 1, "seal_id": "BULWARK", "serial_tag": "001/006", "bonus_atk": 16, "bonus_def": 20, "awaken_lv": 1, "battle_mark": "" },
+						{ "id": "L04", "finish_tier": 3, "seal_id": "RESONANT", "serial_tag": "004/006", "bonus_atk": 24, "bonus_def": 18, "awaken_lv": 1, "battle_mark": "" },
+						{ "id": "L05", "finish_tier": 4, "seal_id": "SWIFT", "serial_tag": "005/006 ★24K", "bonus_atk": 28, "bonus_def": 24, "awaken_lv": 1, "battle_mark": "WIN#01 · 16.8k DMG", "is_heirloom": true },
 					]
 					overlays.show_booster_offer(1, demo_pack, sim.card_defs, sim.legend_defs)
 					# Reveal 2 of 3 packs so screenshot showcases both Holo flip-reveal AND sealed pack!
@@ -1760,7 +1768,7 @@ func _tick_capture_driver(delta: float) -> void:
 			8:
 				if _capture_timer >= 0.35:
 					_save_viewport_png("shot_08_binder_grid.png")
-					overlays.show_collector_inspector("L06", binder, sim.legend_defs, sim.card_defs)
+					overlays.show_collector_inspector("L02", binder, sim.legend_defs, sim.card_defs)
 					_capture_stage = 9
 					_capture_timer = 0.0
 			9:
