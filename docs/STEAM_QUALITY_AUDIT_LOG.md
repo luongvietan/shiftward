@@ -48,3 +48,44 @@
 - **QA Gates:** Shaders `10/10`, Core `109/109`, UI Layout `0 failures` across 3 viewports VI & EN, OpenGL3 `--capture` EXIT=0.
 - **Score Progression (Iter 0 -> Iter 1):** Dim 1 `6.5->8.6`, Dim 2 `6.8->9.1`, Dim 3 `6.0->9.2`, Dim 7 `7.8->8.3`, Overall **`7.03 -> 7.82 / 10`**.
 - **Visual Audit Catch:** Re-importing `C05..C10_frame.png` with `mipmaps/generate=true` & refreshing `L06_frame.png` `.ctex` cache so hand-scale Spell typography renders razor-smooth.
+
+---
+
+## Iteration 2 — Completed (`2551115`)
+- **Upgrades Shipped:** Exact `SlabShiftEngine.preview_shift()` Shift Ghost destination previews (curved flow arrows, ghost landing diamonds, Vanguard dragged-enemy trajectories, Overclock Triad constellation); dynamic wave-by-wave atmospheric lighting in `highland_meadow.gdshader` (`wave_mood` 0.0 Morning -> 1.0 Golden Dusk -> 2.0 Obsidian Crimson Eclipse Boss); crisp `4×4` world-space enemy status micro-icons (Stun/Freeze/Slow/Burn/Shock/Corrode); Awakened Lv2 Cosmos & Lv3 Prismatic board auras + golden crown; silky *Balatro* spring hand fanning & neighbor parting; upgraded cinematic `OverclockCutIn`; mipmapped `.import` files for `C05..C10` & `L06` (`006/006`); VI `"Máu"` roster polish.
+- **QA Gates:** Shaders `10/10`, Core `109/109`, UI Layout `0 failures` across 3 viewports VI & EN, OpenGL3 `--capture` EXIT=0.
+- **Score Progression (Iter 1 -> Iter 2):** Dim 2 `9.1->9.4`, Dim 4 `7.5->9.2`, Dim 5 `7.4->9.3`, Dim 7 `8.3->8.8`, Overall **`7.82 -> 8.32 / 10`**.
+
+---
+
+## Iteration 3 — Completed (`e7a3fe6`)
+- **Upgrades Shipped:** 2 new tactical enemy archetypes with 2.5D voxel models (`enemy_aegis_weaver` +18 Armor aura + cyan hex ring, `enemy_rift_stalker` BFS phase-blink countered by Vanguard Block / Slow / Shock); 8 build-defining Relics (`R01..R08`) with unique 3-relic vaults after Waves 2 & 4 (+ every 3rd Endless wave); Tectonic Hazard Tiers `0..3` selectable on Title Screen (`HazardSelectorRow`) + Top Bar badge; Endless Overdrive Mode (`Wave 6+`, procedural escalating waves + Boss every 3 waves + `TIẾP TỤC VÔ TẬN` Victory button); Campaign & Overclock re-tuning.
+- **350-Run Monte Carlo Balance Proof:** `PURE_BUILD` dropped **`100.0% -> 22.0%`** (static play genuinely cracks!), `SHIFT_SPAM` **`4.0%`**, H0 `TACTICAL_OVERCLOCK` **`94.0%`** (`AvgWinHP 12.8/15`), H2 `TACTICAL_OVERCLOCK` **`60.0%`** (`AvgWinHP 9.5/12`).
+- **QA Gates:** Shaders `10/10`, Core `136/136`, UI Layout `0 failures` across 3 viewports VI & EN, OpenGL3 `--capture` EXIT=0.
+- **Score Progression (Iter 2 -> Iter 3):** Dim 1 `8.6->9.0`, Dim 6 `5.8->9.4`, Dim 9 `6.5->7.6`, Dim 10 `8.8->9.3`, Overall **`8.32 -> 8.85 / 10`**.
+
+---
+
+## Iteration 4 — Completed (`ee79ec5`)
+- **Upgrades Shipped:** 13 new SFX (6 distinct elemental combat sounds + card hover + booster rip + SSR reveal + awaken fanfare + boss horn + phase blink + victory chord) + 2 sample-locked adaptive BGM layers (`bgm_highland_prep.wav` & `bgm_highland_combat.wav`, 756,000 samples / 17.143s @ 112 BPM D Dorian) with smooth `set_music_intensity()`; full mid-run JSON Auto-Save & Continue Saved Run (`serialize_run_state` / `restore_run_state` / `ContinueRunButton`); Career Profile & 10 unlockable Steam-style Milestones (`M01..M10`) with Binder tab (`THÀNH TỰU & KỶ LỤC`) + golden mid-run toast; `SEED #` in Pause & Victory; Booster Pack rip ceremony (`TRANS_BACK` pop + `reveal_wave` + audio); Pro Hotkeys (`Q`/`E`, `R`, `M`, `Tab`, `Space`, `H`) + Booster alignment & Binder vertical centering fixes.
+- **QA Gates:** Shaders `10/10`, Core `158/158`, UI Layout `0 failures` across 3 viewports VI & EN, OpenGL3 `--capture` EXIT=0.
+- **Score Progression (Iter 3 -> Iter 4):** Dim 1 `9.0->9.3`, Dim 7 `8.8->9.3`, Dim 8 `7.2->9.2`, Dim 9 `7.6->9.4`, Dim 10 `9.3->9.5`, Overall **`8.85 -> 9.31 / 10`**.
+
+---
+
+## Iteration 5 — Independent Red-Team Audit, Critical Hardening & Final Release Sign-Off (`1aad2a6` + final polish)
+- **Red-Team Audit Caught & Resolved 6 Critical + 7 Important Issues (100% CLOSED on Re-Audit):**
+  1. **Critical #1 (WebGL2 Shader `NaN` Blocker):** Eliminated all 8 negative-base `pow(signed_expr, 2.0)` calls across `highland_meadow.gdshader`, `relight_holo_card.gdshader`, `card_frame_foil.gdshader` and guarded all remaining `pow` bases (`max(0.0, ...)`).
+  2. **Critical #2 (BGM Loop & Sync):** Converted all BGM `.import` files to PCM (`compress/mode=0`, `edit/loop_mode=1`, `loop_end=756000`), computed `loop_end` via `get_length() * mix_rate`, and added `> 0.035s` combat/prep drift re-sync.
+  3. **Critical #3 (Autosave Hygiene):** Blocked mid-combat overwrite on Return-to-Title and hardened `restore_run_state()` to sanitize `blocked_enemy_ids`, `overclock_*`, `cooldown`, `hit_flash`, Vanguard HP, `temp_lock_timers`, `_r05_used_this_wave`, relic offer deduplication, and string `seed_value`.
+  4. **Critical #4 (`C07` Ghost Card):** Wired `"spell_overdrive"`, `"spell_detonate"`, `"spell_cool_axes"` in `main_game.gd`.
+  5. **Critical #5 (WebGL2 Autoplay & Controls):** Added `AudioManager.ensure_bgm_started()` (first gesture, `enter_gameplay_from_title()`, `set_muted(false)`) and `toggle_bgm()`.
+  6. **Critical #6 (Thumbnail Stippling):** Enabled `mipmaps/generate=true` on all 55 Legend/Spell G-buffer & frame `.import` files + `filter_linear_mipmap` + continuous `textureLod` + `card_scale` micro-attenuation — completely eliminating Binder & Victory thumbnail stippling.
+  7. **Important #7–#13:** Earned `M10_GRAND_COLLECTOR` (`count_high_tier_legends() >= 3`), Victory->Binder->END return preservation, Hazard III distinct dual-row Boss slam, accurate Shift/Overheat/Boss/Inspector formulas, 100% VI/EN purity (including final `overlays_ui.gd` & `btn_recall_prep` cleanup), `KEY_V` modal gate + pause preservation, `R06` crit feedback, inactive rail dimming, damage number scatter, and Inspector active Finish highlight.
+- **Final Verification Gates (All PASS, 0 Errors):**
+  - `compile_shaders.gd`: **10 / 10 OK**
+  - `run_core_tests.gd`: **166 PASSED | 0 FAILED**
+  - `test_ui_layout.gd`: **PASS (0 failures)** across `1280×720`, `1280×800`, `1536×720` in VI & EN
+  - `run_balance_sim.gd` (350 runs): H0 `PURE_BUILD` `22.0%`, `SHIFT_SPAM` `4.0%`, `TACTICAL_OVERCLOCK` `94.0%`, H2 `TACTICAL_OVERCLOCK` `60.0%`
+  - **Live Chrome WebGL2 (`http://127.0.0.1:8788/?v=0.60`):** `0` JS/WASM/WebGL2/404 errors; verified Title Hazard selector, 5 fanned luxury cards, range ring + `Q` hotkey, smooth Binder + Milestones tab, Pause Modal + `SEED #`, Return-to-Title Autosave & Continue Run persistence.
+- **Final Independent Red-Team Re-Audit Verdict:** **9.5 / 10 — GO SIGN-OFF** (all 10 Steam dimensions `>= 9.2 / 10`!).

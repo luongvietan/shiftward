@@ -355,7 +355,7 @@ const STRINGS: Dictionary = {
 	"tgt_weakest": { "EN": "Weakest", "VI": "Yếu nhất" },
 	"tgt_closest": { "EN": "Closest", "VI": "Gần nhất" },
 	"btn_targeting": { "EN": "Target: %s", "VI": "Mục tiêu: %s" },
-	"btn_recall_prep": { "EN": "Recall (+%dE)", "VI": "Thu hồi (+%dE)" },
+	"btn_recall_prep": { "EN": "Recall (+%dE)", "VI": "Thu hồi (+%d NL)" },
 	"btn_recall_combat": { "EN": "Recall (+15G)", "VI": "Thu hồi (+15V)" },
 	"btn_recall_garrison": { "EN": "Garrison (Fixed)", "VI": "Đồn Trú (Cố định)" },
 	"tip_recall_garrison": {

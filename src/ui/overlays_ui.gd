@@ -1015,8 +1015,9 @@ func show_collector_inspector(legend_id: String, binder: BinderStore, legend_def
 	var slot_s := Loc.t("slot_path") if String(ldef.get("deploy_slot", "HIGH")) == "PATH" else Loc.t("slot_high")
 	var el_s := Loc.element_name(String(ldef.get("tag", "")))
 	var ult_s := Loc.legend_ult_name(legend_id, String(ldef.get("overclock_ult", "")))
-	var h_line := ("\n[color=#FFE28A][b]%s[/b] %s (+%d ATK / +%d DEF)[/color]" % [
-		Loc.t("insp_heirloom_lbl"), Loc.format_battle_mark(String(heirloom["battle_mark"])), int(heirloom["bonus_atk"]), int(heirloom["bonus_def"])
+	var h_line := ("\n[color=#FFE28A][b]%s[/b] %s (%s)[/color]" % [
+		Loc.t("insp_heirloom_lbl"), Loc.format_battle_mark(String(heirloom["battle_mark"])),
+		Loc.tf("card_buff_pill_fmt", [int(heirloom["bonus_atk"]), int(heirloom["bonus_def"])])
 	]) if not heirloom.is_empty() else ""
 
 	rtl.text = (
