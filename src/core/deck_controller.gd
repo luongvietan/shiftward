@@ -21,6 +21,7 @@ var master_deck: Array[Dictionary] = []
 var draw_pile: Array[Dictionary] = []
 var hand: Array[Dictionary] = []
 var discard_pile: Array[Dictionary] = []
+var limbo: Array[Dictionary] = []
 
 var energy: int = BASE_ENERGY_PER_WAVE
 var max_energy: int = BASE_ENERGY_PER_WAVE
@@ -28,6 +29,7 @@ var shift_charges: int = BASE_SHIFT_CHARGES
 var max_shift_charges: int = BASE_SHIFT_CHARGES
 var passive_energy_timer: float = 0.0
 var shifted_this_wave: bool = false
+var mulligan_used_this_wave: bool = false
 var _next_uid: int = 1
 
 
@@ -39,6 +41,7 @@ func setup(p_rng: SeededRng, p_card_defs: Dictionary, starter_ids: Array, p_lege
 	draw_pile.clear()
 	hand.clear()
 	discard_pile.clear()
+	limbo.clear()
 	_next_uid = 1
 	for cid in starter_ids:
 		add_card_to_master(String(cid))
@@ -129,6 +132,8 @@ func reset_piles_for_run() -> void:
 	draw_pile.clear()
 	hand.clear()
 	discard_pile.clear()
+	limbo.clear()
+	mulligan_used_this_wave = false
 	for c in master_deck:
 		draw_pile.append(c.duplicate(true))
 	rng.shuffle("deck", draw_pile)
@@ -144,6 +149,7 @@ func start_wave_hand(has_tectonic_grease: bool, wave_num: int) -> Array[Dictiona
 	shift_charges = max_shift_charges
 	passive_energy_timer = 0.0
 	shifted_this_wave = false
+	mulligan_used_this_wave = false
 
 	# Wave 1 deterministic opener: L01 KAZURA [PATH], L03 QINGLING [HIGH], L06 VESPERA [HIGH], Tectonic Surge (C06), Faultline Spark (C05)!
 	if wave_num == 1:
@@ -208,6 +214,88 @@ func discard_from_hand(card_uid: int) -> Dictionary:
 	hand.remove_at(idx)
 	discard_pile.append(card)
 	return card
+
+
+func move_hand_to_limbo(card_uid: int) -> Dictionary:
+	var idx := find_hand_index(card_uid)
+	if idx == -1:
+		return {}
+	var card: Dictionary = hand[idx]
+	hand.remove_at(idx)
+	limbo.append(card)
+	return card
+
+
+func finish_limbo_card(card_uid: int, to_discard: bool = true) -> Dictionary:
+	for i in range(limbo.size()):
+		if int(limbo[i]["uid"]) == card_uid:
+			var card: Dictionary = limbo[i]
+			limbo.remove_at(i)
+			if to_discard:
+				discard_pile.append(card)
+			return card
+	return {}
+
+
+func mulligan_hand() -> Dictionary:
+	if mulligan_used_this_wave:
+		return { "ok": false, "reason": "ALREADY_USED" }
+	if hand.is_empty():
+		return { "ok": false, "reason": "EMPTY_HAND" }
+	while hand.size() > 0:
+		draw_pile.append(hand.pop_back())
+	rng.shuffle("deck", draw_pile)
+	mulligan_used_this_wave = true
+	var draw_count := mini(BASE_HAND_DRAW, draw_pile.size() + discard_pile.size())
+	draw_cards(draw_count)
+	return { "ok": true, "drawn": hand.size() }
+
+
+func verify_zone_invariants(board_card_uids: Array = []) -> Dictionary:
+	var expected_uids: Dictionary = {}
+	for c in master_deck:
+		expected_uids[int(c["uid"])] = true
+
+	var seen: Dictionary = {}
+	var duplicates: Array[int] = []
+	var missing: Array[int] = []
+	var total_tracked := 0
+
+	var zones: Array = [draw_pile, hand, discard_pile, limbo]
+	for zone in zones:
+		for c in zone:
+			var uid := int(c["uid"])
+			# Synthetic pre-placed starter Legends use negative uid (-tid) and are not part of master_deck.
+			if uid < 0:
+				continue
+			total_tracked += 1
+			if seen.has(uid):
+				duplicates.append(uid)
+			else:
+				seen[uid] = true
+
+	for raw_uid in board_card_uids:
+		var uid := int(raw_uid)
+		if uid < 0:
+			continue
+		total_tracked += 1
+		if seen.has(uid):
+			duplicates.append(uid)
+		else:
+			seen[uid] = true
+
+	for uid_key in expected_uids.keys():
+		var uid := int(uid_key)
+		if not seen.has(uid):
+			missing.append(uid)
+
+	return {
+		"ok": duplicates.is_empty() and missing.is_empty() and total_tracked == master_deck.size(),
+		"total_tracked": total_tracked,
+		"expected": master_deck.size(),
+		"duplicates": duplicates,
+		"missing": missing,
+	}
 
 
 func tick_combat_regen(dt: float) -> Dictionary:
@@ -348,12 +436,14 @@ func serialize_state() -> Dictionary:
 		"draw_pile": draw_pile.duplicate(true),
 		"hand": hand.duplicate(true),
 		"discard_pile": discard_pile.duplicate(true),
+		"limbo": limbo.duplicate(true),
 		"energy": energy,
 		"max_energy": max_energy,
 		"shift_charges": shift_charges,
 		"max_shift_charges": max_shift_charges,
 		"passive_energy_timer": passive_energy_timer,
 		"shifted_this_wave": shifted_this_wave,
+		"mulligan_used_this_wave": mulligan_used_this_wave,
 		"next_uid": _next_uid,
 	}
 
@@ -371,10 +461,14 @@ func restore_state(d: Dictionary) -> void:
 	discard_pile.clear()
 	for x in d["discard_pile"]:
 		discard_pile.append(x.duplicate(true))
+	limbo.clear()
+	for x in d.get("limbo", []):
+		limbo.append(x.duplicate(true))
 	energy = int(d["energy"])
 	max_energy = int(d["max_energy"])
 	shift_charges = int(d["shift_charges"])
 	max_shift_charges = int(d["max_shift_charges"])
 	passive_energy_timer = float(d["passive_energy_timer"])
 	shifted_this_wave = bool(d["shifted_this_wave"])
+	mulligan_used_this_wave = bool(d.get("mulligan_used_this_wave", false))
 	_next_uid = int(d["next_uid"])

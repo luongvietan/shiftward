@@ -17,6 +17,7 @@ const MAX_CORE_HP: int = 15
 const MAX_WAVES: int = 5
 const OVERCLOCK_BASE_PULSE_DMG: float = 42.0
 const KILL_ENERGY_THRESHOLD: int = 7
+const TARGET_MODES: Array[String] = ["FIRST", "STRONGEST", "WEAKEST", "CLOSEST"]
 
 var rng: SeededRng
 var board: Board6x6
@@ -230,6 +231,7 @@ func _place_tower_internal(tower_def_id: String, cell_idx: int, level: int = 1, 
 		"battle_mark": mark,
 		"card_inst": saved_card,
 		"cell_idx": cell_idx,
+		"targeting_mode": "FIRST",
 		"cooldown": 0.0,
 		"overclock_timer": 0.0,
 		"overclock_mult": 1.0,
@@ -333,6 +335,134 @@ func undo_prep_action() -> bool:
 # PLAYER COMMANDS: DEPLOY / AWAKEN / SPELL / RUNE / SHIFT / BOOSTER / HEIRLOOM
 # ==============================================================================
 
+func cycle_tower_targeting(tid: int) -> String:
+	if not towers.has(tid):
+		return ""
+	var cur_mode := String(towers[tid].get("targeting_mode", "FIRST"))
+	var idx := TARGET_MODES.find(cur_mode)
+	var next_mode: String = TARGET_MODES[(idx + 1) % TARGET_MODES.size()] if idx >= 0 else TARGET_MODES[0]
+	towers[tid]["targeting_mode"] = next_mode
+	_emit("tower_targeting_changed", {
+		"tower_id": tid,
+		"mode": next_mode,
+		"cell_idx": int(towers[tid]["cell_idx"]),
+	})
+	return next_mode
+
+
+func recall_legend(tid: int) -> Dictionary:
+	if (phase != Phase.WAVE_PREP and phase != Phase.WAVE_COMBAT) or not towers.has(tid):
+		return { "ok": false, "reason": "INVALID_TOWER" }
+	if phase == Phase.WAVE_PREP:
+		_push_undo_snapshot()
+
+	var t: Dictionary = towers[tid]
+	var cell_idx := int(t["cell_idx"])
+	var def_id := String(t["def_id"])
+	var tag := String(t["tag"])
+
+	_release_vanguard_blocks(tid)
+	if board.tower_ids[cell_idx] == tid:
+		board.tower_ids[cell_idx] = -1
+	towers.erase(tid)
+
+	var returned_to_hand := false
+	var saved_card: Dictionary = t.get("card_inst", {}).duplicate(true)
+	if not saved_card.is_empty():
+		if phase == Phase.WAVE_PREP and deck.hand.size() < DeckController.MAX_HAND_SIZE:
+			deck.hand.append(saved_card)
+			returned_to_hand = true
+		else:
+			deck.discard_pile.append(saved_card)
+			returned_to_hand = false
+
+	var energy_refund := 0
+	var gold_refund := 0
+	if phase == Phase.WAVE_PREP:
+		var next_energy := maxi(deck.energy, mini(deck.energy + 1, deck.max_energy + 1))
+		energy_refund = next_energy - deck.energy
+		deck.energy = next_energy
+		gold_refund = 10
+		gold += gold_refund
+	else:
+		energy_refund = 0
+		gold_refund = 15
+		gold += gold_refund
+
+	_recompute_path_and_conduits()
+	_emit("legend_recalled", {
+		"tower_id": tid,
+		"def_id": def_id,
+		"cell_idx": cell_idx,
+		"tag": tag,
+		"energy_refund": energy_refund,
+		"gold_refund": gold_refund,
+		"returned_to_hand": returned_to_hand,
+	})
+	return {
+		"ok": true,
+		"tower_id": tid,
+		"def_id": def_id,
+		"cell_idx": cell_idx,
+		"energy_refund": energy_refund,
+		"gold_refund": gold_refund,
+		"returned_to_hand": returned_to_hand,
+	}
+
+
+func mulligan_prep_hand() -> Dictionary:
+	if phase != Phase.WAVE_PREP:
+		return { "ok": false, "reason": "NOT_PREP" }
+	var res := deck.mulligan_hand()
+	if bool(res.get("ok", false)):
+		_undo_stack.clear()
+		_emit("hand_mulliganed", { "drawn": res["drawn"] })
+	return res
+
+
+func get_board_card_uids() -> Array:
+	var uids: Array = []
+	for tid in towers.keys():
+		var ci: Dictionary = towers[tid].get("card_inst", {})
+		if not ci.is_empty():
+			var uid := int(ci.get("uid", 0))
+			if uid >= 0:
+				uids.append(uid)
+	return uids
+
+
+func verify_deck_invariants() -> Dictionary:
+	return deck.verify_zone_invariants(get_board_card_uids())
+
+
+func get_next_wave_preview() -> Dictionary:
+	var next_w := wave_index + 1
+	if next_w > wave_defs.size():
+		return {
+			"final_wave": true,
+			"wave": wave_index,
+			"title": "",
+			"hp_mult": 0.0,
+			"intent_summary": "",
+			"counts": {},
+			"has_boss": false,
+		}
+	var wdef: Dictionary = wave_defs[next_w - 1]
+	var counts: Dictionary = {}
+	for grp in wdef.get("groups", []):
+		var eid := String(grp["enemy_id"])
+		counts[eid] = int(counts.get(eid, 0)) + int(grp["count"])
+	return {
+		"final_wave": false,
+		"wave": next_w,
+		"title": String(wdef.get("title", "")),
+		"hp_mult": float(wdef.get("hp_mult", 1.0)),
+		"intent_summary": String(wdef.get("intent_summary", "")),
+		"counts": counts,
+		"has_boss": counts.has("anchor_brute"),
+	}
+
+
 func can_build_card_at(card_uid: int, cell_idx: int) -> Dictionary:
 	if phase != Phase.WAVE_PREP and phase != Phase.WAVE_COMBAT:
 		return { "ok": false, "reason": "WRONG_PHASE" }
@@ -400,7 +530,8 @@ func play_card_build_or_cast(card_uid: int, cell_idx: int) -> Dictionary:
 		_undo_stack.clear()
 
 	deck.energy -= cost
-	deck.discard_from_hand(card_uid)
+	deck.move_hand_to_limbo(card_uid)
+	var placed_new_legend := false
 
 	if cat == "LEGEND" or cat == "TOWER":
 		if float(telemetry["time_to_first_build_sec"]) < 0.0:
@@ -431,6 +562,7 @@ func play_card_build_or_cast(card_uid: int, cell_idx: int) -> Dictionary:
 				"tag": t["tag"], "def_id": t["def_id"], "finish_tier": t["finish_tier"],
 			})
 		else:
+			placed_new_legend = true
 			var tid := _place_tower_internal(String(cdef["build_tower_id"]), cell_idx, 1, cinst)
 			_recompute_path_and_conduits()
 			_emit("tower_built", {
@@ -447,6 +579,7 @@ func play_card_build_or_cast(card_uid: int, cell_idx: int) -> Dictionary:
 		telemetry["spell_uses"] = int(telemetry["spell_uses"]) + 1
 		_execute_spell(cdef, cell_idx)
 
+	deck.finish_limbo_card(card_uid, not placed_new_legend)
 	return { "ok": true, "mode": chk["mode"] }
 
 
@@ -552,7 +685,7 @@ func play_card_shift(card_uid: int, kind: int, target: Variant, dir: int) -> Dic
 	deck.shift_charges -= 1
 	deck.energy -= int(prev["extra_energy"])
 	deck.shifted_this_wave = true
-	deck.discard_from_hand(card_uid)
+	deck.move_hand_to_limbo(card_uid)
 
 	var apply_res := SlabShiftEngine.check_and_apply_on_board(board, kind, target, dir)
 	var remap: Dictionary = apply_res["cell_remap"]
@@ -693,6 +826,7 @@ func play_card_shift(card_uid: int, kind: int, target: Variant, dir: int) -> Dic
 			"duration": oc_duration,
 		})
 
+	deck.finish_limbo_card(card_uid, true)
 	return { "ok": true, "overclock": bool(prev["will_overclock"]), "overclock_mult": float(prev["overclock_mult"]) }
 
 
@@ -1553,24 +1687,51 @@ func _find_best_target_for_legend(t: Dictionary, fx: float, fy: float, max_range
 		for e in enemies:
 			if bool(e["alive"]) and int(e["id"]) == int(bid):
 				return e
-	return _find_best_enemy_in_range(fx, fy, max_range)
+	return _find_best_enemy_in_range(fx, fy, max_range, String(t.get("targeting_mode", "FIRST")))
 
 
-func _find_best_enemy_in_range(fx: float, fy: float, max_range: float) -> Dictionary:
+func _find_best_enemy_in_range(fx: float, fy: float, max_range: float, mode: String = "FIRST") -> Dictionary:
 	var best: Dictionary = {}
 	var best_dist_to_goal := 9999.0
+	var best_goal_euclid := 9999.0
+	var best_tower_dist := 9999.0
+	var best_hp := -1.0
+	var goal_fx := float(Board6x6.GOAL_CELL.x) + 0.5
+	var goal_fy := float(Board6x6.GOAL_CELL.y) + 0.5
+
 	for e in enemies:
 		if not bool(e["alive"]):
 			continue
-		var d := sqrt(pow(float(e["fx"]) - fx, 2) + pow(float(e["fy"]) - fy, 2))
-		if d <= max_range:
-			var ex := clampi(int(floorf(float(e["fx"]))), 0, Board6x6.SIZE - 1)
-			var ey := clampi(int(floorf(float(e["fy"]))), 0, Board6x6.SIZE - 1)
-			var idx := Board6x6.to_idx(ex, ey)
-			var dg := float(dist_field[idx]) if idx < dist_field.size() else 99.0
-			if dg < best_dist_to_goal:
-				best_dist_to_goal = dg
-				best = e
+		var ex_f := float(e["fx"])
+		var ey_f := float(e["fy"])
+		var d := sqrt(pow(ex_f - fx, 2) + pow(ey_f - fy, 2))
+		if d > max_range:
+			continue
+		var ex := clampi(int(floorf(ex_f)), 0, Board6x6.SIZE - 1)
+		var ey := clampi(int(floorf(ey_f)), 0, Board6x6.SIZE - 1)
+		var idx := Board6x6.to_idx(ex, ey)
+		var dg := float(dist_field[idx]) if idx < dist_field.size() else 99.0
+		var goal_euclid := sqrt(pow(ex_f - goal_fx, 2) + pow(ey_f - goal_fy, 2))
+		var hp := float(e["hp"])
+
+		var take := best.is_empty()
+		if not take:
+			match mode:
+				"STRONGEST":
+					take = hp > best_hp or (is_equal_approx(hp, best_hp) and dg < best_dist_to_goal)
+				"WEAKEST":
+					take = hp < best_hp or (is_equal_approx(hp, best_hp) and dg < best_dist_to_goal)
+				"CLOSEST":
+					take = d < best_tower_dist or (is_equal_approx(d, best_tower_dist) and dg < best_dist_to_goal)
+				_:
+					take = dg < best_dist_to_goal or (is_equal_approx(dg, best_dist_to_goal) and goal_euclid < best_goal_euclid)
+
+		if take:
+			best = e
+			best_dist_to_goal = dg
+			best_goal_euclid = goal_euclid
+			best_tower_dist = d
+			best_hp = hp
 	return best
 
 

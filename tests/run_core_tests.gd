@@ -185,6 +185,214 @@ func _init() -> void:
 		s_b.step(SimEngine.FIXED_DT)
 	_assert(s_a.core_hp == s_b.core_hp and s_a.kills_total == s_b.kills_total and s_a.gold == s_b.gold, "Deterministic replay failed!")
 
+	# Test 11: Per-Legend Targeting Priorities (FIRST / STRONGEST / WEAKEST / CLOSEST) + Tie-breaks + Vanguard Block Priority
+	var sim_tgt := SimEngine.new()
+	sim_tgt.init_with_data(data, 6101)
+	var tgt_cell := Board6x6.to_idx(2, 4) # Pre-placed L04 LINGXIA at (2.5, 4.5)
+	var tgt_tid := sim_tgt.board.tower_ids[tgt_cell]
+	var tgt_tower: Dictionary = sim_tgt.towers[tgt_tid]
+	_assert(String(tgt_tower.get("targeting_mode", "")) == "FIRST", "New tower must default to FIRST targeting_mode")
+	_assert(sim_tgt.cycle_tower_targeting(9999) == "", "cycle_tower_targeting on invalid tid must return empty string")
+	sim_tgt.drain_events()
+	_assert(sim_tgt.cycle_tower_targeting(tgt_tid) == "STRONGEST", "Cycle 1: FIRST -> STRONGEST")
+	var saw_tgt_ev := false
+	for ev in sim_tgt.drain_events():
+		if String(ev["type"]) == "tower_targeting_changed" and int(ev["tower_id"]) == tgt_tid and String(ev["mode"]) == "STRONGEST":
+			saw_tgt_ev = true
+	_assert(saw_tgt_ev, "cycle_tower_targeting must emit tower_targeting_changed event")
+
+	# Undo preserves targeting_mode
+	sim_tgt.play_card_build_or_cast(_find_card_uid(sim_tgt, "L03"), Board6x6.to_idx(3, 4))
+	_assert(sim_tgt.undo_prep_action(), "Undo after setting targeting mode succeeds")
+	tgt_tower = sim_tgt.towers[tgt_tid]
+	_assert(String(tgt_tower["targeting_mode"]) == "STRONGEST", "Undo must preserve targeting_mode")
+
+	# Spawn A (closest to Goal dist=4, farthest from tower d=2.236, hp=100),
+	# B (closer to tower d=1.0, strongest hp=250, dist=6),
+	# C (d=1.414, weakest hp=20, dist=7)
+	sim_tgt._spawn_enemy("crawler")
+	var ea: Dictionary = sim_tgt.enemies.back()
+	ea["fx"] = 4.5
+	ea["fy"] = 5.5
+	ea["hp"] = 100.0
+	sim_tgt._spawn_enemy("golem")
+	var eb: Dictionary = sim_tgt.enemies.back()
+	eb["fx"] = 2.5
+	eb["fy"] = 5.5
+	eb["hp"] = 250.0
+	sim_tgt._spawn_enemy("sprinter")
+	var ec: Dictionary = sim_tgt.enemies.back()
+	ec["fx"] = 1.5
+	ec["fy"] = 5.5
+	ec["hp"] = 20.0
+
+	# Currently STRONGEST -> B
+	var pick_strong := sim_tgt._find_best_target_for_legend(tgt_tower, 2.5, 4.5, 2.6)
+	_assert(int(pick_strong.get("id", -1)) == int(eb["id"]), "STRONGEST must target Enemy B (highest HP)")
+	# Cycle -> WEAKEST -> C
+	_assert(sim_tgt.cycle_tower_targeting(tgt_tid) == "WEAKEST", "Cycle 2: STRONGEST -> WEAKEST")
+	var pick_weak := sim_tgt._find_best_target_for_legend(tgt_tower, 2.5, 4.5, 2.6)
+	_assert(int(pick_weak.get("id", -1)) == int(ec["id"]), "WEAKEST must target Enemy C (lowest HP)")
+	# Cycle -> CLOSEST -> B
+	_assert(sim_tgt.cycle_tower_targeting(tgt_tid) == "CLOSEST", "Cycle 3: WEAKEST -> CLOSEST")
+	var pick_close := sim_tgt._find_best_target_for_legend(tgt_tower, 2.5, 4.5, 2.6)
+	_assert(int(pick_close.get("id", -1)) == int(eb["id"]), "CLOSEST must target Enemy B (nearest to tower)")
+	# Cycle -> FIRST -> A
+	_assert(sim_tgt.cycle_tower_targeting(tgt_tid) == "FIRST", "Cycle 4: CLOSEST -> FIRST")
+	var pick_first := sim_tgt._find_best_target_for_legend(tgt_tower, 2.5, 4.5, 2.6)
+	_assert(int(pick_first.get("id", -1)) == int(ea["id"]), "FIRST must target Enemy A (smallest dist_field toward goal)")
+
+	# Tie-break on FIRST when two enemies share the same cell/dist_field: closer Euclidean to Goal (5.5, 2.5) wins
+	sim_tgt._spawn_enemy("crawler")
+	var ea_tie: Dictionary = sim_tgt.enemies.back()
+	ea_tie["fx"] = 4.85
+	ea_tie["fy"] = 5.15
+	ea_tie["hp"] = 100.0
+	var pick_first_tie := sim_tgt._find_best_target_for_legend(tgt_tower, 2.5, 4.5, 2.6)
+	_assert(int(pick_first_tie.get("id", -1)) == int(ea_tie["id"]), "FIRST tie-break must pick enemy closer to goal center")
+
+	# Vanguard still prioritizes blocked enemy regardless of targeting_mode
+	sim_tgt.deck.energy = 10
+	var vg_cell := Board6x6.to_idx(1, 4)
+	sim_tgt.play_card_build_or_cast(_find_card_uid(sim_tgt, "L01"), vg_cell)
+	var vg_tid := sim_tgt.board.tower_ids[vg_cell]
+	sim_tgt.towers[vg_tid]["targeting_mode"] = "STRONGEST"
+	sim_tgt.towers[vg_tid]["blocked_enemy_ids"] = [int(ec["id"])]
+	ec["blocked_by_tid"] = vg_tid
+	var pick_vg := sim_tgt._find_best_target_for_legend(sim_tgt.towers[vg_tid], 1.5, 4.5, 3.0)
+	_assert(int(pick_vg.get("id", -1)) == int(ec["id"]), "[PATH] Vanguard must prioritize blocked enemy even when set to STRONGEST")
+
+	# Test 12: Tactical Recall / Reposition in Prep and Combat
+	var sim_rc := SimEngine.new()
+	sim_rc.init_with_data(data, 6202)
+	var rc_l03_uid := _find_card_uid(sim_rc, "L03")
+	var rc_cell := Board6x6.to_idx(3, 4)
+	var inv_rc := sim_rc.recall_legend(9999)
+	_assert(not bool(inv_rc["ok"]) and String(inv_rc["reason"]) == "INVALID_TOWER", "Recalling unknown tower must fail with INVALID_TOWER")
+	sim_rc.play_card_build_or_cast(rc_l03_uid, rc_cell)
+	var rc_tid := sim_rc.board.tower_ids[rc_cell]
+	var e_before_rc := sim_rc.deck.energy
+	var g_before_rc := sim_rc.gold
+	sim_rc.drain_events()
+	var rc_prep := sim_rc.recall_legend(rc_tid)
+	_assert(bool(rc_prep["ok"]) and int(rc_prep["energy_refund"]) == 1 and int(rc_prep["gold_refund"]) == 10, "Prep recall must refund +1 Energy and +10 Gold")
+	_assert(bool(rc_prep["returned_to_hand"]) and sim_rc.deck.energy == e_before_rc + 1 and sim_rc.gold == g_before_rc + 10, "Prep recall must apply refunds and return card to hand")
+	_assert(sim_rc.board.tower_ids[rc_cell] == -1 and not sim_rc.towers.has(rc_tid), "Prep recall must clear board cell and towers dict")
+	_assert(sim_rc.deck.find_hand_index(rc_l03_uid) != -1, "Recalled card uid must be back in hand")
+	_assert(bool(sim_rc.verify_deck_invariants()["ok"]), "Deck invariants must hold after Prep recall")
+	var saw_rc_ev := false
+	for ev in sim_rc.drain_events():
+		if String(ev["type"]) == "legend_recalled" and int(ev["tower_id"]) == rc_tid:
+			saw_rc_ev = true
+	_assert(saw_rc_ev, "recall_legend must emit legend_recalled event")
+
+	# Combat recall of a blocking [PATH] Vanguard releases blocked enemies and sends card to discard
+	var rc_vg_cell := Board6x6.to_idx(1, 4)
+	sim_rc.play_card_build_or_cast(_find_card_uid(sim_rc, "L01"), rc_vg_cell)
+	var rc_vg_tid := sim_rc.board.tower_ids[rc_vg_cell]
+	sim_rc.start_wave_combat()
+	sim_rc._spawn_enemy("crawler")
+	var rc_cr: Dictionary = sim_rc.enemies.back()
+	rc_cr["fx"] = 1.5
+	rc_cr["fy"] = 4.5
+	for _tk in range(6):
+		sim_rc.step(SimEngine.FIXED_DT)
+	_assert(int(rc_cr["blocked_by_tid"]) == rc_vg_tid, "Setup: Crawler must be blocked by Vanguard before combat recall")
+	var g_combat_before := sim_rc.gold
+	var disc_combat_before := sim_rc.deck.discard_pile.size()
+	var rc_combat := sim_rc.recall_legend(rc_vg_tid)
+	_assert(bool(rc_combat["ok"]) and int(rc_combat["energy_refund"]) == 0 and int(rc_combat["gold_refund"]) == 15, "Combat recall must refund +0 Energy and +15 Gold")
+	_assert(not bool(rc_combat["returned_to_hand"]) and sim_rc.gold == g_combat_before + 15, "Combat recall must send card to discard and add +15 Gold")
+	_assert(sim_rc.deck.discard_pile.size() == disc_combat_before + 1, "Combat recall must append recalled card to discard_pile")
+	_assert(int(rc_cr["blocked_by_tid"]) == -1, "Combat recall must release blocked enemies")
+	_assert(bool(sim_rc.verify_deck_invariants()["ok"]), "Deck invariants must hold after Combat recall")
+
+	# Test 13: Prep Mulligan (once per wave Prep only)
+	var sim_mul := SimEngine.new()
+	sim_mul.init_with_data(data, 6303)
+	sim_mul.drain_events()
+	var mul1 := sim_mul.mulligan_prep_hand()
+	_assert(bool(mul1["ok"]) and int(mul1["drawn"]) == 5 and sim_mul.deck.hand.size() == 5, "First Prep mulligan must succeed and draw 5 cards")
+	_assert(bool(sim_mul.verify_deck_invariants()["ok"]), "Deck invariants must hold after Prep mulligan")
+	var saw_mul_ev := false
+	for ev in sim_mul.drain_events():
+		if String(ev["type"]) == "hand_mulliganed" and int(ev["drawn"]) == 5:
+			saw_mul_ev = true
+	_assert(saw_mul_ev, "mulligan_prep_hand must emit hand_mulliganed event")
+	var mul2 := sim_mul.mulligan_prep_hand()
+	_assert(not bool(mul2["ok"]) and String(mul2["reason"]) == "ALREADY_USED", "Second mulligan in same wave must return ALREADY_USED")
+	sim_mul.start_wave_combat()
+	var mul_c := sim_mul.mulligan_prep_hand()
+	_assert(not bool(mul_c["ok"]) and String(mul_c["reason"]) == "NOT_PREP", "Mulligan during Combat must return NOT_PREP")
+
+	# Test 14: Limbo Resolution Zone prevents C05 self-reshuffle into hand
+	var sim_lb := SimEngine.new()
+	sim_lb.init_with_data(data, 6404)
+	sim_lb.deck.setup(sim_lb.rng, data["cards"], ["C05", "C06"], data["legends"])
+	sim_lb.deck.draw_pile.clear()
+	sim_lb.deck.hand.clear()
+	sim_lb.deck.discard_pile.clear()
+	sim_lb.deck.limbo.clear()
+	sim_lb.deck.hand.append(sim_lb.deck.master_deck[0].duplicate(true)) # C05
+	sim_lb.deck.discard_pile.append(sim_lb.deck.master_deck[1].duplicate(true)) # C06
+	sim_lb.deck.energy = 3
+	var lb_any_tid: int = sim_lb.towers.keys()[0]
+	sim_lb.towers[lb_any_tid]["overclock_timer"] = 5.0 # Activate C05 draw_if_overclock
+	var c05_play := sim_lb.play_card_build_or_cast(int(sim_lb.deck.master_deck[0]["uid"]), Board6x6.to_idx(0, 2))
+	_assert(bool(c05_play["ok"]), "Playing C05 with Overclock active must succeed")
+	_assert(sim_lb.deck.limbo.is_empty(), "Limbo must be empty after spell resolution finishes")
+	_assert(sim_lb.deck.hand.size() == 1 and String(sim_lb.deck.hand[0]["id"]) == "C06", "C05 draw effect must draw C06, NOT reshuffle/draw itself!")
+	_assert(sim_lb.deck.discard_pile.size() == 1 and String(sim_lb.deck.discard_pile[0]["id"]) == "C05", "Played C05 must land in discard_pile after resolution")
+	_assert(bool(sim_lb.verify_deck_invariants()["ok"]), "Deck invariants must hold after Limbo resolution")
+
+	# Test 15: Card-Game Stress (250 random draw/discard/limbo cycles) & Fisher-Yates Uniformity Chi-Square
+	var stress_rng := SeededRng.new(9001)
+	var stress_dc := DeckController.new()
+	stress_dc.setup(stress_rng, data["cards"], data["starter_deck"], data["legends"])
+	var all_stress_ok := true
+	for _cyc in range(250):
+		var roll := stress_rng.randi_range("deck", 0, 2)
+		if roll == 0 or stress_dc.hand.is_empty():
+			stress_dc.draw_one()
+		elif roll == 1:
+			var hi := stress_rng.randi_range("deck", 0, stress_dc.hand.size() - 1)
+			stress_dc.discard_from_hand(int(stress_dc.hand[hi]["uid"]))
+		else:
+			var hi := stress_rng.randi_range("deck", 0, stress_dc.hand.size() - 1)
+			var u := int(stress_dc.hand[hi]["uid"])
+			stress_dc.move_hand_to_limbo(u)
+			stress_dc.finish_limbo_card(u, true)
+		if not bool(stress_dc.verify_zone_invariants()["ok"]):
+			all_stress_ok = false
+			break
+	_assert(all_stress_ok, "250 random draw/discard/limbo cycles must preserve zone invariants on every step")
+
+	var shuf_rng := SeededRng.new(424242)
+	var perm_counts: Dictionary = {}
+	for _s in range(12000):
+		var a := [0, 1, 2, 3]
+		shuf_rng.shuffle("deck", a)
+		var k := "%d,%d,%d,%d" % [a[0], a[1], a[2], a[3]]
+		perm_counts[k] = int(perm_counts.get(k, 0)) + 1
+	var chi_sq := 0.0
+	for k in perm_counts.keys():
+		var diff := float(perm_counts[k]) - 500.0
+		chi_sq += (diff * diff) / 500.0
+	print("  [BENCH] 12000x 4-card Fisher-Yates chi-square = %.3f (threshold < 41.6, perms=%d)" % [chi_sq, perm_counts.size()])
+	_assert(perm_counts.size() == 24 and chi_sq < 41.6, "Shuffle uniformity chi-square must be < 41.6 (got %.3f, perms=%d)" % [chi_sq, perm_counts.size()])
+
+	# Test 16: Next-Wave Threat Preview
+	var sim_pv := SimEngine.new()
+	sim_pv.init_with_data(data, 6505)
+	var pv1 := sim_pv.get_next_wave_preview()
+	_assert(not bool(pv1["final_wave"]) and int(pv1["wave"]) == 2 and int(pv1["counts"].get("sprinter", 0)) == 8 and not bool(pv1["has_boss"]), "Wave 1 preview must show Wave 2 with 8 sprinters and no boss")
+	sim_pv.wave_index = 4
+	var pv4 := sim_pv.get_next_wave_preview()
+	_assert(not bool(pv4["final_wave"]) and int(pv4["wave"]) == 5 and bool(pv4["has_boss"]), "Wave 4 preview must show Wave 5 boss warning")
+	sim_pv.wave_index = 5
+	var pv5 := sim_pv.get_next_wave_preview()
+	_assert(bool(pv5["final_wave"]) and int(pv5["wave"]) == 5, "Wave 5 preview must report final_wave == true")
+
 	print("=== RESULTS: %d PASSED | %d FAILED ===" % [passed, failed])
 	quit(0 if failed == 0 else 1)
 
