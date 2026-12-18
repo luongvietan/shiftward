@@ -364,13 +364,11 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 	if _using_holo_gbuffer:
 		var corner_px := s.x * 0.052
 
-		# 1. Interactive state glow rim (Hovered / Selected / Shift-Morph / Tutorial / 24K Heirloom)
+		# 1. Interactive state glow rim (Hovered / Selected / Shift-Morph / Tutorial only — static card frame stays 100% pure!)
 		if is_selected or is_hovered or shift_morph > 0.12 or tutorial_pulse:
 			var rim_col := COL_AMBER.lerp(COL_GOLD_24K, 0.5 + 0.5 * sin(_time * 8.0)) if tutorial_pulse else mode_col
 			_draw_rounded_border(c, Rect2(Vector2(-1.5, -1.5), s + Vector2(3.0, 3.0)), Color(rim_col.r, rim_col.g, rim_col.b, 0.95), maxf(2.4, 2.6 * sc), corner_px + 1.5)
 			_draw_rounded_border(c, Rect2(Vector2(-3.5, -3.5), s + Vector2(7.0, 7.0)), Color(rim_col.r, rim_col.g, rim_col.b, 0.30), maxf(1.5, 2.0 * sc), corner_px + 3.5)
-		elif finish_tier == 4:
-			_draw_rounded_border(c, Rect2(Vector2.ZERO, s), Color(COL_GOLD_24K.r, COL_GOLD_24K.g, COL_GOLD_24K.b, 0.82), maxf(1.8, 2.0 * sc), corner_px)
 
 		# 2. SWIFT Seal Cost Discount Gem Override (ONLY when energy cost is modified in-run!)
 		if seal_id == "SWIFT":

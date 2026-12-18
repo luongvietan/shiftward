@@ -211,7 +211,10 @@ void fragment() {
 	}
 
 	float rev = clamp(reveal_amount, 0.0, 1.0);
-	float eff_depth = depth_amp * (finish_tier == 3 ? 1.24 : 1.0) * rev;
+	vec3 mask_base = texture(mask_tex, base_uv).rgb;
+	float art_gate = mask_base.g;
+	float pom_guard = mask_base.b;
+	float eff_depth = depth_amp * (finish_tier == 3 ? 1.24 : 1.0) * rev * pom_guard;
 
 	// Off-axis tangent-space view vector (Godot UV y=0 top -> tangent +Y up)
 	vec2 centered = vec2(base_uv.x - 0.5, 0.5 - base_uv.y);
@@ -220,8 +223,10 @@ void fragment() {
 
 	float hit_depth = 0.0;
 	vec2 pom_uv = parallax_occlusion(base_uv, V, eff_depth, hit_depth);
+	pom_uv = mix(base_uv, pom_uv, smoothstep(0.25, 0.75, texture(mask_tex, pom_uv).g));
 
 	vec4 alb_sample = texture(TEXTURE, pom_uv);
+	vec3 flat_2d = texture(TEXTURE, base_uv).rgb;
 	vec3 albedo = alb_sample.rgb;
 	vec3 raw_n = texture(normal_tex, pom_uv).rgb;
 	float mask = texture(mask_tex, pom_uv).r;
@@ -271,7 +276,8 @@ void fragment() {
 		          + vec3(1.0, 0.96, 0.90) * (clay_spec_b * 0.52 + clay_spec_s * 0.42) * ndl * shadow * atten
 		          + rim_color * fresnel * (0.30 + 0.70 * rim_align) * (0.35 + 0.65 * mask) * 0.38;
 		clay = clay / (clay + vec3(0.68));
-		COLOR = vec4(pow(clamp(clay, 0.0, 1.0), vec3(0.95)), alb_sample.a * COLOR.a * slab_alpha);
+		vec3 clay_out = mix(flat_2d, pow(clamp(clay, 0.0, 1.0), vec3(0.95)), art_gate);
+		COLOR = vec4(clay_out, alb_sample.a * COLOR.a * slab_alpha);
 	} else {
 		vec3 H = normalize(V + L);
 	float ndh = max(dot(N, H), 0.0);
@@ -365,7 +371,7 @@ void fragment() {
 	float clear_coat = exp(-pow((diag - 0.50 + tilt.x * 0.52 - tilt.y * 0.38) * 9.0, 2.0));
 	shaded += mix(vec3(1.0), holo_spectrum(tilt.x + base_uv.y), foil_strength * 0.26) * clear_coat * angle_wake * 0.14 * hi_guard;
 
-	float edge_rim = smoothstep(-0.014, -0.002, slab_sdf) * (0.25 + 0.75 * angle_wake);
+	float edge_rim = smoothstep(-0.014, -0.002, slab_sdf) * (0.25 + 0.75 * angle_wake) * art_gate;
 	vec3 rim_spec = mix(vec3(0.95, 0.85, 0.62), holo_spectrum(phase), finish_tier >= 3 ? 0.65 : 0.25);
 	shaded += rim_spec * edge_rim * 0.28;
 
@@ -374,20 +380,19 @@ void fragment() {
 	vec3 hi_peak = max(shaded - vec3(0.86), vec3(0.0));
 	shaded = min(shaded, vec3(0.86)) + hi_peak / (1.0 + hi_peak * 2.4);
 
-	// 2D -> 3D Awakening Scanline Wave
-	vec3 flat_2d = texture(TEXTURE, base_uv).rgb;
+	// 2D -> 3D Awakening Scanline Wave (strictly gated by art_gate so the TCG card frame stays 100% pristine!)
 	float diag_coord = base_uv.x * 0.55 + base_uv.y * 0.45;
 	float wave_edge = smoothstep(wave_pos - 0.14, wave_pos + 0.02, diag_coord);
 	float local_rev = (wave_pos > -0.35 && wave_pos < 1.45) ? (1.0 - wave_edge) * rev : rev;
 	float scan_glow = (wave_pos > -0.35 && wave_pos < 1.45) ? exp(-pow((diag_coord - wave_pos) * 26.0, 2.0)) * rev : 0.0;
 
-	vec3 final_col = mix(flat_2d, shaded, local_rev);
-	final_col += mix(vec3(0.45, 0.92, 1.0), vec3(1.0, 0.88, 0.55), 0.45) * scan_glow * 0.92;
+	vec3 final_col = mix(flat_2d, shaded, local_rev * art_gate);
+	final_col += mix(vec3(0.45, 0.92, 1.0), vec3(1.0, 0.88, 0.55), 0.45) * scan_glow * 0.92 * art_gate;
 
 	// Mode 1: Live 2D (left) | 3D Relit Holo (right) Split Compare with sweeping divider line!
 	if (debug_mode == 1) {
 		float split_x = clamp(0.5 + tilt.x * 0.28, 0.18, 0.82);
-		final_col = (base_uv.x < split_x) ? flat_2d : shaded;
+		final_col = (base_uv.x < split_x) ? flat_2d : mix(flat_2d, shaded, art_gate);
 		float line_m = smoothstep(0.008, 0.001, abs(base_uv.x - split_x));
 		final_col = mix(final_col, vec3(0.95, 0.98, 1.0), line_m * 0.92);
 	}
