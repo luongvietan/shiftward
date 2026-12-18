@@ -106,6 +106,30 @@ func _initialize() -> void:
 			for hit in _scan_forbidden_strings(ui.overlays, "Title[%s/%s]" % [str(sz), lang_t]):
 				failed += 1
 				push_error("[FAIL] " + hit)
+			# Verify Title Screen Hazard Selector fits cleanly with 0 clipping!
+			var haz_row := ui.overlays.find_child("HazardSelectorRow", true, false) as HBoxContainer
+			if haz_row == null or not haz_row.is_visible_in_tree():
+				failed += 1
+				push_error("[FAIL] HazardSelectorRow missing or hidden on Title at %s (%s)!" % [str(sz), lang_t])
+			else:
+				var title_card := haz_row.get_parent().get_parent() as PanelContainer
+				var tc_rect := title_card.get_global_rect() if title_card != null else screen
+				if not screen.encloses(tc_rect):
+					failed += 1
+					push_error("[FAIL] Title command card clipped at %s (%s): %s" % [str(sz), lang_t, str(tc_rect)])
+				for hi in range(4):
+					var hb := ui.overlays.find_child("HazardBtn%d" % hi, true, false) as Button
+					if hb == null or not hb.is_visible_in_tree():
+						failed += 1
+						push_error("[FAIL] HazardBtn%d missing at %s (%s)!" % [hi, str(sz), lang_t])
+					else:
+						var herr := _check_button_text_fits(hb, "HazardBtn%d[%s/%s]" % [hi, str(sz), lang_t])
+						if herr != "":
+							failed += 1
+							push_error("[FAIL] " + herr)
+						if not tc_rect.grow(2.0).encloses(hb.get_global_rect()):
+							failed += 1
+							push_error("[FAIL] HazardBtn%d overflows Title card at %s (%s)!" % [hi, str(sz), lang_t])
 		if loc_node != null:
 			loc_node.set_language("VI")
 			await process_frame
@@ -379,24 +403,39 @@ func _initialize() -> void:
 				failed += 1
 				push_error("[FAIL] " + hit)
 
-			# Verify Victory End Screen has ZERO dev telemetry jargon in VI & EN
-			if sz == SIZES[0]:
-				ui.sim.telemetry["victory"] = true
-				ui.sim.telemetry["wave_reached"] = 5
-				ui.sim.telemetry["core_hp_end"] = 12
-				ui.sim._build_victory_mvp_candidates()
-				for lang_v in LOCALES:
-					if loc_node != null:
-						loc_node.set_language(lang_v)
-					ui.overlays.show_end_screen(true, ui.sim.telemetry, ui.sim.victory_mvp_candidates, false)
-					await process_frame
-					for hit in _scan_forbidden_strings(ui.overlays, "Victory[%s/%s]" % [str(sz), lang_v]):
-						failed += 1
-						push_error("[FAIL] " + hit)
+			# Verify Victory End Screen has ZERO dev telemetry jargon & ContinueEndlessButton fits cleanly across all 3 viewports!
+			ui.sim.telemetry["victory"] = true
+			ui.sim.telemetry["wave_reached"] = 5
+			ui.sim.telemetry["core_hp_end"] = 12
+			ui.sim._build_victory_mvp_candidates()
+			for lang_v in LOCALES:
 				if loc_node != null:
-					loc_node.set_language("VI")
-					await process_frame
-				print("  [PASS] Victory Screen (VI/EN) zero dev jargon & clean button row OK!")
+					loc_node.set_language(lang_v)
+				ui.overlays.show_end_screen(true, ui.sim.telemetry, ui.sim.victory_mvp_candidates, false)
+				await process_frame
+				for hit in _scan_forbidden_strings(ui.overlays, "Victory[%s/%s]" % [str(sz), lang_v]):
+					failed += 1
+					push_error("[FAIL] " + hit)
+				var end_btn := ui.overlays.find_child("ContinueEndlessButton", true, false) as Button
+				if end_btn == null or not end_btn.is_visible_in_tree():
+					failed += 1
+					push_error("[FAIL] ContinueEndlessButton missing on Victory screen at %s (%s)!" % [str(sz), lang_v])
+				else:
+					var eerr := _check_button_text_fits(end_btn, "ContinueEndlessButton[%s/%s]" % [str(sz), lang_v])
+					if eerr != "":
+						failed += 1
+						push_error("[FAIL] " + eerr)
+					if not screen.encloses(end_btn.get_global_rect()):
+						failed += 1
+						push_error("[FAIL] ContinueEndlessButton clipped at %s (%s): %s" % [str(sz), lang_v, str(end_btn.get_global_rect())])
+					var end_modal := end_btn.get_parent().get_parent().get_parent() as PanelContainer
+					if end_modal != null and not end_modal.get_global_rect().grow(2.0).encloses(end_btn.get_global_rect()):
+						failed += 1
+						push_error("[FAIL] ContinueEndlessButton overflows Victory modal at %s (%s)!" % [str(sz), lang_v])
+			if loc_node != null:
+				loc_node.set_language("VI")
+				await process_frame
+			print("  [PASS] %s Victory Screen (VI/EN) ContinueEndlessButton + zero dev jargon OK!" % str(sz))
 
 		# 4. Pause Modal check in BOTH VI and EN (bounds, focus trap, initial ResumeButton focus, sliders & accessibility toggles!)
 		for lang in LOCALES:

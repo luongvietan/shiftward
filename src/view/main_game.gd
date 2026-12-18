@@ -33,6 +33,7 @@ var _vignette_mat: ShaderMaterial
 var _lbl_hp: Label
 var _lbl_gold: Label
 var _lbl_wave: Label
+var _lbl_hazard_badge: Label
 var _lbl_relics: Label
 var _lbl_status_pill: Label
 var _btn_lang: Button
@@ -93,6 +94,7 @@ var _active_card_origin_screen: Vector2 = Vector2(640.0, 580.0)
 var _active_pointer_screen: Vector2 = Vector2(640.0, 320.0)
 var _combat_log_lines: Array[String] = []
 var _run_seed: int = 20261218
+var _selected_hazard_level: int = 0
 var _end_screen_shown: bool = false
 var _wave_total_enemies: int = 10
 var _title_wind_timer: float = 0.0
@@ -131,12 +133,12 @@ class _ScreenTacticalOverlay extends Node2D:
 		if not hide_for_title:
 			var loc_o := CardWidget._get_autoload("Loc")
 			var sp_lbl := String(loc_o.t("lbl_spawn")) if loc_o != null else "SPAWN"
-			var core_lbl := String(loc_o.tf("lbl_core_fmt", [sim_ref.core_hp, SimEngine.MAX_CORE_HP])) if loc_o != null else ("CORE %d/%d" % [sim_ref.core_hp, SimEngine.MAX_CORE_HP])
+			var core_lbl := String(loc_o.tf("lbl_core_fmt", [sim_ref.core_hp, sim_ref.max_core_hp])) if loc_o != null else ("CORE %d/%d" % [sim_ref.core_hp, sim_ref.max_core_hp])
 			var sp_p: Vector2 = owner_ctrl.world_to_screen(dio.cell_center_iso(Board6x6.to_idx(Board6x6.SPAWN_CELL.x, Board6x6.SPAWN_CELL.y), false))
 			_draw_pill(sp_p + Vector2(0.0, -32.0), sp_lbl, Color("#4B151B"), Color("#FF8A94"), 10)
 
 			var core_p: Vector2 = owner_ctrl.world_to_screen(dio.cell_center_iso(Board6x6.to_idx(Board6x6.GOAL_CELL.x, Board6x6.GOAL_CELL.y), false))
-			var hp_ratio := float(sim_ref.core_hp) / float(SimEngine.MAX_CORE_HP)
+			var hp_ratio := float(sim_ref.core_hp) / maxf(1.0, float(sim_ref.max_core_hp))
 			var glow_col := COL_AMBER.lerp(COL_DANGER, 1.0 - hp_ratio)
 			var core_lift := -128.0 if dio.xray_slices_enabled else -78.0
 			_draw_pill(core_p + Vector2(0.0, core_lift), core_lbl, Color(0.05, 0.07, 0.11, 0.88), COL_OC_GOLD, 11, glow_col)
@@ -361,6 +363,8 @@ func _build_scene_hierarchy() -> void:
 	overlays = OverlaysUI.new()
 	overlays.name = "OverlaysUI"
 	overlays.start_campaign_requested.connect(enter_gameplay_from_title)
+	overlays.continue_endless_requested.connect(_on_continue_endless)
+	overlays.hazard_selected.connect(_on_hazard_selected)
 	overlays.resume_requested.connect(_close_pause_menu)
 	overlays.restart_requested.connect(_on_play_again)
 	overlays.return_to_title_requested.connect(_on_return_to_title)
@@ -466,6 +470,13 @@ func _build_top_bar() -> void:
 	_lbl_wave.add_theme_color_override("font_color", COL_TEXT)
 	_lbl_wave.add_theme_font_size_override("font_size", 13)
 	hbox.add_child(_lbl_wave)
+
+	_lbl_hazard_badge = Label.new()
+	_lbl_hazard_badge.name = "HazardBadgeLabel"
+	_lbl_hazard_badge.add_theme_color_override("font_color", COL_AMBER)
+	_lbl_hazard_badge.add_theme_font_size_override("font_size", 12)
+	_lbl_hazard_badge.visible = false
+	hbox.add_child(_lbl_hazard_badge)
 
 	_lbl_relics = Label.new()
 	_lbl_relics.add_theme_color_override("font_color", COL_TEAL)
@@ -878,7 +889,7 @@ func _on_return_to_title() -> void:
 func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 	_run_seed = seed_val
 	sim = SimEngine.new()
-	sim.init_with_data(DataRegistry.get_bundle(), seed_val, binder)
+	sim.init_with_data(DataRegistry.get_bundle(), seed_val, binder, _selected_hazard_level)
 	board_diorama.sim = sim
 	board_diorama.reset_visuals()
 	board_diorama.xray_slices_enabled = false
@@ -1146,14 +1157,25 @@ func _consume_sim_events() -> void:
 				AudioManager.play_sfx("core_hit_gong", "SFX_Tactile", 1.0)
 				var gp := world_to_screen(board_diorama.cell_center_iso(Board6x6.to_idx(5, 2), false))
 				juice.spawn_popup(gp + Vector2(0, -48), Loc.tf("call_core_hp_loss", [int(ev["damage"])]), COL_DANGER, 1.35, 36.0, 1.0)
-				_push_log(Loc.tf("log_core_hit", [int(ev["damage"]), int(ev["core_hp"])]))
+				_push_log(Loc.tf("log_core_hit", [int(ev["damage"]), int(ev["core_hp"]), sim.max_core_hp]))
+			"enemy_phase_dash":
+				board_diorama.notify_phase_dash(float(ev["from_fx"]), float(ev["from_fy"]), float(ev["to_fx"]), float(ev["to_fy"]))
+				AudioManager.play_sfx("card_morph_shift", "SFX_Combat", -4.5, 1.45)
+			"relic_triggered":
+				var rid_t := String(ev.get("relic_id", ""))
+				if rid_t == "R05":
+					AudioManager.play_sfx("overclock_chime", "SFX_Tactile", -1.0, 1.25)
+					_push_log(Loc.t("log_r05_proc"))
+					need_hand_rebuild = true
+				elif rid_t == "R07":
+					_push_log(Loc.tf("log_r07_proc", [int(ev.get("hits", 1))]))
 			"wave_cleared":
 				AudioManager.play_sfx("victory_chord", "SFX_Tactile", -1.0, 1.05)
 				_cancel_card_selection()
 				overlays.show_booster_offer(int(ev["wave"]), sim.current_booster_pack, sim.card_defs, sim.legend_defs)
 				_set_hud_modal_locked(true)
 			"relic_offer_ready":
-				overlays.show_relic_offer(sim.current_relic_choices, sim.relic_defs)
+				overlays.show_relic_offer(sim.current_relic_offers, sim.relic_defs)
 				_set_hud_modal_locked(true)
 			"wave_prep_ready":
 				_cancel_card_selection()
@@ -1516,9 +1538,17 @@ func _on_card_hovered(card_uid: int, is_hov: bool) -> void:
 # ==============================================================================
 
 func _refresh_all_hud() -> void:
-	_lbl_hp.text = Loc.tf("hp_fmt", [sim.core_hp, SimEngine.MAX_CORE_HP])
+	_lbl_hp.text = Loc.tf("hp_fmt", [sim.core_hp, sim.max_core_hp])
 	_lbl_gold.text = Loc.tf("gold_fmt", [sim.gold])
-	_lbl_wave.text = Loc.tf("wave_fmt", [sim.wave_index, SimEngine.MAX_WAVES])
+	_lbl_wave.text = Loc.tf("wave_endless_fmt", [sim.wave_index]) if sim.endless_mode else Loc.tf("wave_fmt", [sim.wave_index, SimEngine.MAX_WAVES])
+	if _lbl_hazard_badge != null:
+		if sim.hazard_level > 0:
+			_lbl_hazard_badge.visible = true
+			_lbl_hazard_badge.text = Loc.tf("haz_badge_fmt", [sim.hazard_level])
+			var hcols := [COL_TEAL, Color("#FACC15"), COL_AMBER, COL_DANGER]
+			_lbl_hazard_badge.add_theme_color_override("font_color", hcols[clampi(sim.hazard_level, 0, 3)])
+		else:
+			_lbl_hazard_badge.visible = false
 
 	if sim.relics.is_empty():
 		_lbl_relics.text = Loc.t("relics_none")
@@ -1555,8 +1585,11 @@ func _refresh_all_hud() -> void:
 	else:
 		_boss_bar_panel.visible = false
 
-	var wdef: Dictionary = sim.wave_defs[clampi(sim.wave_index - 1, 0, sim.wave_defs.size() - 1)]
-	_lbl_wave_title.text = Loc.tf("wave_hdr_fmt", [sim.wave_index, Loc.wave_title(wdef)])
+	var wdef: Dictionary = sim._get_wave_def(sim.wave_index)
+	var is_endless_w := bool(wdef.get("is_endless", false))
+	var w_title_str := Loc.tf("endless_wave_title_fmt", [sim.wave_index]) if is_endless_w else Loc.wave_title(wdef)
+	var w_sum_str := Loc.t("endless_wave_summary_fmt") if is_endless_w else Loc.wave_summary(wdef)
+	_lbl_wave_title.text = Loc.tf("wave_hdr_fmt", [sim.wave_index, w_title_str])
 	var counts: Dictionary = {}
 	var total_w := 0
 	for grp in wdef["groups"]:
@@ -1566,13 +1599,15 @@ func _refresh_all_hud() -> void:
 		total_w += cnt
 	_wave_total_enemies = maxi(1, total_w)
 
-	var lines: Array[String] = ["[color=#CBD5E1]%s[/color]" % Loc.wave_summary(wdef)]
+	var hcfg := SimEngine.get_hazard_config(sim.hazard_level)
+	var lines: Array[String] = ["[color=#CBD5E1]%s[/color]" % w_sum_str]
 	for eid in counts.keys():
 		var edef: Dictionary = sim.enemy_defs[eid]
-		var hp_val := int(floor(float(edef["max_hp"]) * float(wdef.get("hp_mult", 1.0))))
+		var hp_val := int(floor(float(edef["max_hp"]) * float(wdef.get("hp_mult", 1.0)) * float(hcfg["hp_mult"])))
+		var arm_val := int(float(edef["armor"]) + float(hcfg["armor_add"]))
 		lines.append("• [color=%s][b]%dx %s[/b][/color] (%d %s%s)" % [
 			String(edef["color"]), int(counts[eid]), Loc.enemy_short_name(eid, String(edef["name"])),
-			hp_val, Loc.t("hp_short"), Loc.tf("arm_short_fmt", [int(edef["armor"])]) if float(edef["armor"]) > 0.0 else ""
+			hp_val, Loc.t("hp_short"), Loc.tf("arm_short_fmt", [arm_val]) if arm_val > 0 else ""
 		])
 	_lbl_wave_roster.text = "\n".join(lines)
 	if _lbl_next_wave != null:
@@ -2103,9 +2138,34 @@ func _on_language_changed(_new_lang: String) -> void:
 		OverlaysUI.ScreenId.DRAFT:
 			overlays.show_booster_offer(sim.wave_index, sim.current_booster_pack, sim.card_defs, sim.legend_defs)
 		OverlaysUI.ScreenId.RELIC:
-			overlays.show_relic_offer(sim.current_relic_choices, sim.relic_defs)
+			overlays.show_relic_offer(sim.current_relic_offers, sim.relic_defs)
 		OverlaysUI.ScreenId.END:
 			overlays.show_end_screen(bool(sim.telemetry.get("victory", false)), sim.telemetry, sim.victory_mvp_candidates, sim.heirloom_engraved)
+
+
+func _on_hazard_selected(lv: int) -> void:
+	_selected_hazard_level = clampi(lv, 0, 3)
+	if sim != null:
+		sim.start_new_run(_run_seed, _selected_hazard_level)
+		board_diorama.sim = sim
+		_rebuild_hand_widgets()
+		_refresh_all_hud()
+
+
+func _on_continue_endless() -> void:
+	var res := sim.enter_endless_mode()
+	if not bool(res.get("ok", false)):
+		return
+	overlays.hide_overlay()
+	_hud_root.visible = true
+	_set_hud_modal_locked(false)
+	_paused = false
+	_end_screen_shown = false
+	_push_log(Loc.tf("log_endless_start", [int(res["wave"])]))
+	AudioManager.play_sfx("wave_start_drum", "SFX_Tactile", 1.0, 1.15)
+	_consume_sim_events()
+	_rebuild_hand_widgets()
+	_refresh_all_hud()
 
 
 func _on_relic_chosen(relic_id: String) -> void:
@@ -2204,6 +2264,15 @@ func _tick_capture_driver(delta: float) -> void:
 					sim.wave_index = 5 # Scale Anchor Brute authentically to Wave 5 so Boss survives for Eclipse showcase!
 					sim._spawn_enemy("anchor_brute")
 					sim._spawn_enemy("golem")
+					sim._spawn_enemy("aegis_weaver")
+					var aw_e: Dictionary = sim.enemies.back()
+					aw_e["fx"] = 1.6
+					aw_e["fy"] = 3.5
+					sim._spawn_enemy("rift_stalker")
+					var rs_e: Dictionary = sim.enemies.back()
+					rs_e["fx"] = 2.4
+					rs_e["fy"] = 4.6
+					sim._refresh_enemy_auras()
 					sim._spawn_enemy("crawler")
 					for _t in range(95):
 						sim.step(SimEngine.FIXED_DT)

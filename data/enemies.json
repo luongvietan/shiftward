@@ -53,6 +53,36 @@
       "is_boss": true,
       "slam_hp_threshold": 0.5,
       "slam_lock_duration": 4.0
+    },
+    {
+      "id": "aegis_weaver",
+      "name": "Aegis Weaver",
+      "max_hp": 175.0,
+      "speed": 0.78,
+      "armor": 16.0,
+      "core_damage": 2,
+      "gold_reward": 14,
+      "color": "#2EE6D6",
+      "radius": 15.0,
+      "shape": "HEX",
+      "is_boss": false,
+      "shield_aura_radius": 1.85,
+      "shield_aura_armor": 18.0
+    },
+    {
+      "id": "rift_stalker",
+      "name": "Rift Stalker",
+      "max_hp": 96.0,
+      "speed": 1.48,
+      "armor": 4.0,
+      "core_damage": 2,
+      "gold_reward": 10,
+      "color": "#D946EF",
+      "radius": 12.0,
+      "shape": "DIAMOND",
+      "is_boss": false,
+      "phase_cooldown": 4.2,
+      "phase_dash_tiles": 1.35
     }
   ]
 }

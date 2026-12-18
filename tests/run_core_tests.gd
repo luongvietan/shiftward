@@ -22,9 +22,9 @@ func _init() -> void:
 	for req_id: String in ["L01", "L02", "L03", "L04", "L05", "L06"]:
 		_assert(data["legends"].has(req_id), "Missing Legend %s in legends.json" % req_id)
 	_assert(data["cards"].size() == 12, "Expected 12 dual-cast cards (6 Legends + 6 Spells/Runes), got %d" % data["cards"].size())
-	_assert(data["enemies"].size() == 4, "Expected 4 enemy archetypes (3 std + 1 boss)")
+	_assert(data["enemies"].size() == 6, "Expected 6 enemy archetypes (5 std + 1 boss), got %d" % data["enemies"].size())
 	_assert(data["waves"].size() == 5, "Expected 5 waves")
-	_assert(data["relics"].size() == 3, "Expected 3 relics")
+	_assert(data["relics"].size() == 8, "Expected 8 relics (R01..R08), got %d" % data["relics"].size())
 
 	# Test 1: Initial board, BFS validity & speed benchmark (<0.25ms/call)
 	var sim := SimEngine.new()
@@ -465,13 +465,215 @@ func _init() -> void:
 	var sim_pv := SimEngine.new()
 	sim_pv.init_with_data(data, 6505)
 	var pv1 := sim_pv.get_next_wave_preview()
-	_assert(not bool(pv1["final_wave"]) and int(pv1["wave"]) == 2 and int(pv1["counts"].get("sprinter", 0)) == 8 and not bool(pv1["has_boss"]), "Wave 1 preview must show Wave 2 with 8 sprinters and no boss")
+	_assert(not bool(pv1["final_wave"]) and int(pv1["wave"]) == 2 and int(pv1["counts"].get("sprinter", 0)) == 7 and int(pv1["counts"].get("rift_stalker", 0)) == 3 and not bool(pv1["has_boss"]), "Wave 1 preview must show Wave 2 with 7 sprinters, 3 rift_stalkers, and no boss")
 	sim_pv.wave_index = 4
 	var pv4 := sim_pv.get_next_wave_preview()
 	_assert(not bool(pv4["final_wave"]) and int(pv4["wave"]) == 5 and bool(pv4["has_boss"]), "Wave 4 preview must show Wave 5 boss warning")
 	sim_pv.wave_index = 5
 	var pv5 := sim_pv.get_next_wave_preview()
 	_assert(bool(pv5["final_wave"]) and int(pv5["wave"]) == 5, "Wave 5 preview must report final_wave == true")
+
+	# Test 17: Aegis Weaver +18 Armor Aura applied to nearby allies & cleared on death / isolation
+	var sim_aw := SimEngine.new()
+	sim_aw.init_with_data(data, 7101)
+	sim_aw.wave_index = 3
+	sim_aw._spawn_enemy("aegis_weaver")
+	var aw: Dictionary = sim_aw.enemies.back()
+	aw["fx"] = 2.0
+	aw["fy"] = 3.5
+	sim_aw._spawn_enemy("crawler")
+	var ally_near: Dictionary = sim_aw.enemies.back()
+	ally_near["fx"] = 3.2 # distance 1.2 <= 1.85
+	ally_near["fy"] = 3.5
+	sim_aw._spawn_enemy("crawler")
+	var ally_far: Dictionary = sim_aw.enemies.back()
+	ally_far["fx"] = 4.6 # distance 2.6 > 1.85
+	ally_far["fy"] = 3.5
+	sim_aw._refresh_enemy_auras()
+	_assert(is_equal_approx(float(aw["aura_armor"]), 0.0), "Aegis Weaver must NOT buff its own aura_armor")
+	_assert(is_equal_approx(float(ally_near["aura_armor"]), 18.0), "Nearby ally within 1.85 tiles must get +18 aura_armor")
+	_assert(is_equal_approx(float(ally_far["aura_armor"]), 0.0), "Distant ally outside 1.85 tiles must get +0 aura_armor")
+	var dmg_no_aura := DamagePipeline.calculate_damage(100.0, "KINETIC", 0.0, 0.0, 0.0, 1.0, 0.0, ally_far)
+	var dmg_with_aura := DamagePipeline.calculate_damage(100.0, "KINETIC", 0.0, 0.0, 0.0, 1.0, 0.0, ally_near)
+	_assert(int(dmg_with_aura["damage"]) < int(dmg_no_aura["damage"]), "Aegis aura_armor must reduce incoming damage in DamagePipeline (%d < %d)" % [int(dmg_with_aura["damage"]), int(dmg_no_aura["damage"])])
+	# Killing weaver removes aura immediately
+	sim_aw._apply_direct_damage(aw, 99999.0, "AETHER", 1.0, false, false, false, true)
+	_assert(not bool(aw["alive"]) and is_equal_approx(float(ally_near["aura_armor"]), 0.0), "Killing Aegis Weaver must clear ally aura_armor immediately")
+
+	# Test 18: Rift Stalker phase-blink triggers when free, emits event, and is suppressed by Vanguard block or Slow!
+	var sim_rs := SimEngine.new()
+	sim_rs.init_with_data(data, 7202)
+	sim_rs.towers.clear()
+	sim_rs.board.tower_ids.fill(-1)
+	sim_rs._recompute_path_and_conduits()
+	sim_rs.start_wave_combat()
+	sim_rs._spawn_enemy("rift_stalker")
+	var rs: Dictionary = sim_rs.enemies.back()
+	rs["fx"] = 0.5
+	rs["fy"] = 3.5
+	rs["phase_timer"] = 0.05
+	var start_fx := float(rs["fx"])
+	var start_fy := float(rs["fy"])
+	sim_rs.drain_events()
+	for _tk in range(3):
+		sim_rs.step(SimEngine.FIXED_DT)
+	var saw_dash := false
+	for ev in sim_rs.drain_events():
+		if String(ev["type"]) == "enemy_phase_dash":
+			saw_dash = true
+	var dash_dist := sqrt(pow(float(rs["fx"]) - start_fx, 2) + pow(float(rs["fy"]) - start_fy, 2))
+	_assert(saw_dash and dash_dist > 0.8, "Unblocked/uncontrolled Rift Stalker must phase-dash along BFS path and emit enemy_phase_dash (dist=%.2f, pos=(%.2f,%.2f)->(%.2f,%.2f))" % [dash_dist, start_fx, start_fy, float(rs["fx"]), float(rs["fy"])])
+	# Slowed Rift Stalker must NOT dash
+	rs["slow_timer"] = 2.0
+	rs["phase_timer"] = 0.01
+	sim_rs.drain_events()
+	sim_rs.step(SimEngine.FIXED_DT)
+	var dash_while_slow := false
+	for ev in sim_rs.drain_events():
+		if String(ev["type"]) == "enemy_phase_dash":
+			dash_while_slow = true
+	_assert(not dash_while_slow, "Slowed Rift Stalker must NOT phase-dash")
+	# Blocked Rift Stalker must NOT dash
+	rs["slow_timer"] = 0.0
+	rs["blocked_by_tid"] = 999
+	sim_rs.towers[999] = { "id": 999, "def_id": "L01", "name": "KAZURA", "tag": "PYRO", "deploy_slot": "PATH", "color": "#FF5A1F", "level": 1, "cell_idx": Board6x6.to_idx(2, 3), "hp": 300.0, "max_hp": 300.0, "block_cap": 2, "blocked_enemy_ids": [int(rs["id"])], "cooldown": 99.0, "overclock_timer": 0.0, "overclock_mult": 1.0, "total_dmg": 0.0, "targeting_mode": "FIRST" }
+	rs["phase_timer"] = 0.01
+	sim_rs.drain_events()
+	sim_rs.step(SimEngine.FIXED_DT)
+	var dash_while_blk := false
+	for ev in sim_rs.drain_events():
+		if String(ev["type"]) == "enemy_phase_dash":
+			dash_while_blk = true
+	_assert(not dash_while_blk, "Blocked Rift Stalker must NOT phase-dash")
+
+	# Test 19: Relics R04..R08 effects + 3-relic unique offer sampling + Wave 2 & 4 Vault Cadence
+	var sim_rel := SimEngine.new()
+	sim_rel.init_with_data(data, 7303)
+	sim_rel.wave_index = 2
+	sim_rel.phase = SimEngine.Phase.DRAFT_REWARD
+	sim_rel.pick_draft_card("SKIP_HEAL")
+	_assert(sim_rel.phase == SimEngine.Phase.RELIC_REWARD and sim_rel.current_relic_offers.size() == 3, "Wave 2 clear must open 3-Relic Vault offer")
+	var unique_set := {}
+	for ro in sim_rel.current_relic_offers:
+		unique_set[ro] = true
+	_assert(unique_set.size() == 3, "Relic offer must contain 3 distinct relics")
+	var first_rel := sim_rel.current_relic_offers[0]
+	_assert(sim_rel.pick_relic(first_rel) and sim_rel.has_relic(first_rel), "Picking offered relic must equip it")
+	sim_rel.wave_index = 4
+	sim_rel.phase = SimEngine.Phase.DRAFT_REWARD
+	sim_rel.pick_draft_card("SKIP_HEAL")
+	_assert(sim_rel.phase == SimEngine.Phase.RELIC_REWARD and sim_rel.current_relic_offers.size() == 3 and not sim_rel.current_relic_offers.has(first_rel), "Wave 4 clear must offer 3 unowned relics excluding already-owned")
+	# Equip R04..R08 on a fresh Wave 1 run (guaranteed L01, L03, C05 hand!) and test each mechanic deterministically
+	var sim_r4 := SimEngine.new()
+	sim_r4.init_with_data(data, 7313)
+	sim_r4.relics = ["R04", "R05", "R06", "R07", "R08"]
+	sim_r4.deck.energy = 10
+	var r04_cell := Board6x6.to_idx(1, 4)
+	sim_r4.play_card_build_or_cast(_find_card_uid(sim_r4, "L01"), r04_cell)
+	var r04_tid := sim_r4.board.tower_ids[r04_cell]
+	_assert(r04_tid != -1 and int(sim_r4.towers[r04_tid]["block_cap"]) == 3, "R04 must grant +1 Block capacity to [PATH] Vanguards (2 -> 3)")
+	sim_r4.towers[r04_tid]["hp"] = 100.0
+	sim_r4.play_card_build_or_cast(_find_card_uid(sim_r4, "L03"), Board6x6.to_idx(3, 4))
+	# Place enemy on Row 4 for R07 magnet damage + slow (not on cell (2,4) Foundation — put at (1.5, 4.5) PATH!)
+	sim_r4._spawn_enemy("golem")
+	var r07_e: Dictionary = sim_r4.enemies.back()
+	r07_e["fx"] = 1.5
+	r07_e["fy"] = 4.5
+	var r07_hp_before := float(r07_e["hp"])
+	var energy_before_oc := sim_r4.deck.energy
+	var hand_before_oc := sim_r4.deck.hand.size()
+	sim_r4._r05_used_this_wave = false
+	var r_sh := sim_r4.play_card_shift(_find_card_uid(sim_r4, "C05"), SlabShiftEngine.ShiftKind.ROW_SLIDE, 4, -1)
+	_assert(bool(r_sh["ok"]) and bool(r_sh["overclock"]), "Setup: Row 4 shift triggers Overclock")
+	_assert(float(sim_r4.towers[r04_tid]["hp"]) > 100.0, "R04 must heal Vanguard 25% Max HP when its slab slides")
+	_assert(float(r07_e["hp"]) <= r07_hp_before - 20.0 and float(r07_e["slow_timer"]) >= 1.5, "R07 must deal 20 True DMG and apply 1.6s Slow to shifted enemies")
+	_assert(sim_r4.deck.energy == energy_before_oc + 1 and sim_r4.deck.hand.size() >= hand_before_oc, "R05 must grant +1 Energy and draw 1 card on first Overclock each wave")
+	# R08 kill gold bonus (+15%, min +1) & held-gold ATK scaling
+	sim_r4.gold = 160
+	var g_before_kill := sim_r4.gold
+	sim_r4._spawn_enemy("crawler")
+	var r08_e: Dictionary = sim_r4.enemies.back()
+	sim_r4._apply_direct_damage(r08_e, 99999.0, "AETHER", 1.0, false, false, false, true)
+	_assert(sim_r4.gold == g_before_kill + 6, "R08 must grant +15%% (min +1) bonus gold on crawler kill (5 -> 6, got +%d)" % (sim_r4.gold - g_before_kill))
+	var sim_r8a := SimEngine.new(); sim_r8a.init_with_data(data, 7388); sim_r8a.relics = []; sim_r8a.gold = 400
+	var sim_r8b := SimEngine.new(); sim_r8b.init_with_data(data, 7388); sim_r8b.relics = ["R08"]; sim_r8b.gold = 400
+	for s_x: SimEngine in [sim_r8a, sim_r8b]:
+		s_x._spawn_enemy("golem")
+		var ge: Dictionary = s_x.enemies.back()
+		ge["fx"] = 2.5; ge["fy"] = 5.5; ge["hp"] = 5000.0; ge["max_hp"] = 5000.0
+		var tid_g: int = s_x.board.tower_ids[Board6x6.to_idx(2, 4)]
+		s_x.towers[tid_g]["cooldown"] = 0.0
+		s_x._tick_towers(0.1)
+	_assert(float(sim_r8b.enemies[0]["hp"]) < float(sim_r8a.enemies[0]["hp"]), "R08 must boost Legend ATK (+40% at 400G)")
+	# R06 deterministic crit check on Lv2+ tower
+	var sim_crit := SimEngine.new()
+	sim_crit.init_with_data(data, 7404)
+	sim_crit.relics = ["R06"]
+	var cr_tid: int = sim_crit.board.tower_ids[Board6x6.to_idx(2, 4)]
+	sim_crit.towers[cr_tid]["level"] = 2
+	sim_crit.towers[cr_tid]["cooldown"] = 0.0
+	var saw_crit_spike := false
+	for _att in range(40):
+		sim_crit._spawn_enemy("crawler")
+		var ce: Dictionary = sim_crit.enemies.back()
+		ce["fx"] = 2.5
+		ce["fy"] = 5.5
+		ce["hp"] = 5000.0
+		ce["max_hp"] = 5000.0
+		sim_crit.towers[cr_tid]["cooldown"] = 0.0
+		sim_crit.drain_events()
+		sim_crit._tick_towers(0.1)
+		for ev in sim_crit.drain_events():
+			if String(ev["type"]) == "enemy_damaged" and int(ev["damage"]) >= 30:
+				saw_crit_spike = true
+		ce["alive"] = false
+	_assert(saw_crit_spike, "R06 must trigger 1.75x Crits on Lv2+ Legends deterministically")
+
+	# Test 20: Hazard Levels 0..3 scaling + Hazard III Dual Boss Slam (65% & 30%, 5.5s lock)
+	var sh0 := SimEngine.new(); sh0.init_with_data(data, 7500, null, 0)
+	var sh1 := SimEngine.new(); sh1.init_with_data(data, 7500, null, 1)
+	var sh2 := SimEngine.new(); sh2.init_with_data(data, 7500, null, 2)
+	var sh3 := SimEngine.new(); sh3.init_with_data(data, 7500, null, 3)
+	_assert(sh0.core_hp == 15 and sh1.core_hp == 15 and sh2.core_hp == 12 and sh3.core_hp == 10, "Hazard Core HP must scale 15->15->12->10")
+	sh0._spawn_enemy("golem")
+	sh3._spawn_enemy("golem")
+	_assert(float(sh3.enemies[0]["max_hp"]) > float(sh0.enemies[0]["max_hp"]) * 1.50 and is_equal_approx(float(sh3.enemies[0]["armor"]), float(sh0.enemies[0]["armor"]) + 10.0), "Hazard III must scale HP by 1.55x and add +10 Armor")
+	sh3.wave_index = 5
+	sh3.start_wave_combat()
+	sh3._spawn_enemy("anchor_brute")
+	var h3_boss: Dictionary = sh3.enemies.back()
+	h3_boss["hp"] = float(h3_boss["max_hp"]) * 0.60
+	var slam_locks := 0
+	for _tk in range(75):
+		sh3.step(SimEngine.FIXED_DT)
+		for ev in sh3.drain_events():
+			if String(ev["type"]) == "boss_row_locked" and is_equal_approx(float(ev["duration"]), 5.5):
+				slam_locks += 1
+	h3_boss["hp"] = float(h3_boss["max_hp"]) * 0.25
+	for _tk in range(75):
+		sh3.step(SimEngine.FIXED_DT)
+		for ev in sh3.drain_events():
+			if String(ev["type"]) == "boss_row_locked" and is_equal_approx(float(ev["duration"]), 5.5):
+				slam_locks += 1
+	_assert(slam_locks == 2, "Hazard III Anchor Brute must execute dual 5.5s slams at 65%% and 30%% HP (got %d)" % slam_locks)
+
+	# Test 21: Endless Overdrive Mode (Wave 5 Victory -> Wave 6 Prep, Wave 8 Boss, preview & deck invariants!)
+	var sim_end := SimEngine.new()
+	sim_end.init_with_data(data, 7606, null, 2)
+	sim_end.phase = SimEngine.Phase.VICTORY
+	sim_end.wave_index = 5
+	sim_end.core_hp = 6
+	var e_res := sim_end.enter_endless_mode()
+	_assert(bool(e_res["ok"]) and sim_end.endless_mode and sim_end.wave_index == 6 and sim_end.phase == SimEngine.Phase.WAVE_PREP and sim_end.core_hp == 9, "enter_endless_mode() must transition Victory -> Wave 6 Prep and restore +3 Core HP")
+	var pv_end := sim_end.get_next_wave_preview()
+	_assert(not bool(pv_end["final_wave"]) and int(pv_end["wave"]) == 7, "Endless preview must never report final_wave == true")
+	var w8_def := sim_end._build_endless_wave_def(8)
+	var w8_has_boss := false
+	for grp in w8_def["groups"]:
+		if String(grp["enemy_id"]) == "anchor_brute":
+			w8_has_boss = true
+	_assert(w8_has_boss, "Endless Wave 8 must spawn anchor_brute Boss")
+	_assert(bool(sim_end.verify_deck_invariants()["ok"]), "Deck invariants must hold after entering Endless mode")
 
 	print("=== RESULTS: %d PASSED | %d FAILED ===" % [passed, failed])
 	quit(0 if failed == 0 else 1)

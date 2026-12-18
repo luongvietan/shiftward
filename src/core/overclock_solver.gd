@@ -8,7 +8,7 @@ extends RefCounted
 ##  - L05 ORRIK [PATH] granting +25% Armor Pierce to adjacent [HIGH] Legends!
 
 const OVERCLOCK_DURATION: float = 4.0
-const TRIAD_COOLDOWN: float = 6.0
+const TRIAD_COOLDOWN: float = 12.0
 
 
 static func compute_passive_conduits(

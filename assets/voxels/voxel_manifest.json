@@ -205,5 +205,23 @@
     "voxels": 1518,
     "albedo": "res://assets/voxels/legend_L05_albedo.png",
     "normal": "res://assets/voxels/legend_L05_normal.png"
+  },
+  "enemy_aegis_weaver": {
+    "name": "enemy_aegis_weaver",
+    "sx": 20,
+    "sy": 20,
+    "sz": 16,
+    "voxels": 1248,
+    "albedo": "res://assets/voxels/enemy_aegis_weaver_albedo.png",
+    "normal": "res://assets/voxels/enemy_aegis_weaver_normal.png"
+  },
+  "enemy_rift_stalker": {
+    "name": "enemy_rift_stalker",
+    "sx": 18,
+    "sy": 18,
+    "sz": 15,
+    "voxels": 600,
+    "albedo": "res://assets/voxels/enemy_rift_stalker_albedo.png",
+    "normal": "res://assets/voxels/enemy_rift_stalker_normal.png"
   }
 }

@@ -9,6 +9,8 @@ extends Control
 ## - Victory Scorecard with Permanent 24K Gold Heirloom Engraving (`user://shiftward_binder.json`)
 
 signal start_campaign_requested()
+signal continue_endless_requested()
+signal hazard_selected(level: int)
 signal resume_requested()
 signal restart_requested()
 signal return_to_title_requested()
@@ -71,6 +73,7 @@ var setting_bgm_slider: float = 1.0
 var setting_sfx_slider: float = 1.0
 var setting_shake_strength: float = 1.0
 var setting_reduce_flash: bool = false
+var selected_hazard_level: int = 0
 
 var _pause_bgm_slider: HSlider = null
 var _pause_bgm_pct: Label = null
@@ -351,7 +354,7 @@ func show_title_screen() -> void:
 	right_center.add_child(card)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
+	vb.add_theme_constant_override("separation", 10)
 	card.add_child(vb)
 
 	var kicker := Label.new()
@@ -387,13 +390,59 @@ func show_title_screen() -> void:
 
 	vb.add_child(HSeparator.new())
 
-	var play_btn := _make_cta(Loc.t("btn_play_campaign"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(340, 48))
+	# Compact Tectonic Hazard Difficulty Selector (Std | I | II | III)
+	var haz_row := HBoxContainer.new()
+	haz_row.name = "HazardSelectorRow"
+	haz_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	haz_row.add_theme_constant_override("separation", 6)
+	var haz_lbl := Label.new()
+	haz_lbl.text = Loc.t("haz_lbl")
+	haz_lbl.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER_LIGHT)
+	haz_lbl.add_theme_font_size_override("font_size", 11)
+	haz_lbl.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
+	haz_row.add_child(haz_lbl)
+
+	var haz_btns: Array[Button] = []
+	var haz_colors: Array[Color] = [ShiftwardTheme.COL_TEAL, Color("#FACC15"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_DANGER]
+	for h_i in range(4):
+		var is_sel := (selected_hazard_level == h_i)
+		var hcol: Color = haz_colors[h_i]
+		var hb := _make_cta(
+			Loc.t("haz_%d" % h_i),
+			hcol if is_sel else Color("#141B29"),
+			hcol.lightened(0.2) if is_sel else ShiftwardTheme.COL_SLATE_BORDER,
+			Color("#0E1117") if is_sel else Color("#E2E8F0"),
+			Vector2(62 if h_i == 0 else 44, 30)
+		)
+		hb.name = "HazardBtn%d" % h_i
+		hb.tooltip_text = Loc.t("haz_tip_%d" % h_i)
+		hb.add_theme_font_size_override("font_size", 11)
+		haz_btns.append(hb)
+		var cap_h := h_i
+		hb.pressed.connect(func():
+			selected_hazard_level = cap_h
+			for bi in range(haz_btns.size()):
+				var sel := (bi == selected_hazard_level)
+				var bc: Color = haz_colors[bi]
+				var st_map := ShiftwardTheme.make_cta_button_styles(bc if sel else Color("#141B29"), bc.lightened(0.2) if sel else ShiftwardTheme.COL_SLATE_BORDER)
+				for sk in st_map.keys():
+					haz_btns[bi].add_theme_stylebox_override(sk, st_map[sk])
+				var tc := Color("#0E1117") if sel else Color("#E2E8F0")
+				haz_btns[bi].add_theme_color_override("font_color", tc)
+				haz_btns[bi].add_theme_color_override("font_hover_color", tc)
+				haz_btns[bi].add_theme_color_override("font_focus_color", tc)
+			hazard_selected.emit(cap_h)
+		)
+		haz_row.add_child(hb)
+	vb.add_child(haz_row)
+
+	var play_btn := _make_cta(Loc.t("btn_play_campaign"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(340, 46))
 	play_btn.name = "PlayCampaignButton"
 	play_btn.add_theme_font_size_override("font_size", 15)
 	play_btn.pressed.connect(func(): start_campaign_requested.emit())
 	vb.add_child(play_btn)
 
-	var binder_btn := _make_cta(Loc.t("btn_binder"), Color("#201438"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(340, 42))
+	var binder_btn := _make_cta(Loc.t("btn_binder"), Color("#201438"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(340, 40))
 	binder_btn.name = "OpenBinderButton"
 	binder_btn.pressed.connect(func():
 		_return_screen_after_binder = ScreenId.TITLE
@@ -401,7 +450,7 @@ func show_title_screen() -> void:
 	)
 	vb.add_child(binder_btn)
 
-	var help_btn := _make_cta(Loc.t("btn_how_to_play"), Color("#162933"), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(340, 38))
+	var help_btn := _make_cta(Loc.t("btn_how_to_play"), Color("#162933"), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(340, 36))
 	help_btn.pressed.connect(func(): show_how_to_play(ScreenId.TITLE))
 	vb.add_child(help_btn)
 
@@ -1256,8 +1305,8 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 	_backdrop.color = Color(0.03, 0.04, 0.07, 0.90)
 	_last_telemetry_json = JSON.stringify(telemetry, "  ")
 
-	var modal_h := 560.0 if (victory and not mvp_candidates.is_empty()) else 400.0
-	var vb := _create_centered_modal(Vector2(780, modal_h), Color("#FFE28A") if victory else ShiftwardTheme.COL_DANGER, 18)
+	var modal_h := 560.0 if (victory and not mvp_candidates.is_empty()) else 410.0
+	var vb := _create_centered_modal(Vector2(860, modal_h), Color("#FFE28A") if victory else ShiftwardTheme.COL_DANGER, 18)
 
 	var title := Label.new()
 	title.text = Loc.t("victory_title") if victory else Loc.t("defeat_title")
@@ -1325,21 +1374,29 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 	var builds := int(telemetry.get("build_uses", 0))
 	var shifts := int(telemetry.get("shift_uses", 0))
 	var shift_ratio := float(shifts) / maxf(1.0, float(builds + shifts)) * 100.0
+	var max_hp_end := int(telemetry.get("max_core_hp", SimEngine.MAX_CORE_HP))
+	var haz_lv := int(telemetry.get("hazard_level", 0))
+	var haz_str := Loc.t("haz_%d" % clampi(haz_lv, 0, 3))
+	var score_val := int(telemetry.get("run_score", 0))
+	var w_reached := int(telemetry.get("wave_reached", 1))
+	var w_str := Loc.tf("wave_endless_fmt", [w_reached]) if bool(telemetry.get("endless_mode", false)) else ("%d / 5" % w_reached)
 
 	var stats := RichTextLabel.new()
 	stats.bbcode_enabled = true
 	stats.fit_content = true
-	stats.custom_minimum_size = Vector2(700, 108)
+	stats.custom_minimum_size = Vector2(780, 108)
 	stats.add_theme_font_size_override("normal_font_size", 12)
 	stats.text = (
-		"[color=#FF9E2C][b]%s[/b][/color]\n"
-		+ "• %s: [b]%d / 15[/b]  |  %s: [b]%d / 5[/b]  |  %s: [b]%d[/b]\n"
+		"[color=#FF9E2C][b]%s[/b][/color]  |  %s: [color=#2EE6D6][b]%s[/b][/color]  |  %s: [color=#FFE28A][b]%d[/b][/color]\n"
+		+ "• %s: [b]%d / %d[/b]  |  %s: [b]%s[/b]  |  %s: [b]%d[/b]\n"
 		+ "• %s  |  %s\n"
 		+ "• %s: [color=#FF9E2C][b]%d[/b][/color]  |  %s: [b]%d[/b]  |  %s: [b]%d[/b]  |  %s: [b]%.1fs[/b]"
 	) % [
 		Loc.t("summary_hdr"),
-		Loc.t("summary_core"), int(telemetry.get("core_hp_end", 0)),
-		Loc.t("summary_wave"), int(telemetry.get("wave_reached", 1)),
+		Loc.t("summary_hazard"), haz_str,
+		Loc.t("summary_score"), score_val,
+		Loc.t("summary_core"), int(telemetry.get("core_hp_end", 0)), max_hp_end,
+		Loc.t("summary_wave"), w_str,
 		Loc.t("summary_kills"), int(telemetry.get("kills_total", 0)),
 		Loc.tf("summary_deploys", [builds, int(telemetry.get("merges_done", 0))]),
 		Loc.tf("summary_shifts", [shifts, shift_ratio]),
@@ -1353,20 +1410,30 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 
 	var btn_row := HBoxContainer.new()
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	btn_row.add_theme_constant_override("separation", 14)
+	btn_row.add_theme_constant_override("separation", 10)
 
-	var again_btn := _make_cta(Loc.t("btn_play_again"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(210, 42))
+	if victory:
+		var endless_btn := _make_cta(Loc.t("btn_continue_endless"), ShiftwardTheme.COL_TEAL, Color("#A5F3FC"), Color("#0E1117"), Vector2(246, 42))
+		endless_btn.name = "ContinueEndlessButton"
+		endless_btn.add_theme_font_size_override("font_size", 12)
+		endless_btn.pressed.connect(func(): continue_endless_requested.emit())
+		btn_row.add_child(endless_btn)
+
+	var again_btn := _make_cta(Loc.t("btn_play_again"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(180, 42))
+	again_btn.add_theme_font_size_override("font_size", 12)
 	again_btn.pressed.connect(func(): restart_requested.emit())
 	btn_row.add_child(again_btn)
 
-	var binder_btn := _make_cta(Loc.t("btn_binder"), Color("#201438"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(240, 42))
+	var binder_btn := _make_cta(Loc.t("btn_binder"), Color("#201438"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(228, 42))
+	binder_btn.add_theme_font_size_override("font_size", 11)
 	binder_btn.pressed.connect(func():
 		_return_screen_after_binder = ScreenId.TITLE
 		open_binder_requested.emit()
 	)
 	btn_row.add_child(binder_btn)
 
-	var title_btn := _make_cta(Loc.t("btn_title"), Color("#171E2C"), ShiftwardTheme.COL_SLATE_BORDER, Color("#CBD5E1"), Vector2(165, 42))
+	var title_btn := _make_cta(Loc.t("btn_title"), Color("#171E2C"), ShiftwardTheme.COL_SLATE_BORDER, Color("#CBD5E1"), Vector2(138, 42))
+	title_btn.add_theme_font_size_override("font_size", 12)
 	title_btn.pressed.connect(func(): return_to_title_requested.emit())
 	btn_row.add_child(title_btn)
 

@@ -55,7 +55,9 @@ static func calculate_damage(
 	# Phase 6: Armor mitigation (OR Negative CORRODE Armor Amplification down to -35!)
 	var k_armor := 1.0
 	if not is_true_damage:
-		var raw_armor := maxf(MIN_NEGATIVE_ARMOR, float(enemy.get("armor", 0.0)))
+		var base_arm := maxf(MIN_NEGATIVE_ARMOR, float(enemy.get("armor", 0.0)))
+		var aura_arm := maxf(0.0, float(enemy.get("aura_armor", 0.0)))
+		var raw_armor := maxf(MIN_NEGATIVE_ARMOR, base_arm + aura_arm)
 		if raw_armor < 0.0:
 			# Negative corroded armor amplifies incoming damage (up to +52.5% at -35 Armor!)
 			k_armor = 1.0 + (-raw_armor) * 0.015

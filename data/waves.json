@@ -11,48 +11,53 @@
     },
     {
       "wave": 2,
-      "title": "Cinder Rush",
-      "hp_mult": 1.30,
-      "intent_summary": "10 Crawlers + 8 Fast Sprinters — Slow & Redirect!",
+      "title": "Rift Ambush",
+      "hp_mult": 1.60,
+      "intent_summary": "10 Crawlers + 7 Sprinters + 3 Rift Stalkers — Slow or Pin Phase Assassins!",
       "groups": [
-        { "enemy_id": "crawler", "count": 10, "interval": 0.85, "delay": 0.3 },
-        { "enemy_id": "sprinter", "count": 8, "interval": 0.58, "delay": 4.8 }
+        { "enemy_id": "crawler", "count": 10, "interval": 0.80, "delay": 0.3 },
+        { "enemy_id": "sprinter", "count": 7, "interval": 0.56, "delay": 3.8 },
+        { "enemy_id": "rift_stalker", "count": 3, "interval": 2.0, "delay": 5.0 }
       ]
     },
     {
       "wave": 3,
-      "title": "Iron Vanguard",
-      "hp_mult": 2.35,
-      "intent_summary": "10 Crawlers + 5 Armored Golems + 6 Sprinters — Overclock x3 Breaks Armor!",
+      "title": "Aegis Phalanx",
+      "hp_mult": 2.45,
+      "intent_summary": "4 Armored Golems + 1 Aegis Weaver (+18 Armor Aura!) + 6 Sprinters",
       "groups": [
-        { "enemy_id": "crawler", "count": 6, "interval": 0.78, "delay": 0.3 },
-        { "enemy_id": "golem", "count": 5, "interval": 1.65, "delay": 2.5 },
-        { "enemy_id": "sprinter", "count": 6, "interval": 0.52, "delay": 7.0 },
-        { "enemy_id": "crawler", "count": 4, "interval": 0.65, "delay": 10.0 }
+        { "enemy_id": "crawler", "count": 7, "interval": 0.72, "delay": 0.3 },
+        { "enemy_id": "golem", "count": 3, "interval": 1.60, "delay": 1.8 },
+        { "enemy_id": "aegis_weaver", "count": 1, "interval": 3.20, "delay": 2.4 },
+        { "enemy_id": "sprinter", "count": 6, "interval": 0.52, "delay": 6.4 },
+        { "enemy_id": "golem", "count": 1, "interval": 1.50, "delay": 8.2 }
       ]
     },
     {
       "wave": 4,
       "title": "Faultline Siege",
-      "hp_mult": 4.10,
-      "intent_summary": "14 Sprinters + 8 Heavy Golems + 12 Crawlers — Static Legends Will Crack!",
+      "hp_mult": 4.05,
+      "intent_summary": "5 Heavy Golems + 2 Aegis Weavers + 4 Rift Stalkers + 11 Sprinters",
       "groups": [
-        { "enemy_id": "sprinter", "count": 14, "interval": 0.42, "delay": 0.3 },
-        { "enemy_id": "golem", "count": 8, "interval": 1.25, "delay": 2.6 },
-        { "enemy_id": "crawler", "count": 12, "interval": 0.48, "delay": 7.8 }
+        { "enemy_id": "sprinter", "count": 11, "interval": 0.44, "delay": 0.3 },
+        { "enemy_id": "aegis_weaver", "count": 2, "interval": 3.40, "delay": 1.6 },
+        { "enemy_id": "golem", "count": 5, "interval": 1.38, "delay": 2.0 },
+        { "enemy_id": "rift_stalker", "count": 4, "interval": 1.85, "delay": 4.2 },
+        { "enemy_id": "crawler", "count": 10, "interval": 0.52, "delay": 7.8 }
       ]
     },
     {
       "wave": 5,
       "title": "BOSS: Anchor Brute",
-      "hp_mult": 5.40,
-      "intent_summary": "14 Crawlers + 10 Sprinters + 5 Golems + ANCHOR BRUTE (Locks 1 Row @ 50% HP!)",
+      "hp_mult": 6.50,
+      "intent_summary": "5 Golems + 2 Aegis Weavers + 7 Rift Stalkers + ANCHOR BRUTE (Locks Row!)",
       "groups": [
-        { "enemy_id": "crawler", "count": 8, "interval": 0.52, "delay": 0.3 },
-        { "enemy_id": "golem", "count": 5, "interval": 1.40, "delay": 1.8 },
-        { "enemy_id": "anchor_brute", "count": 1, "interval": 1.0, "delay": 3.6 },
-        { "enemy_id": "sprinter", "count": 10, "interval": 0.40, "delay": 5.2 },
-        { "enemy_id": "crawler", "count": 6, "interval": 0.48, "delay": 9.8 }
+        { "enemy_id": "crawler", "count": 8, "interval": 0.45, "delay": 0.3 },
+        { "enemy_id": "aegis_weaver", "count": 2, "interval": 2.90, "delay": 0.9 },
+        { "enemy_id": "golem", "count": 5, "interval": 1.18, "delay": 1.3 },
+        { "enemy_id": "anchor_brute", "count": 1, "interval": 1.0, "delay": 2.7 },
+        { "enemy_id": "rift_stalker", "count": 7, "interval": 1.18, "delay": 3.4 },
+        { "enemy_id": "sprinter", "count": 12, "interval": 0.35, "delay": 5.0 }
       ]
     }
   ]

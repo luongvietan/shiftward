@@ -55,7 +55,7 @@ const STRINGS: Dictionary = {
 	"hp_fmt": { "EN": "HP %d/%d", "VI": "Máu %d/%d" },
 	"gold_fmt": { "EN": "Gold %d", "VI": "Vàng %d" },
 	"wave_fmt": { "EN": "Wave %d/%d", "VI": "Đợt %d/%d" },
-	"relics_none": { "EN": "Relics: None (W3)", "VI": "Di Vật: Chưa (Đ3)" },
+	"relics_none": { "EN": "Relics: None (W2)", "VI": "Di Vật: Chưa (Đ2)" },
 	"relics_fmt": { "EN": "Relics: %s", "VI": "Di Vật: %s" },
 	"btn_skip_hint": { "EN": "Skip Hint", "VI": "Ẩn Gợi Ý" },
 	"btn_binder_short": { "EN": "Binder", "VI": "Bộ Thẻ" },
@@ -100,7 +100,7 @@ const STRINGS: Dictionary = {
 	"synergy_triad_ready": { "EN": "Triad Ready — Shift 3 Elements to Overclock!", "VI": "Sẵn sàng Tam Hệ — Trượt ghép 3 Hệ để Quá Tải!" },
 	"synergy_triad_need": { "EN": "%d/3 Elements — Add different Elements for Overclock!", "VI": "%d/3 Hệ — Thêm Hệ khác để kích Quá Tải!" },
 	"synergy_relics_hdr": { "EN": "RELICS", "VI": "DI VẬT" },
-	"synergy_relics_empty": { "EN": "No Relics yet (Unlocks after Wave 3)", "VI": "Chưa có Di Vật (Mở khóa sau Đợt 3)" },
+	"synergy_relics_empty": { "EN": "No Relics yet (Unlocks after Wave 2)", "VI": "Chưa có Di Vật (Mở khóa sau Đợt 2)" },
 	"synergy_none_board": { "EN": "Board empty — Deploy a Legend!", "VI": "Bàn trống — Triển khai Huyền Thoại!" },
 	"synergy_wildcard_tag": { "EN": "(Wildcard)", "VI": "(Vạn Năng)" },
 	"rules_bbcode": {
@@ -129,8 +129,11 @@ const STRINGS: Dictionary = {
 	"log_spell_cast": { "EN": "[color=#2EE6D6]Cast:[/color] %s", "VI": "[color=#2EE6D6]Đã tung:[/color] %s" },
 	"log_vanguard_drag": { "EN": "[color=#3CE8B5]Vanguard dragged %d pinned foes![/color]", "VI": "[color=#3CE8B5]Tiên Phong kéo theo %d quái![/color]" },
 	"log_retreated": { "EN": "[color=#FCA5A5]%s retreated to Discard![/color]", "VI": "[color=#FCA5A5]%s rút lui vào Bài Bỏ![/color]" },
-	"log_core_hit": { "EN": "[color=#E63946]Core hit! (-%d HP -> %d/15)[/color]", "VI": "[color=#E63946]Trúng Lõi! (-%d Máu -> %d/15)[/color]" },
+	"log_core_hit": { "EN": "[color=#E63946]Core hit! (-%d HP -> %d/%d)[/color]", "VI": "[color=#E63946]Trúng Lõi! (-%d Máu -> %d/%d)[/color]" },
 	"log_wave_prep_ready": { "EN": "[color=#FF9E2C]Wave %d Prep Ready.[/color]", "VI": "[color=#FF9E2C]Sẵn sàng chuẩn bị Đợt %d.[/color]" },
+	"log_endless_start": { "EN": "[color=#2EE6D6][b]ENDLESS OVERDRIVE — WAVE %d![/b][/color]", "VI": "[color=#2EE6D6][b]VÔ TẬN QUÁ TẢI — ĐỢT %d![/b][/color]" },
+	"log_r05_proc": { "EN": "[color=#C084FC]Prism Catalyst: +1E & Draw 1![/color]", "VI": "[color=#C084FC]Lăng Kính Xúc Tác: +1 NL & Rút 1![/color]" },
+	"log_r07_proc": { "EN": "[color=#38BDF8]Faultline Magnet hit %d foes (20 True + Slow)![/color]", "VI": "[color=#38BDF8]Nam Châm Đứt Gãy trúng %d quái (20 ST Chuẩn + Chậm)![/color]" },
 
 	# --- World Banners & Floating Callouts ---
 	"call_boss_shattered": { "EN": "ANCHOR BRUTE SHATTERED!", "VI": "ĐÃ HẠ TRÙM MỎ NEO!" },
@@ -230,10 +233,26 @@ const STRINGS: Dictionary = {
 
 	# --- Relic & End Screen + Heirloom Engraving ---
 	"relic_title": { "EN": "TECTONIC RELIC VAULT — CHOOSE 1 RELIC", "VI": "KHO DI VẬT ĐỊA CHẤN — CHỌN 1 DI VẬT" },
-	"relic_sub": { "EN": "Wave 4 Siege & Wave 5 Mini-Boss Anchor Brute lie ahead. Empower your Legends!", "VI": "Đợt 4 Công Thành & Trùm Đợt 5 đang tiến tới. Cường hóa đội hình Huyền Thoại!" },
+	"relic_sub": { "EN": "Draft 1 synergistic Relic to break armored shield walls & amplify Overclock!", "VI": "Chọn 1 Di Vật cộng hưởng để phá tường giáp & khuếch đại Quá Tải!" },
 	"btn_equip_relic": { "EN": "EQUIP RELIC", "VI": "TRANG BỊ DI VẬT" },
+	"btn_continue_endless": { "EN": "CONTINUE ENDLESS (W6+)", "VI": "TIẾP TỤC VÔ TẬN (ĐỢT 6+)" },
 	"victory_title": { "EN": "CITADEL SECURED — VICTORY!", "VI": "BẢO VỆ THÀNH LŨY — CHIẾN THẮNG!" },
 	"defeat_title": { "EN": "CORE BREACHED — DEFEAT", "VI": "LÕI BỊ PHÁ VỠ — THẤT BẠI" },
+	"haz_lbl": { "EN": "HAZARD:", "VI": "HIỂM HỌA:" },
+	"haz_0": { "EN": "Std", "VI": "Chuẩn" },
+	"haz_1": { "EN": "I", "VI": "I" },
+	"haz_2": { "EN": "II", "VI": "II" },
+	"haz_3": { "EN": "III", "VI": "III" },
+	"haz_badge_fmt": { "EN": "H%d", "VI": "H%d" },
+	"haz_tip_0": { "EN": "Standard (1.0x HP, +0 Arm, 15 Core HP)", "VI": "Chuẩn (1.0x Máu, +0 Giáp, 15 Máu Lõi)" },
+	"haz_tip_1": { "EN": "Hazard I (1.18x HP, +4 Arm, 15 HP, x1.25 Score)", "VI": "Hiểm Họa I (1.18x Máu, +4 Giáp, 15 HP, x1.25 Điểm)" },
+	"haz_tip_2": { "EN": "Hazard II (1.35x HP, +7 Arm, 12 HP, x1.60 Score)", "VI": "Hiểm Họa II (1.35x Máu, +7 Giáp, 12 HP, x1.60 Điểm)" },
+	"haz_tip_3": { "EN": "Hazard III (1.55x HP, +10 Arm, 10 HP, Dual Slam, x2.1 Score)", "VI": "Hiểm Họa III (1.55x Máu, +10 Giáp, 10 HP, Đập Kép, x2.1 Điểm)" },
+	"summary_score": { "EN": "Score", "VI": "Điểm" },
+	"summary_hazard": { "EN": "Hazard", "VI": "Cấp Độ" },
+	"wave_endless_fmt": { "EN": "Endless %d", "VI": "Vô Tận %d" },
+	"endless_wave_title_fmt": { "EN": "Endless Overdrive %d", "VI": "Vô Tận Quá Tải %d" },
+	"endless_wave_summary_fmt": { "EN": "Escalating Aegis Phalanx & Rift Stalkers", "VI": "Đội hình Khiên Aegis & Kẻ Rình Đứt Gãy tăng cấp" },
 	"heirloom_hdr": {
 		"EN": "ENGRAVE 1 MVP LEGEND AS A PERMANENT 24K GOLD HEIRLOOM:",
 		"VI": "KHẮC VĨNH VIỄN 1 HUYỀN THOẠI CHỦ LỰC THÀNH THẺ DI SẢN VÀNG 24K:",
@@ -305,6 +324,8 @@ const STRINGS: Dictionary = {
 	"enemy_sprinter": { "EN": "Sprinter", "VI": "Tốc Hỏa" },
 	"enemy_golem": { "EN": "Golem", "VI": "Khôi Lỗi" },
 	"enemy_anchor_brute": { "EN": "Anchor Brute", "VI": "Trùm Mỏ Neo" },
+	"enemy_aegis_weaver": { "EN": "Aegis Weaver", "VI": "Kẻ Dệt Khiên" },
+	"enemy_rift_stalker": { "EN": "Rift Stalker", "VI": "Kẻ Rình Đứt Gãy" },
 
 	# --- Pause / Settings Accessibility & Audio ---
 	"lbl_settings_hdr": { "EN": "AUDIO & ACCESSIBILITY", "VI": "ÂM THANH & HỖ TRỢ" },
@@ -329,10 +350,10 @@ const SEAL_DESC: Dictionary = {
 
 const WAVE_VI: Dictionary = {
 	"1": { "title": "Đợt Đột Phá Đầu", "summary": "10 Bọ Đá — Làm quen Triển Khai & Trượt Địa Chấn" },
-	"2": { "title": "Cơn Lốc Tàn Tro", "summary": "10 Bọ Đá + 8 Tốc Hỏa — Làm chậm & Đổi hướng!" },
-	"3": { "title": "Tiên Phong Sắt Đá", "summary": "10 Bọ Đá + 5 Khôi Lỗi Giáp + 6 Tốc Hỏa — Quá Tải phá giáp!" },
-	"4": { "title": "Đứt Gãy Công Thành", "summary": "14 Tốc Hỏa + 8 Khôi Lỗi + 12 Bọ Đá — Phải trượt liên tục!" },
-	"5": { "title": "TRÙM: Mỏ Neo Khổng Lồ", "summary": "14 Bọ Đá + 10 Tốc Hỏa + 5 Khôi Lỗi + TRÙM (Khóa 1 hàng @ 50% Máu!)" },
+	"2": { "title": "Phục Kích Đứt Gãy", "summary": "10 Bọ Đá + 7 Tốc Hỏa + 3 Kẻ Rình Đứt Gãy — Làm chậm hoặc Ghìm!" },
+	"3": { "title": "Tường Khiên Aegis", "summary": "4 Khôi Lỗi + 1 Kẻ Dệt Khiên (+18 Giáp!) + 6 Tốc Hỏa — Phá giáp!" },
+	"4": { "title": "Đứt Gãy Công Thành", "summary": "5 Khôi Lỗi + 2 Dệt Khiên + 4 Rình Đứt Gãy + 11 Tốc Hỏa!" },
+	"5": { "title": "TRÙM: Mỏ Neo Khổng Lồ", "summary": "5 Khôi Lỗi + 2 Dệt Khiên + 7 Rình Đứt Gãy + TRÙM (Khóa hàng!)" },
 }
 
 const RELIC_VI: Dictionary = {
@@ -350,6 +371,31 @@ const RELIC_VI: Dictionary = {
 		"name": "Đá Cộng Hưởng",
 		"short": "+25% LK",
 		"desc": "Hiệu ứng Liên Kết tăng từ +15% lên +25% ST cho mỗi Huyền Thoại khác Hệ đứng cạnh.",
+	},
+	"R04": {
+		"name": "Huy Hiệu Tiên Phong",
+		"short": "+1 Chặn/Hồi",
+		"desc": "Tất cả Tiên Phong [ĐƯỜNG] nhận +1 Chặn & hồi 25% Máu tối đa khi ô đá trượt!",
+	},
+	"R05": {
+		"name": "Lăng Kính Xúc Tác",
+		"short": "QT +1NL/Rút",
+		"desc": "Lần [Quá Tải] đầu tiên mỗi đợt tặng +1 Năng Lượng & rút 1 thẻ!",
+	},
+	"R06": {
+		"name": "Đe Hắc Diện",
+		"short": "Lv2+ Chí Mạng",
+		"desc": "Huyền Thoại Thức Tỉnh Lv2/Lv3 nhận 25% tỉ lệ Chí Mạng (x1.75 ST)!",
+	},
+	"R07": {
+		"name": "Nam Châm Đứt Gãy",
+		"short": "Trượt 20 Chuẩn",
+		"desc": "Trượt ô đá làm dịch chuyển/kéo quái gây 20 ST Chuẩn & Làm Chậm 1.6s!",
+	},
+	"R08": {
+		"name": "Sổ Vàng Hoàng Kim",
+		"short": "+15%V / +Công",
+		"desc": "+15% Vàng khi hạ quái (tối thiểu +1) & mỗi 80 Vàng giữ tăng +8% Công (tối đa +40%)!",
 	},
 }
 

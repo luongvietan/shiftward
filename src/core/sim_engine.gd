@@ -15,7 +15,7 @@ enum Phase { WAVE_PREP = 0, WAVE_COMBAT = 1, DRAFT_REWARD = 2, RELIC_REWARD = 3,
 const FIXED_DT: float = 1.0 / 30.0
 const MAX_CORE_HP: int = 15
 const MAX_WAVES: int = 5
-const OVERCLOCK_BASE_PULSE_DMG: float = 42.0
+const OVERCLOCK_BASE_PULSE_DMG: float = 26.0
 const KILL_ENERGY_THRESHOLD: int = 7
 const TARGET_MODES: Array[String] = ["FIRST", "STRONGEST", "WEAKEST", "CLOSEST"]
 
@@ -33,9 +33,15 @@ var relic_defs: Dictionary = {}
 var wave_defs: Array = []
 var starter_deck_ids: Array = []
 
+var hazard_level: int = 0
+var max_core_hp: int = MAX_CORE_HP
+var endless_mode: bool = false
+var run_score: int = 0
+var _r05_used_this_wave: bool = false
+
 # Run State
 var phase: int = Phase.WAVE_PREP
-var wave_index: int = 1 # 1..5
+var wave_index: int = 1 # 1..5 (6+ in Endless Overdrive Mode)
 var core_hp: int = MAX_CORE_HP
 var gold: int = 20
 var relics: Array[String] = []
@@ -60,7 +66,8 @@ var _kills_since_shift_refill: int = 0
 # Booster Pack / Draft / Relic / Heirloom offers
 var current_booster_pack: Array[Dictionary] = [] # 3 rich booster cards with finish_tier & seal_id
 var current_draft_choices: Array[String] = []    # Compatibility IDs mirrored from current_booster_pack
-var current_relic_choices: Array[String] = []
+var current_relic_offers: Array[String] = []     # Seeded 3-relic draft excluding owned Relics
+var current_relic_choices: Array[String] = []    # Backwards-compat mirror of current_relic_offers
 var run_legend_stats: Dictionary = {}            # legend_id -> { total_dmg, best_finish, seal_id, bonus_atk, bonus_def, max_lv }
 var victory_mvp_candidates: Array[Dictionary] = []
 var heirloom_engraved: bool = false
@@ -79,7 +86,31 @@ var _next_enemy_id: int = 1
 var _next_proj_id: int = 1
 
 
-func init_with_data(data_bundle: Dictionary, seed_val: int = 20261218, p_binder: BinderStore = null) -> void:
+static func get_hazard_config(lv: int) -> Dictionary:
+	match clampi(lv, 0, 3):
+		1:
+			return {
+				"hp_mult": 1.18, "armor_add": 4.0, "start_core_hp": 15,
+				"boss_lock_dur": 4.5, "boss_dual_slam": false, "score_mult": 1.25,
+			}
+		2:
+			return {
+				"hp_mult": 1.35, "armor_add": 7.0, "start_core_hp": 12,
+				"boss_lock_dur": 5.5, "boss_dual_slam": false, "score_mult": 1.60,
+			}
+		3:
+			return {
+				"hp_mult": 1.55, "armor_add": 10.0, "start_core_hp": 10,
+				"boss_lock_dur": 5.5, "boss_dual_slam": true, "score_mult": 2.10,
+			}
+		_:
+			return {
+				"hp_mult": 1.0, "armor_add": 0.0, "start_core_hp": 15,
+				"boss_lock_dur": 4.0, "boss_dual_slam": false, "score_mult": 1.0,
+			}
+
+
+func init_with_data(data_bundle: Dictionary, seed_val: int = 20261218, p_binder: BinderStore = null, hazard_lv: int = 0) -> void:
 	legend_defs = data_bundle.get("legends", data_bundle["towers"])
 	tower_defs = data_bundle["towers"]
 	card_defs = data_bundle["cards"]
@@ -88,10 +119,13 @@ func init_with_data(data_bundle: Dictionary, seed_val: int = 20261218, p_binder:
 	wave_defs = data_bundle["waves"]
 	starter_deck_ids = data_bundle["starter_deck"]
 	binder = p_binder
-	start_new_run(seed_val)
+	start_new_run(seed_val, hazard_lv)
 
 
-func start_new_run(seed_val: int = 20261218) -> void:
+func start_new_run(seed_val: int = 20261218, hazard_lv: int = -1) -> void:
+	if hazard_lv >= 0:
+		hazard_level = clampi(hazard_lv, 0, 3)
+	var hcfg := get_hazard_config(hazard_level)
 	rng = SeededRng.new(seed_val)
 	board = Board6x6.new()
 	deck = DeckController.new()
@@ -99,8 +133,12 @@ func start_new_run(seed_val: int = 20261218) -> void:
 
 	phase = Phase.WAVE_PREP
 	wave_index = 1
-	core_hp = MAX_CORE_HP
+	endless_mode = false
+	max_core_hp = int(hcfg["start_core_hp"])
+	core_hp = max_core_hp
 	gold = 20
+	run_score = 0
+	_r05_used_this_wave = false
 	relics.clear()
 	towers.clear()
 	enemies.clear()
@@ -111,6 +149,7 @@ func start_new_run(seed_val: int = 20261218) -> void:
 	sim_events.clear()
 	current_booster_pack.clear()
 	current_draft_choices.clear()
+	current_relic_offers.clear()
 	current_relic_choices.clear()
 	run_legend_stats.clear()
 	victory_mvp_candidates.clear()
@@ -126,6 +165,10 @@ func start_new_run(seed_val: int = 20261218) -> void:
 
 	telemetry = {
 		"seed": seed_val,
+		"hazard_level": hazard_level,
+		"endless_mode": false,
+		"run_score": 0,
+		"max_core_hp": max_core_hp,
 		"time_to_first_build_sec": -1.0,
 		"time_to_first_shift_sec": -1.0,
 		"build_uses": 0,
@@ -138,7 +181,7 @@ func start_new_run(seed_val: int = 20261218) -> void:
 		"vanguard_retreats": 0,
 		"wave_reached": 1,
 		"victory": false,
-		"core_hp_end": MAX_CORE_HP,
+		"core_hp_end": max_core_hp,
 		"unspent_mana_at_death": 0,
 		"run_duration_sec": 0.0,
 		"kills_total": 0,
@@ -153,7 +196,7 @@ func start_new_run(seed_val: int = 20261218) -> void:
 
 	_recompute_path_and_conduits()
 	deck.start_wave_hand(has_relic("R01"), wave_index)
-	_emit("run_started", { "seed": seed_val, "wave": wave_index })
+	_emit("run_started", { "seed": seed_val, "wave": wave_index, "hazard_level": hazard_level })
 
 
 func has_relic(relic_id: String) -> bool:
@@ -201,7 +244,7 @@ func _place_tower_internal(tower_def_id: String, cell_idx: int, level: int = 1, 
 	var mark := String(card_inst.get("battle_mark", ""))
 	var slot := String(tdef.get("deploy_slot", "HIGH"))
 	var base_block := int(tdef.get("block", 0))
-	var block_cap := (base_block + (1 if seal == "BULWARK" else 0) + (1 if level >= 2 and slot == "PATH" else 0)) if slot == "PATH" else 0
+	var block_cap := (base_block + (1 if seal == "BULWARK" else 0) + (1 if level >= 2 and slot == "PATH" else 0) + (1 if has_relic("R04") else 0)) if slot == "PATH" else 0
 	var max_hp := _calc_vanguard_max_hp(tdef, level, b_def, seal)
 
 	var saved_card := card_inst.duplicate(true)
@@ -439,9 +482,38 @@ func verify_deck_invariants() -> Dictionary:
 	return deck.verify_zone_invariants(get_board_card_uids())
 
 
+func _get_wave_def(w_num: int) -> Dictionary:
+	if w_num >= 1 and w_num <= wave_defs.size():
+		return wave_defs[w_num - 1]
+	return _build_endless_wave_def(maxi(wave_defs.size() + 1, w_num))
+
+
+func _build_endless_wave_def(w_num: int) -> Dictionary:
+	var extra := maxi(1, w_num - MAX_WAVES)
+	var hp_mult := 5.4 * pow(1.26, float(extra))
+	var spawn_boss := ((w_num - 8) >= 0 and (w_num - 8) % 3 == 0)
+	var groups: Array = [
+		{ "enemy_id": "crawler", "count": 8 + extra * 2, "interval": maxf(0.28, 0.48 - float(extra) * 0.02), "delay": 0.3 },
+		{ "enemy_id": "sprinter", "count": 8 + extra * 2, "interval": maxf(0.26, 0.42 - float(extra) * 0.02), "delay": 1.6 },
+		{ "enemy_id": "golem", "count": 5 + extra, "interval": maxf(0.75, 1.25 - float(extra) * 0.04), "delay": 1.2 },
+		{ "enemy_id": "aegis_weaver", "count": 2 + (extra / 2), "interval": maxf(1.8, 3.0 - float(extra) * 0.1), "delay": 2.0 },
+		{ "enemy_id": "rift_stalker", "count": 4 + extra, "interval": maxf(0.85, 1.45 - float(extra) * 0.05), "delay": 2.8 },
+	]
+	if spawn_boss:
+		groups.append({ "enemy_id": "anchor_brute", "count": 1 + (extra / 6), "interval": 4.0, "delay": 3.5 })
+	return {
+		"wave": w_num,
+		"title": ("Endless Overdrive %d" % w_num) + (" (BOSS)" if spawn_boss else ""),
+		"hp_mult": hp_mult,
+		"is_endless": true,
+		"intent_summary": "Escalating Armored Shield Walls & Rift Assassins" + (" + ANCHOR BRUTE!" if spawn_boss else "!"),
+		"groups": groups,
+	}
+
+
 func get_next_wave_preview() -> Dictionary:
 	var next_w := wave_index + 1
-	if wave_defs.is_empty() or next_w > wave_defs.size():
+	if not endless_mode and (wave_defs.is_empty() or next_w > wave_defs.size()):
 		return {
 			"final_wave": true,
 			"wave": wave_index,
@@ -453,7 +525,7 @@ func get_next_wave_preview() -> Dictionary:
 		}
 	if next_w < 1:
 		next_w = 1
-	var wdef: Dictionary = wave_defs[next_w - 1]
+	var wdef: Dictionary = _get_wave_def(next_w)
 	var counts: Dictionary = {}
 	for grp in wdef.get("groups", []):
 		var eid := String(grp["enemy_id"])
@@ -467,6 +539,49 @@ func get_next_wave_preview() -> Dictionary:
 		"counts": counts,
 		"has_boss": counts.has("anchor_brute"),
 	}
+
+
+func enter_endless_mode() -> Dictionary:
+	if phase != Phase.VICTORY:
+		return { "ok": false, "reason": "NOT_VICTORY" }
+	endless_mode = true
+	telemetry["endless_mode"] = true
+	wave_index += 1
+	telemetry["wave_reached"] = maxi(int(telemetry["wave_reached"]), wave_index)
+	core_hp = mini(max_core_hp, core_hp + 3)
+	enemies.clear()
+	projectiles.clear()
+	_spawn_queue.clear()
+	_undo_stack.clear()
+	board.cool_all_axes()
+	triad_cooldowns.clear()
+	_r05_used_this_wave = false
+	for tid in towers.keys():
+		var t: Dictionary = towers[tid]
+		t["overclock_timer"] = 0.0
+		t["overclock_mult"] = 1.0
+		t["cooldown"] = 0.0
+		t["blocked_enemy_ids"] = []
+		if String(t["deploy_slot"]) == "PATH":
+			t["hp"] = float(t["max_hp"])
+	phase = Phase.WAVE_PREP
+	deck.start_wave_hand(has_relic("R01"), wave_index)
+	_recompute_path_and_conduits()
+	_recompute_run_score()
+	_emit("endless_started", { "wave": wave_index, "core_hp": core_hp })
+	_emit("wave_prep_ready", { "wave": wave_index })
+	return { "ok": true, "wave": wave_index }
+
+
+func _recompute_run_score() -> int:
+	var hcfg := get_hazard_config(hazard_level)
+	var base := float(kills_total * 25 + int(telemetry.get("overclock_triggers", 0)) * 150 + maxi(0, wave_index - 1) * 300 + core_hp * 60)
+	run_score = int(round(base * float(hcfg["score_mult"])))
+	telemetry["run_score"] = run_score
+	telemetry["hazard_level"] = hazard_level
+	telemetry["endless_mode"] = endless_mode
+	telemetry["max_core_hp"] = max_core_hp
+	return run_score
 
 
 func can_build_card_at(card_uid: int, cell_idx: int) -> Dictionary:
@@ -563,7 +678,7 @@ func play_card_build_or_cast(card_uid: int, cell_idx: int) -> Dictionary:
 			if String(t["deploy_slot"]) == "PATH":
 				t["max_hp"] = _calc_vanguard_max_hp(tdef, new_lv, int(t["bonus_def"]), String(t["seal_id"]))
 				t["hp"] = float(t["max_hp"])
-				t["block_cap"] = int(tdef.get("block", 2)) + (1 if String(t["seal_id"]) == "BULWARK" else 0) + (1 if new_lv >= 2 else 0)
+				t["block_cap"] = int(tdef.get("block", 2)) + (1 if String(t["seal_id"]) == "BULWARK" else 0) + (1 if new_lv >= 2 else 0) + (1 if has_relic("R04") else 0)
 			_touch_run_stat(String(t["def_id"]), int(t["finish_tier"]), String(t["seal_id"]), int(t["bonus_atk"]), int(t["bonus_def"]), new_lv)
 			telemetry["merges_done"] = int(telemetry["merges_done"]) + 1
 			_recompute_path_and_conduits()
@@ -711,9 +826,13 @@ func play_card_shift(card_uid: int, kind: int, target: Variant, dir: int) -> Dic
 			t["cell_idx"] = new_c
 			if String(t["deploy_slot"]) == "PATH":
 				moved_vanguard_cells[tid] = new_c
+				# R04 Vanguard Bastion Crest: heal 25% Max HP whenever their slab slides!
+				if has_relic("R04"):
+					t["hp"] = minf(float(t["max_hp"]), float(t["hp"]) + float(t["max_hp"]) * 0.25)
 
 	# Update Live Enemy positions cleanly — pinned enemies DRAG WITH their Vanguard onto the new slab!
 	var dragged_count := 0
+	var shifted_enemies: Array[Dictionary] = []
 	for e in enemies:
 		if not bool(e["alive"]):
 			continue
@@ -725,6 +844,7 @@ func play_card_shift(card_uid: int, kind: int, target: Variant, dir: int) -> Dic
 			e["fy"] = float(nc.y) + 0.52
 			e["disorient_timer"] = maxf(float(e.get("disorient_timer", 0.0)), 0.70)
 			dragged_count += 1
+			shifted_enemies.append(e)
 			continue
 
 		var ex := clampi(int(floorf(float(e["fx"]))), 0, Board6x6.SIZE - 1)
@@ -746,10 +866,20 @@ func play_card_shift(card_uid: int, kind: int, target: Variant, dir: int) -> Dic
 				e["fx"] = float(nc.x) + clampf(frac_x, 0.15, 0.85)
 				e["fy"] = float(nc.y) + clampf(frac_y, 0.15, 0.85)
 				e["disorient_timer"] = maxf(float(e.get("disorient_timer", 0.0)), 0.45)
+			shifted_enemies.append(e)
 
 	if dragged_count > 0:
 		telemetry["vanguard_drags"] = int(telemetry["vanguard_drags"]) + dragged_count
 		_emit("vanguard_dragged_foes", { "count": dragged_count })
+
+	# R07 Faultline Magnet: shifting any slab that moves/drags enemies deals 20 True DMG + 1.6s Slow!
+	if has_relic("R07") and not shifted_enemies.is_empty():
+		for se in shifted_enemies:
+			if bool(se["alive"]):
+				se["slow_timer"] = maxf(float(se.get("slow_timer", 0.0)), 1.6)
+				se["slow_pct"] = maxf(float(se.get("slow_pct", 0.0)), 0.30)
+				_apply_direct_damage(se, 20.0, "KINETIC", 1.0, false, false, false, true)
+		_emit("relic_triggered", { "relic_id": "R07", "hits": shifted_enemies.size() })
 
 	if not ignore_heat:
 		match kind:
@@ -764,7 +894,7 @@ func play_card_shift(card_uid: int, kind: int, target: Variant, dir: int) -> Dic
 
 	# L10 NYXARA passive: whenever ANY slab shifts, Nyxara performs a lightning chain-dash across the shifted cells!
 	_trigger_nyxara_shift_dash(remap)
-
+	_refresh_enemy_auras()
 	_recompute_path_and_conduits()
 
 	if float(telemetry["time_to_first_shift_sec"]) < 0.0:
@@ -801,8 +931,24 @@ func play_card_shift(card_uid: int, kind: int, target: Variant, dir: int) -> Dic
 		var pulse_dmg := OVERCLOCK_BASE_PULSE_DMG + (24.0 if has_relic("R02") else 0.0)
 		if has_relic("R02"):
 			gold += 6
+		# R05 Prism Catalyst: First Faultline Overclock each wave grants +1 Energy & draws 1 card!
+		if has_relic("R05") and not _r05_used_this_wave:
+			_r05_used_this_wave = true
+			deck.energy += 1
+			deck.draw_cards(1)
+			_emit("relic_triggered", { "relic_id": "R05" })
+		var oc_pulse_hit_ids := {}
 		for ci in oc_cells:
-			_pulse_damage_around_cell(ci, 1.75, pulse_dmg, "VOLT", true)
+			var cc := Board6x6.from_idx(int(ci))
+			var cx_p := float(cc.x) + 0.5
+			var cy_p := float(cc.y) + 0.5
+			for e in enemies:
+				if not bool(e["alive"]) or oc_pulse_hit_ids.has(int(e["id"])):
+					continue
+				var d_p := sqrt(pow(float(e["fx"]) - cx_p, 2) + pow(float(e["fy"]) - cy_p, 2))
+				if d_p <= 1.65:
+					oc_pulse_hit_ids[int(e["id"])] = true
+					_apply_direct_damage(e, pulse_dmg, "VOLT", 0.5, true)
 
 		# Execute Signature Overclock Ultimate for each Legend in the Triad!
 		for tid in oc_tids:
@@ -891,17 +1037,17 @@ func _execute_legend_overclock_ult(t: Dictionary, triad_tids: Array) -> void:
 				var oc := Board6x6.from_idx(int(towers[other_tid]["cell_idx"]))
 				_spawn_projectile(int(t["id"]), "VOLT", tfx, tfy, float(oc.x) + 0.5, float(oc.y) + 0.5, "#00F0FF", true)
 			for e in enemies:
-				if bool(e["alive"]) and sqrt(pow(float(e["fx"]) - tfx, 2) + pow(float(e["fy"]) - tfy, 2)) <= 2.8:
-					var dmg := 26.0 * lv_boost
+				if bool(e["alive"]) and sqrt(pow(float(e["fx"]) - tfx, 2) + pow(float(e["fy"]) - tfy, 2)) <= 2.25:
+					var dmg := 18.0 * lv_boost
 					_apply_direct_damage(e, dmg, "VOLT", 0.25, true)
-					e["shock_timer"] = maxf(float(e.get("shock_timer", 0.0)), 3.0)
+					e["shock_timer"] = maxf(float(e.get("shock_timer", 0.0)), 2.5)
 					_record_legend_dmg(t, dmg)
 		"ABSOLUTE_FREEZE":
 			for e in enemies:
-				if bool(e["alive"]) and sqrt(pow(float(e["fx"]) - tfx, 2) + pow(float(e["fy"]) - tfy, 2)) <= 2.8:
-					e["freeze_timer"] = maxf(float(e.get("freeze_timer", 0.0)), 1.5 * lv_boost)
-					e["slow_timer"] = maxf(float(e.get("slow_timer", 0.0)), 3.5)
-					e["slow_pct"] = maxf(float(e.get("slow_pct", 0.0)), 0.40)
+				if bool(e["alive"]) and sqrt(pow(float(e["fx"]) - tfx, 2) + pow(float(e["fy"]) - tfy, 2)) <= 2.15:
+					e["freeze_timer"] = maxf(float(e.get("freeze_timer", 0.0)), 1.0 * lv_boost)
+					e["slow_timer"] = maxf(float(e.get("slow_timer", 0.0)), 2.8)
+					e["slow_pct"] = maxf(float(e.get("slow_pct", 0.0)), 0.35)
 		"BRASS_METEORS":
 			var target := _find_highest_hp_enemy()
 			if not target.is_empty():
@@ -924,8 +1070,8 @@ func _execute_legend_overclock_ult(t: Dictionary, triad_tids: Array) -> void:
 			var spawn_fx := float(Board6x6.SPAWN_CELL.x) + 0.5
 			var spawn_fy := float(Board6x6.SPAWN_CELL.y) + 0.5
 			for e in enemies:
-				if bool(e["alive"]) and sqrt(pow(float(e["fx"]) - tfx, 2) + pow(float(e["fy"]) - tfy, 2)) <= 3.3:
-					var dmg := 44.0 * lv_boost
+				if bool(e["alive"]) and sqrt(pow(float(e["fx"]) - tfx, 2) + pow(float(e["fy"]) - tfy, 2)) <= 2.35:
+					var dmg := 28.0 * lv_boost
 					_apply_direct_damage(e, dmg, "AETHER", 1.0, true, false, false, true)
 					_record_legend_dmg(t, dmg)
 					if bool(e["alive"]) and int(e.get("blocked_by_tid", -1)) == -1:
@@ -942,10 +1088,10 @@ func _execute_legend_overclock_ult(t: Dictionary, triad_tids: Array) -> void:
 								e["fy"] = ny
 		"ACID_DELUGE":
 			for e in enemies:
-				if bool(e["alive"]) and sqrt(pow(float(e["fx"]) - tfx, 2) + pow(float(e["fy"]) - tfy, 2)) <= 3.0:
+				if bool(e["alive"]) and sqrt(pow(float(e["fx"]) - tfx, 2) + pow(float(e["fy"]) - tfy, 2)) <= 2.35:
 					e["armor"] = maxf(DamagePipeline.MIN_NEGATIVE_ARMOR, float(e["armor"]) - 12.0)
-					_apply_direct_damage(e, 24.0 * lv_boost, "CORRODE", 0.0, true)
-					_record_legend_dmg(t, 24.0 * lv_boost)
+					_apply_direct_damage(e, 16.0 * lv_boost, "CORRODE", 0.0, true)
+					_record_legend_dmg(t, 16.0 * lv_boost)
 		"BRIAR_VORTEX":
 			t["hp"] = float(t["max_hp"])
 			for e in enemies:
@@ -1052,7 +1198,7 @@ func start_wave_combat() -> bool:
 
 func _build_spawn_queue_for_wave(w_num: int) -> void:
 	_spawn_queue.clear()
-	var wdef: Dictionary = wave_defs[clampi(w_num - 1, 0, wave_defs.size() - 1)]
+	var wdef: Dictionary = _get_wave_def(w_num)
 	for grp in wdef["groups"]:
 		var eid := String(grp["enemy_id"])
 		var cnt := int(grp["count"])
@@ -1082,7 +1228,7 @@ func pick_draft_card(card_id: String) -> bool:
 	if phase != Phase.DRAFT_REWARD:
 		return false
 	if card_id == "SKIP_HEAL":
-		core_hp = mini(MAX_CORE_HP, core_hp + 2)
+		core_hp = mini(max_core_hp, core_hp + 2)
 		gold += 15
 		_emit("draft_skipped", { "hp": core_hp, "gold": gold })
 		_finish_draft_step()
@@ -1101,23 +1247,53 @@ func pick_draft_card(card_id: String) -> bool:
 	return true
 
 
+func _build_relic_offers(max_count: int = 3) -> Array[String]:
+	var pool: Array = []
+	for k in relic_defs.keys():
+		var rid := String(k)
+		if not relics.has(rid):
+			pool.append(rid)
+	pool.sort()
+	rng.shuffle("draft", pool)
+	var out: Array[String] = []
+	for i in range(mini(max_count, pool.size())):
+		out.append(String(pool[i]))
+	return out
+
+
+func _should_offer_relic_after_wave(w_num: int) -> bool:
+	if not endless_mode:
+		return w_num == 2 or w_num == 4
+	return w_num >= 7 and (w_num - 7) % 3 == 0
+
+
 func _finish_draft_step() -> void:
 	current_booster_pack.clear()
 	current_draft_choices.clear()
-	if wave_index == 3 and relics.is_empty():
-		phase = Phase.RELIC_REWARD
-		current_relic_choices = ["R01", "R02", "R03"]
-		_emit("relic_offer_ready", { "choices": current_relic_choices })
-		return
+	if _should_offer_relic_after_wave(wave_index):
+		var offers := _build_relic_offers(3)
+		if not offers.is_empty():
+			phase = Phase.RELIC_REWARD
+			current_relic_offers = offers
+			current_relic_choices = offers.duplicate()
+			_emit("relic_offer_ready", { "choices": current_relic_offers, "wave": wave_index })
+			return
 	_advance_to_next_wave_prep()
 
 
 func pick_relic(relic_id: String) -> bool:
 	if phase != Phase.RELIC_REWARD:
 		return false
-	if not relic_defs.has(relic_id):
+	if not relic_defs.has(relic_id) or relics.has(relic_id):
 		return false
 	relics.append(relic_id)
+	# Retroactively apply R04 Vanguard Bastion Crest +1 Block capacity to active [PATH] Vanguards!
+	if relic_id == "R04":
+		for tid in towers.keys():
+			var t: Dictionary = towers[tid]
+			if String(t["deploy_slot"]) == "PATH":
+				t["block_cap"] = int(t["block_cap"]) + 1
+	current_relic_offers.clear()
 	current_relic_choices.clear()
 	_recompute_path_and_conduits()
 	_emit("relic_picked", { "relic_id": relic_id })
@@ -1169,6 +1345,7 @@ func _build_victory_mvp_candidates() -> void:
 
 func _advance_to_next_wave_prep() -> void:
 	wave_index += 1
+	_r05_used_this_wave = false
 	telemetry["wave_reached"] = maxi(int(telemetry["wave_reached"]), wave_index)
 	board.cool_all_axes()
 	triad_cooldowns.clear()
@@ -1183,6 +1360,7 @@ func _advance_to_next_wave_prep() -> void:
 	phase = Phase.WAVE_PREP
 	deck.start_wave_hand(has_relic("R01"), wave_index)
 	_recompute_path_and_conduits()
+	_recompute_run_score()
 	_emit("wave_prep_ready", { "wave": wave_index })
 
 
@@ -1229,13 +1407,14 @@ func step(dt: float = FIXED_DT) -> void:
 
 	if _spawn_queue.is_empty() and _count_alive_enemies() == 0:
 		projectiles.clear()
-		if wave_index >= MAX_WAVES:
+		_recompute_run_score()
+		if not endless_mode and wave_index >= MAX_WAVES:
 			phase = Phase.VICTORY
 			telemetry["victory"] = true
 			telemetry["core_hp_end"] = core_hp
 			telemetry["kills_total"] = kills_total
 			_build_victory_mvp_candidates()
-			_emit("run_victory", { "core_hp": core_hp, "kills": kills_total, "mvps": victory_mvp_candidates })
+			_emit("run_victory", { "core_hp": core_hp, "kills": kills_total, "mvps": victory_mvp_candidates, "run_score": run_score, "hazard_level": hazard_level })
 		else:
 			phase = Phase.DRAFT_REWARD
 			var h_list: Array = binder.heirlooms if binder != null else []
@@ -1252,9 +1431,12 @@ func step(dt: float = FIXED_DT) -> void:
 
 func _spawn_enemy(enemy_id: String) -> void:
 	var edef: Dictionary = enemy_defs[enemy_id]
-	var wdef: Dictionary = wave_defs[clampi(wave_index - 1, 0, wave_defs.size() - 1)]
-	var hp_mult: float = float(wdef.get("hp_mult", 1.0))
+	var wdef: Dictionary = _get_wave_def(wave_index)
+	var hcfg := get_hazard_config(hazard_level)
+	var hp_mult: float = float(wdef.get("hp_mult", 1.0)) * float(hcfg["hp_mult"])
 	var scaled_hp: float = floorf(float(edef["max_hp"]) * hp_mult)
+	var scaled_armor: float = float(edef["armor"]) + float(hcfg["armor_add"])
+	var phase_cd := float(edef.get("phase_cooldown", 0.0))
 	var eid := _next_enemy_id
 	_next_enemy_id += 1
 	var e := {
@@ -1264,8 +1446,14 @@ func _spawn_enemy(enemy_id: String) -> void:
 		"hp": scaled_hp,
 		"max_hp": scaled_hp,
 		"speed": float(edef["speed"]),
-		"armor": float(edef["armor"]),
-		"base_armor": float(edef["armor"]),
+		"armor": scaled_armor,
+		"base_armor": scaled_armor,
+		"aura_armor": 0.0,
+		"shield_aura_radius": float(edef.get("shield_aura_radius", 0.0)),
+		"shield_aura_armor": float(edef.get("shield_aura_armor", 0.0)),
+		"phase_cooldown": phase_cd,
+		"phase_timer": phase_cd,
+		"phase_dash_tiles": float(edef.get("phase_dash_tiles", 0.0)),
 		"core_damage": int(edef["core_damage"]),
 		"gold_reward": int(edef["gold_reward"]),
 		"color": String(edef["color"]),
@@ -1273,6 +1461,8 @@ func _spawn_enemy(enemy_id: String) -> void:
 		"shape": String(edef["shape"]),
 		"is_boss": bool(edef.get("is_boss", false)),
 		"slam_done": false,
+		"slam_1_done": false,
+		"slam_2_done": false,
 		"slam_telegraph": 0.0,
 		"slam_target_row": -1,
 		"fx": float(Board6x6.SPAWN_CELL.x) + 0.5,
@@ -1295,7 +1485,90 @@ func _spawn_enemy(enemy_id: String) -> void:
 		"melee_cd": 0.55,
 	}
 	enemies.append(e)
+	_refresh_enemy_auras()
 	_emit("enemy_spawned", { "enemy_id": eid, "def_id": enemy_id, "is_boss": e["is_boss"] })
+
+
+func _refresh_enemy_auras() -> void:
+	for e in enemies:
+		e["aura_armor"] = 0.0
+	for src in enemies:
+		if not bool(src["alive"]):
+			continue
+		var r := float(src.get("shield_aura_radius", 0.0))
+		var bonus := float(src.get("shield_aura_armor", 0.0))
+		if r <= 0.0 or bonus <= 0.0:
+			continue
+		var sx := float(src["fx"])
+		var sy := float(src["fy"])
+		var sid := int(src["id"])
+		var r2 := r * r
+		for tgt in enemies:
+			if not bool(tgt["alive"]) or int(tgt["id"]) == sid:
+				continue
+			var dx := float(tgt["fx"]) - sx
+			var dy := float(tgt["fy"]) - sy
+			if dx * dx + dy * dy <= r2:
+				tgt["aura_armor"] = maxf(float(tgt["aura_armor"]), bonus)
+
+
+func _try_rift_stalker_phase_dash(e: Dictionary) -> void:
+	var from_fx := float(e["fx"])
+	var from_fy := float(e["fy"])
+	var remaining := float(e.get("phase_dash_tiles", 1.35))
+	var cur_fx := from_fx
+	var cur_fy := from_fy
+	var goal_fx := float(Board6x6.GOAL_CELL.x) + 0.5
+	var goal_fy := float(Board6x6.GOAL_CELL.y) + 0.5
+	var guard := 0
+	while remaining > 0.05 and guard < 6:
+		guard += 1
+		var cx := clampi(int(floorf(cur_fx)), 0, Board6x6.SIZE - 1)
+		var cy := clampi(int(floorf(cur_fy)), 0, Board6x6.SIZE - 1)
+		var c_idx := Board6x6.to_idx(cx, cy)
+		var fdir := flow_dir[c_idx] if c_idx < flow_dir.size() else -1
+		if fdir < 0 or fdir > 3:
+			break
+		var dv: Vector2i = BfsPathValidator.DIR_VECS[fdir]
+		var nx := cx + dv.x
+		var ny := cy + dv.y
+		if nx < 0 or nx >= Board6x6.SIZE or ny < 0 or ny >= Board6x6.SIZE:
+			break
+		var n_idx := Board6x6.to_idx(nx, ny)
+		if not board.is_walkable(n_idx):
+			break
+		var tx := float(nx) + 0.5
+		var ty := float(ny) + 0.5
+		var dx := tx - cur_fx
+		var dy := ty - cur_fy
+		var dist_step := sqrt(dx * dx + dy * dy)
+		if dist_step <= 0.02:
+			break
+		if dist_step <= remaining:
+			cur_fx = tx
+			cur_fy = ty
+			remaining -= dist_step
+		else:
+			var frac := remaining / dist_step
+			var cand_x := clampf(cur_fx + dx * frac, 0.05, float(Board6x6.SIZE) - 0.05)
+			var cand_y := clampf(cur_fy + dy * frac, 0.05, float(Board6x6.SIZE) - 0.05)
+			var cand_idx := Board6x6.to_idx(clampi(int(floorf(cand_x)), 0, 5), clampi(int(floorf(cand_y)), 0, 5))
+			if board.is_walkable(cand_idx):
+				cur_fx = cand_x
+				cur_fy = cand_y
+			break
+		# Stop just short of crossing right into goal if another tick should score it
+		if sqrt(pow(goal_fx - cur_fx, 2) + pow(goal_fy - cur_fy, 2)) <= 0.45:
+			break
+	if absf(cur_fx - from_fx) > 0.04 or absf(cur_fy - from_fy) > 0.04:
+		e["fx"] = cur_fx
+		e["fy"] = cur_fy
+		_refresh_enemy_auras()
+		_emit("enemy_phase_dash", {
+			"enemy_id": e["id"],
+			"from_fx": from_fx, "from_fy": from_fy,
+			"to_fx": cur_fx, "to_fy": cur_fy,
+		})
 
 
 func _release_vanguard_blocks(tid: int) -> void:
@@ -1339,6 +1612,10 @@ func _has_legend_on_board(def_id: String) -> bool:
 
 
 func _tick_enemies(dt: float) -> void:
+	_refresh_enemy_auras()
+	var hcfg := get_hazard_config(hazard_level)
+	var boss_lock_dur := float(hcfg["boss_lock_dur"])
+	var boss_dual_slam := bool(hcfg["boss_dual_slam"])
 	var goal_fx := float(Board6x6.GOAL_CELL.x) + 0.5
 	var goal_fy := float(Board6x6.GOAL_CELL.y) + 0.5
 	var has_pyroclast := _has_legend_on_board("L01") or _has_legend_on_board("L09")
@@ -1399,20 +1676,40 @@ func _tick_enemies(dt: float) -> void:
 				if not bool(e["alive"]):
 					continue
 
-		# Boss Anchor Brute 50% HP Row-Lock Slam
-		if bool(e["is_boss"]) and not bool(e["slam_done"]):
+		# Boss Anchor Brute Row-Lock Slam (50% HP std; 65% & 30% HP on Hazard III!)
+		if bool(e["is_boss"]):
 			if float(e["slam_telegraph"]) > 0.0:
 				e["slam_telegraph"] = float(e["slam_telegraph"]) - dt
 				if float(e["slam_telegraph"]) <= 0.0:
-					e["slam_done"] = true
+					if boss_dual_slam:
+						if not bool(e.get("slam_1_done", false)):
+							e["slam_1_done"] = true
+						else:
+							e["slam_2_done"] = true
+							e["slam_done"] = true
+					else:
+						e["slam_1_done"] = true
+						e["slam_done"] = true
 					var lock_row := int(e["slam_target_row"])
-					board.lock_row_temporarily(lock_row, 4.0)
-					_emit("boss_row_locked", { "row": lock_row, "duration": 4.0, "enemy_id": e["id"] })
-			elif float(e["hp"]) <= float(e["max_hp"]) * 0.5:
+					board.lock_row_temporarily(lock_row, boss_lock_dur)
+					_emit("boss_row_locked", { "row": lock_row, "duration": boss_lock_dur, "enemy_id": e["id"] })
+			elif boss_dual_slam:
+				var hp_frac := float(e["hp"]) / maxf(1.0, float(e["max_hp"]))
+				if not bool(e.get("slam_1_done", false)) and hp_frac <= 0.65:
+					var pick_row := 4 if cy != 4 else 3
+					e["slam_target_row"] = pick_row
+					e["slam_telegraph"] = 2.0
+					_emit("boss_slam_telegraph", { "row": pick_row, "duration": 2.0, "enemy_id": e["id"] })
+				elif bool(e.get("slam_1_done", false)) and not bool(e.get("slam_2_done", false)) and hp_frac <= 0.30:
+					var pick_row2 := 3 if cy != 3 else 4
+					e["slam_target_row"] = pick_row2
+					e["slam_telegraph"] = 2.0
+					_emit("boss_slam_telegraph", { "row": pick_row2, "duration": 2.0, "enemy_id": e["id"] })
+			elif not bool(e["slam_done"]) and float(e["hp"]) <= float(e["max_hp"]) * 0.5:
 				var pick_row := 4 if cy != 4 else 3
 				e["slam_target_row"] = pick_row
 				e["slam_telegraph"] = 2.0
-				_emit("boss_slam_telegraph", { "row": pick_row, "enemy_id": e["id"] })
+				_emit("boss_slam_telegraph", { "row": pick_row, "duration": 2.0, "enemy_id": e["id"] })
 
 		# Hard Freeze / Stun halts movement & melee
 		if float(e["freeze_timer"]) > 0.0 or float(e["stun_timer"]) > 0.0:
@@ -1483,6 +1780,15 @@ func _tick_enemies(dt: float) -> void:
 					_retreat_vanguard(btid)
 			continue # Blocked enemies do not advance toward Bastion Core!
 
+		# Rift Stalker Phase-Blink forward along BFS shortest path (suppressed by Block, Freeze, Stun, Shock, or Slow!)
+		if float(e.get("phase_cooldown", 0.0)) > 0.0:
+			var controlled := (float(e["slow_timer"]) > 0.0) or (float(e["shock_timer"]) > 0.0) or (float(e["freeze_timer"]) > 0.0) or (float(e["stun_timer"]) > 0.0)
+			if not controlled:
+				e["phase_timer"] = float(e.get("phase_timer", float(e["phase_cooldown"]))) - dt
+				if float(e["phase_timer"]) <= 0.0:
+					e["phase_timer"] = float(e["phase_cooldown"])
+					_try_rift_stalker_phase_dash(e)
+
 		# Flow-Field Steering Movement
 		var spd := float(e["speed"])
 		var slow_mult := 1.0 - minf(0.60, float(e["slow_pct"]) + (0.20 if float(e["oil_timer"]) > 0.0 else 0.0))
@@ -1527,7 +1833,8 @@ func _tick_enemies(dt: float) -> void:
 				telemetry["core_hp_end"] = 0
 				telemetry["unspent_mana_at_death"] = deck.energy
 				telemetry["kills_total"] = kills_total
-				_emit("run_defeat", { "wave": wave_index, "kills": kills_total })
+				_recompute_run_score()
+				_emit("run_defeat", { "wave": wave_index, "kills": kills_total, "run_score": run_score, "hazard_level": hazard_level })
 				return
 
 
@@ -1578,7 +1885,7 @@ func _tick_towers(dt: float) -> void:
 		var as_bonus := float(bonus.get("as_pct", 0.0)) \
 			+ (0.28 if board.runes[c_idx] == Board6x6.SlabRune.HASTE else 0.0) \
 			+ (0.12 if level >= 2 else 0.0)
-		var oc_as_mult := 1.42 if float(t["overclock_timer"]) > 0.0 else 1.0
+		var oc_as_mult := 1.0
 		var eff_rate := float(tdef["attack_rate"]) * (1.0 + as_bonus) * oc_as_mult
 		t["cooldown"] = 1.0 / maxf(0.2, eff_rate)
 
@@ -1588,7 +1895,8 @@ func _tick_towers(dt: float) -> void:
 		if copy_ratio > 0.0:
 			raw_base_dmg = maxf(raw_base_dmg, float(bonus.get("max_adj_damage", 0.0)) * copy_ratio)
 
-		var base_dmg := raw_base_dmg * lv_dmg_mult * seal_atk_mult * bonus_atk_scale
+		var gold_atk_mult := 1.0 + (minf(0.40, floorf(float(gold) / 80.0) * 0.08) if has_relic("R08") else 0.0)
+		var base_dmg := raw_base_dmg * lv_dmg_mult * seal_atk_mult * bonus_atk_scale * gold_atk_mult
 		var tag := String(t["tag"])
 		var oc_mult := float(t["overclock_mult"]) if float(t["overclock_timer"]) > 0.0 else 1.0
 		var eff_pierce := clampf(
@@ -1605,6 +1913,11 @@ func _tick_towers(dt: float) -> void:
 		)
 		var final_dmg := float(calc["damage"])
 		var is_oc := bool(calc["is_overclock"])
+		var is_crit := false
+		# R06 Obsidian Anvil: Awakened Lv2/Lv3 Legends gain 25% deterministic Crit Chance for 1.75x DMG!
+		if level >= 2 and has_relic("R06") and rng.randf("combat") < 0.25:
+			is_crit = true
+			final_dmg = maxf(1.0, floorf(final_dmg * 1.75))
 
 		_spawn_projectile(tid, tag, tfx, tfy, float(target["fx"]), float(target["fy"]), String(t["color"]), is_oc)
 		_apply_direct_damage(target, final_dmg, tag, eff_pierce, is_oc, false, true)
@@ -1786,7 +2099,9 @@ func _apply_direct_damage(
 	if not already_mitigated:
 		var k_arm := 1.0
 		if not is_true_damage:
-			var raw_arm := maxf(DamagePipeline.MIN_NEGATIVE_ARMOR, float(e.get("armor", 0.0)))
+			var base_arm := maxf(DamagePipeline.MIN_NEGATIVE_ARMOR, float(e.get("armor", 0.0)))
+			var aura_arm := maxf(0.0, float(e.get("aura_armor", 0.0)))
+			var raw_arm := maxf(DamagePipeline.MIN_NEGATIVE_ARMOR, base_arm + aura_arm)
 			if raw_arm < 0.0:
 				k_arm = 1.0 + (-raw_arm) * 0.015
 			else:
@@ -1802,9 +2117,15 @@ func _apply_direct_damage(
 	if float(e["hp"]) <= 0.0:
 		e["alive"] = false
 		_remove_enemy_from_vanguard(e)
-		gold += int(e["gold_reward"])
+		if float(e.get("shield_aura_radius", 0.0)) > 0.0:
+			_refresh_enemy_auras()
+		var base_g := int(e["gold_reward"])
+		var bonus_g := maxi(1, int(floorf(float(base_g) * 0.15))) if has_relic("R08") else 0
+		var total_g := base_g + bonus_g
+		gold += total_g
 		kills_total += 1
 		_kills_since_shift_refill += 1
+		_recompute_run_score()
 		# L08 SYLVARA passive heal on nearby kills!
 		for tid in towers.keys():
 			var tw: Dictionary = towers[tid]
@@ -1821,7 +2142,7 @@ func _apply_direct_damage(
 		_emit("enemy_killed", {
 			"enemy_id": e["id"], "fx": e["fx"], "fy": e["fy"],
 			"color": e["color"], "is_boss": e["is_boss"],
-			"gold": e["gold_reward"], "gained_shift": gained_shift,
+			"gold": total_g, "gained_shift": gained_shift,
 		})
 
 

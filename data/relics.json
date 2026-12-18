@@ -20,6 +20,41 @@
       "color": "#FFD166",
       "short": "+25% Link",
       "desc": "Passive Conduit bonus increases from +15% to +25% DMG per adjacent different-tag tower."
+    },
+    {
+      "id": "R04",
+      "name": "Vanguard Bastion Crest",
+      "color": "#3CE8B5",
+      "short": "+1 Block/Heal",
+      "desc": "All [PATH] Vanguards gain +1 Block capacity & heal 25% Max HP whenever their slab slides."
+    },
+    {
+      "id": "R05",
+      "name": "Prism Catalyst",
+      "color": "#C084FC",
+      "short": "OC +1E/Draw",
+      "desc": "First Faultline [Overclock] each wave grants +1 Energy & draws 1 card."
+    },
+    {
+      "id": "R06",
+      "name": "Obsidian Anvil",
+      "color": "#F97316",
+      "short": "Lv2+ Crit",
+      "desc": "Awakened Lv2/Lv3 Legends gain 25% Crit Chance for 1.75x damage."
+    },
+    {
+      "id": "R07",
+      "name": "Faultline Magnet",
+      "color": "#38BDF8",
+      "short": "Shift 20 True",
+      "desc": "Shifting any slab that moves or drags enemies deals 20 True DMG & applies 1.6s Slow."
+    },
+    {
+      "id": "R08",
+      "name": "Gilded Ledger",
+      "color": "#FACC15",
+      "short": "+15%G / +ATK",
+      "desc": "+15% Gold on kills (min +1) & every 80 Gold held grants +8% Legend ATK (max +40%)."
     }
   ]
 }

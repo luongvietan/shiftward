@@ -137,6 +137,7 @@ var _boss_telegraph_max: float = 2.0
 
 # Pooled Elemental Ground Impact Decals (capped at MAX_IMPACT_DECALS)
 var _impact_decals: Array[Dictionary] = []
+var _phase_blink_trails: Array[Dictionary] = [] # { from_p, to_p, age, life }
 var _last_sim_ref: SimEngine = null
 var _last_phase: int = -1
 var _current_wave_mood: float = 0.0
@@ -534,12 +535,24 @@ func notify_impact_decal(fx: float, fy: float, tag: String) -> void:
 	})
 
 
+func notify_phase_dash(from_fx: float, from_fy: float, to_fx: float, to_fy: float) -> void:
+	var p_from := grid_to_iso(from_fx, from_fy, 2.0)
+	var p_to := grid_to_iso(to_fx, to_fy, 2.0)
+	var col := Color("#D946EF")
+	spawn_pixel_ring(p_from, col, 18.0, 0.36)
+	spawn_pixel_ring(p_to, Color("#F472B6"), 22.0, 0.42)
+	spawn_physical_burst(p_from, 3.0, col, 6, 22.0, 28.0, 2, 0.32)
+	spawn_physical_burst(p_to, 3.0, Color("#F9A8D4"), 8, 28.0, 32.0, 2, 0.36)
+	_phase_blink_trails.append({ "from_fx": from_fx, "from_fy": from_fy, "to_fx": to_fx, "to_fy": to_fy, "age": 0.0, "life": 0.32 })
+
+
 func reset_visuals() -> void:
 	selected_tower_id = -1
 	_boss_telegraph_row = -1
 	_boss_telegraph_timer = 0.0
 	_boss_telegraph_max = 2.0
 	_impact_decals.clear()
+	_phase_blink_trails.clear()
 	_tower_muzzle_flashes.clear()
 	_tower_drop_anims.clear()
 	_tower_recoil_anims.clear()
@@ -635,6 +648,12 @@ func tick_visuals(dt: float) -> void:
 		dec["age"] = float(dec["age"]) + dt
 		if float(dec["age"]) >= float(dec["ttl"]):
 			_impact_decals.remove_at(i)
+
+	for i in range(_phase_blink_trails.size() - 1, -1, -1):
+		var tr: Dictionary = _phase_blink_trails[i]
+		tr["age"] = float(tr["age"]) + dt
+		if float(tr["age"]) >= float(tr["life"]):
+			_phase_blink_trails.remove_at(i)
 
 	for ci in _oc_flash_cells.keys().duplicate():
 		_oc_flash_cells[ci] = maxf(0.0, float(_oc_flash_cells[ci]) - dt)
@@ -1354,6 +1373,31 @@ func _draw_entity_ground_shadows_and_auras() -> void:
 		var is_boss := bool(e["is_boss"])
 		_draw_iso_shadow(pos + Vector2(0.0, 1.5), 10.5 if is_boss else 6.0, 5.2 if is_boss else 3.0, 0.56)
 
+		# Aegis Weaver: Crisp translucent cyan hexagonal shield projection aura ring (~1.85 tiles)!
+		var aura_r := float(e.get("shield_aura_radius", 0.0))
+		if aura_r > 0.0:
+			var pulse_a := 0.78 if reduce_flashing else (0.65 + 0.35 * sin(_time * 4.2 + float(e["id"])))
+			var hex_pts := PackedVector2Array()
+			var rot_off := 0.0 if reduce_flashing else (_time * 0.35)
+			for k in range(7):
+				var ang := rot_off + float(k) * (TAU / 6.0)
+				hex_pts.append(grid_to_iso(float(e["fx"]) + cos(ang) * aura_r, float(e["fy"]) + sin(ang) * aura_r, 0.8))
+			draw_colored_polygon(hex_pts.slice(0, 6), Color(0.18, 0.90, 0.84, 0.11 * pulse_a))
+			draw_polyline(hex_pts, Color(0.18, 0.95, 0.88, 0.72 * pulse_a), 1.3)
+			# Inner pulsing hexagonal core ring
+			var inner_pts := PackedVector2Array()
+			for k in range(7):
+				var ang := -rot_off + float(k) * (TAU / 6.0)
+				inner_pts.append(grid_to_iso(float(e["fx"]) + cos(ang) * 0.52, float(e["fy"]) + sin(ang) * 0.52, 1.0))
+			draw_polyline(inner_pts, Color(0.72, 1.0, 0.97, 0.85 * pulse_a), 1.0)
+		elif float(e.get("aura_armor", 0.0)) > 0.0:
+			# Subtle cyan shield ring on allies buffed by Aegis Weaver!
+			var s_pts := PackedVector2Array()
+			for k in range(7):
+				var ang := float(k) * (TAU / 6.0)
+				s_pts.append(pos + Vector2(cos(ang) * 7.8, sin(ang) * 3.9))
+			draw_polyline(s_pts, Color(0.18, 0.95, 0.88, 0.62), 1.0)
+
 
 func _draw_iso_shadow(pos: Vector2, rx: float, ry: float, alpha: float) -> void:
 	var pts := PackedVector2Array()
@@ -1559,7 +1603,15 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 			canvas.draw_line(p0, p1, Color(1.0, 0.46, 0.14, a * 0.80), 9.0 * a)
 			canvas.draw_line(p0, p1, Color(1.0, 0.94, 0.66, a * 0.96), 3.4 * a)
 
-	# 3. Crisp Pixel Shockwave Rings
+	# 3. Crisp Pixel Shockwave Rings & Rift Stalker Phase-Blink Trails
+	for tr in _phase_blink_trails:
+		var tt := clampf(float(tr["age"]) / maxf(0.01, float(tr["life"])), 0.0, 1.0)
+		var pa := grid_to_iso(float(tr["from_fx"]), float(tr["from_fy"]), 5.0)
+		var pb := grid_to_iso(float(tr["to_fx"]), float(tr["to_fy"]), 5.0)
+		var aa := (1.0 - tt)
+		canvas.draw_line(pa, pb, Color(0.85, 0.27, 0.94, aa * 0.52), 3.6 * aa)
+		canvas.draw_line(pa, pb, Color(0.99, 0.82, 0.97, aa * 0.92), 1.2)
+
 	for ring in _water_rings:
 		var t := clampf(float(ring["age"]) / maxf(0.01, float(ring["life"])), 0.0, 1.0)
 		var rad := lerpf(4.0, float(ring["max_r"]), 1.0 - pow(1.0 - t, 2.8))
@@ -1616,9 +1668,11 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 		var hp_ratio := clampf(float(e["hp"]) / maxf(1.0, float(e["max_hp"])), 0.0, 1.0)
 		canvas.draw_rect(Rect2(floor(pos.x - hp_w * 0.5) - 1.0, hp_y - 1.0, hp_w + 2.0, hp_h + 2.0), Color(0.05, 0.06, 0.09, 0.92))
 		canvas.draw_rect(Rect2(floor(pos.x - hp_w * 0.5), hp_y, ceil(hp_w * hp_ratio), hp_h), COL_AMBER if is_boss else COL_DANGER)
-		# Emerald acid corrosion pip when Armor shredded below 0!
+		# Emerald acid corrosion pip when Armor shredded below 0, or cyan shield pip when Aegis-buffed!
 		if float(e.get("armor", 0.0)) < 0.0:
 			canvas.draw_rect(Rect2(floor(pos.x + hp_w * 0.5) + 2.0, hp_y - 0.5, 2.5, 3.0), Color("#7AE582"))
+		elif float(e.get("aura_armor", 0.0)) > 0.0:
+			canvas.draw_rect(Rect2(floor(pos.x + hp_w * 0.5) + 2.0, hp_y - 0.5, 2.5, 3.0), Color("#2EE6D6"))
 		_draw_enemy_status_icons(canvas, floorf(pos.x), hp_y - 6.0, e)
 
 	# 5b. Boss Row-Lock Slam Edge Warning Pip & Shrinking Countdown Bar

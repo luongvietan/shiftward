@@ -4,51 +4,61 @@ extends SceneTree
 const DataRegistryScript = preload("res://src/autoloads/data_registry.gd")
 
 const RUNS_PER_BOT: int = 100
+const HAZARD_II_RUNS: int = 50
 
 
 func _init() -> void:
-	print("=== SHIFTWARD v0.4 LEGENDS MONTE CARLO BALANCE SIMULATOR (%d RUNS) ===" % (RUNS_PER_BOT * 3))
+	print("=== SHIFTWARD v0.4 LEGENDS MONTE CARLO BALANCE SIMULATOR (%d + %d RUNS) ===" % [RUNS_PER_BOT * 3, HAZARD_II_RUNS])
 	var data: Dictionary = DataRegistryScript.load_bundle_static()
 	var t0 := Time.get_ticks_msec()
 
 	var strategies := ["PURE_BUILD", "SHIFT_SPAM", "TACTICAL_OVERCLOCK"]
+	print("--- HAZARD 0 (STANDARD) ---")
 	for strat in strategies:
-		var wins := 0
-		var sum_wave := 0.0
-		var sum_hp_wins := 0.0
-		var sum_shifts := 0.0
-		var sum_builds := 0.0
-		var sum_oc := 0.0
-		var sum_blocks := 0.0
+		_run_cohort(data, strat, RUNS_PER_BOT, 0, 5000)
 
-		for r in range(RUNS_PER_BOT):
-			var res := _simulate_one_run(data, 5000 + r * 31, strat)
-			if bool(res["victory"]):
-				wins += 1
-				sum_hp_wins += float(res["core_hp_end"])
-			sum_wave += float(res["wave_reached"])
-			sum_shifts += float(res["shift_uses"])
-			sum_builds += float(res["build_uses"])
-			sum_oc += float(res["overclock_triggers"])
-			sum_blocks += float(res.get("vanguard_blocks", 0))
-
-		var avg_hp_win := (sum_hp_wins / float(wins)) if wins > 0 else 0.0
-		var shift_ratio := (sum_shifts / maxf(1.0, sum_shifts + sum_builds)) * 100.0
-		print("  %-20s | WinRate=%5.1f%% | AvgWave=%.2f | AvgWinHP=%4.1f/15 | Deploys=%.1f | Shifts=%.1f (%.1f%%) | OC=%.1f | Blocks=%.1f" % [
-			strat, float(wins) / float(RUNS_PER_BOT) * 100.0,
-			sum_wave / float(RUNS_PER_BOT), avg_hp_win,
-			sum_builds / float(RUNS_PER_BOT), sum_shifts / float(RUNS_PER_BOT), shift_ratio,
-			sum_oc / float(RUNS_PER_BOT), sum_blocks / float(RUNS_PER_BOT)
-		])
+	print("--- HAZARD II (HIEM HOA II) ---")
+	_run_cohort(data, "TACTICAL_OVERCLOCK", HAZARD_II_RUNS, 2, 19000)
 
 	print("Total simulation wall time: %.2f s" % (float(Time.get_ticks_msec() - t0) / 1000.0))
 	quit(0)
 
 
-func _simulate_one_run(data: Dictionary, seed_val: int, strat: String) -> Dictionary:
+func _run_cohort(data: Dictionary, strat: String, count: int, hazard_lv: int, seed_base: int) -> void:
+	var wins := 0
+	var sum_wave := 0.0
+	var sum_hp_wins := 0.0
+	var sum_shifts := 0.0
+	var sum_builds := 0.0
+	var sum_oc := 0.0
+	var sum_blocks := 0.0
+	var max_hp_ref := int(SimEngine.get_hazard_config(hazard_lv)["start_core_hp"])
+
+	for r in range(count):
+		var res := _simulate_one_run(data, seed_base + r * 31, strat, hazard_lv)
+		if bool(res["victory"]):
+			wins += 1
+			sum_hp_wins += float(res["core_hp_end"])
+		sum_wave += float(res["wave_reached"])
+		sum_shifts += float(res["shift_uses"])
+		sum_builds += float(res["build_uses"])
+		sum_oc += float(res["overclock_triggers"])
+		sum_blocks += float(res.get("vanguard_blocks", 0))
+
+	var avg_hp_win := (sum_hp_wins / float(wins)) if wins > 0 else 0.0
+	var shift_ratio := (sum_shifts / maxf(1.0, sum_shifts + sum_builds)) * 100.0
+	print("  H%d %-18s | WinRate=%5.1f%% | AvgWave=%.2f | AvgWinHP=%4.1f/%d | Deploys=%.1f | Shifts=%.1f (%.1f%%) | OC=%.1f | Blocks=%.1f" % [
+		hazard_lv, strat, float(wins) / float(count) * 100.0,
+		sum_wave / float(count), avg_hp_win, max_hp_ref,
+		sum_builds / float(count), sum_shifts / float(count), shift_ratio,
+		sum_oc / float(count), sum_blocks / float(count)
+	])
+
+
+func _simulate_one_run(data: Dictionary, seed_val: int, strat: String, hazard_lv: int = 0) -> Dictionary:
 	var sim := SimEngine.new()
-	sim.init_with_data(data, seed_val)
-	var max_ticks := 30 * 320
+	sim.init_with_data(data, seed_val, null, hazard_lv)
+	var max_ticks := 30 * 360
 	var ticks := 0
 	var combat_ai_cooldown := 0.0
 
@@ -68,11 +78,27 @@ func _simulate_one_run(data: Dictionary, seed_val: int, strat: String) -> Dictio
 			SimEngine.Phase.DRAFT_REWARD:
 				_bot_pick_draft(sim, strat)
 			SimEngine.Phase.RELIC_REWARD:
-				var pick := "R02" if strat == "TACTICAL_OVERCLOCK" else ("R03" if strat == "PURE_BUILD" else "R01")
-				sim.pick_relic(pick)
+				_bot_pick_relic(sim, strat)
 
 	sim.drain_events()
 	return sim.telemetry
+
+
+func _bot_pick_relic(sim: SimEngine, strat: String) -> void:
+	var offers: Array[String] = sim.current_relic_offers
+	if offers.is_empty():
+		offers = sim.current_relic_choices
+	var prefs: Array[String] = ["R05", "R02", "R07", "R06", "R03", "R04", "R01", "R08"]
+	if strat == "PURE_BUILD":
+		prefs = ["R03", "R06", "R08", "R04", "R02", "R05", "R07", "R01"]
+	elif strat == "SHIFT_SPAM":
+		prefs = ["R01", "R07", "R04", "R05", "R02", "R03", "R06", "R08"]
+	for p in prefs:
+		if offers.has(p):
+			sim.pick_relic(p)
+			return
+	if not offers.is_empty():
+		sim.pick_relic(offers[0])
 
 
 func _bot_prep_phase(sim: SimEngine, strat: String) -> void:
