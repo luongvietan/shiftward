@@ -82,10 +82,10 @@ static func get_card_art(card_def: Dictionary) -> Texture2D:
 		if gb.has("albedo"):
 			return gb["albedo"] as Texture2D
 	match cid:
-		"C01", "L01", "L09": return get_tex("tower_T01")
-		"C02", "L02", "L10": return get_tex("tower_T04")
-		"C03", "L03", "L12": return get_tex("tower_T07")
-		"C04", "L04", "L05": return get_tex("tower_T10")
+		"C01": return get_tex("tower_T01")
+		"C02": return get_tex("tower_T04")
+		"C03": return get_tex("tower_T07")
+		"C04": return get_tex("tower_T10")
 		"C05", "C09": return get_tex("card_magma")
 		"C06", "C08": return get_tex("card_surge")
 		"C07", "C10": return get_tex("card_overclock")

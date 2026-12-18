@@ -9,9 +9,9 @@ const BASE_SHIFT_CHARGES: int = 2
 const PASSIVE_ENERGY_INTERVAL: float = 11.0
 
 const ALL_SEALS: Array[String] = ["SWIFT", "VOLTAIC", "COOLING", "RESONANT", "BULWARK", "BLOODFORGE"]
-const CORE_LEGENDS: Array[String] = ["L01", "L02", "L03", "L04", "L05", "L06"]
-const EXPANSION_LEGENDS: Array[String] = ["L07", "L08", "L09", "L10", "L11", "L12"]
-const PATH_LEGENDS: Array[String] = ["L05", "L08", "L09", "L10", "L12"]
+const CORE_LEGENDS: Array[String] = ["L06"]
+const EXPANSION_LEGENDS: Array[String] = []
+const PATH_LEGENDS: Array[String] = []
 const SPELL_CARDS: Array[String] = ["C05", "C06", "C07", "C08", "C09", "C10"]
 
 var rng: SeededRng
@@ -95,7 +95,7 @@ func add_card_to_master(
 
 func add_instance_to_master(card_inst: Dictionary) -> Dictionary:
 	var inst := _make_card_instance(
-		String(card_inst.get("id", "L01")),
+		String(card_inst.get("id", "L06")),
 		int(card_inst.get("finish_tier", 0)),
 		String(card_inst.get("seal_id", "")),
 		int(card_inst.get("bonus_atk", 0)),
@@ -145,10 +145,10 @@ func start_wave_hand(has_tectonic_grease: bool, wave_num: int) -> Array[Dictiona
 	passive_energy_timer = 0.0
 	shifted_this_wave = false
 
-	# Wave 1 deterministic opener: Ignisia (L01), Orrik [PATH] (L05), Tectonic Surge (C06), Voltair (L02), Faultline Spark (C05)!
+	# Wave 1 deterministic opener: 2x SSR VESPERA (L06), Tectonic Surge (C06), Faultline Spark (C05), Haste Masonry (C10)!
 	if wave_num == 1:
 		var guaranteed: Array[Dictionary] = []
-		for want_id: String in ["L01", "L05", "C06", "L02", "C05"]:
+		for want_id: String in ["L06", "L06", "C06", "C05", "C10"]:
 			for i in range(draw_pile.size()):
 				if String(draw_pile[i]["id"]) == want_id:
 					guaranteed.append(draw_pile[i])
@@ -279,31 +279,24 @@ func generate_booster_pack(wave_num: int, binder_heirlooms: Array = []) -> Array
 
 	if pack.is_empty():
 		var slot0_pool: Array[String] = []
-		if wave_num == 1:
-			slot0_pool.append_array(["L06", "L04", "L01", "L02", "L03"])
-		else:
-			slot0_pool.append_array(CORE_LEGENDS)
-			slot0_pool.append_array(["L09", "L12"])
-		var p0 := slot0_pool[rng.randi_range("reward", 0, slot0_pool.size() - 1)]
+		slot0_pool.append_array(CORE_LEGENDS)
+		var p0 := _pick_unused(slot0_pool, picked_ids)
 		picked_ids.append(p0)
 		pack.append(_build_booster_entry(p0, wave_num))
 
-	# Slot 1: Vanguard [PATH] or Expansion Legend (unlocks new Binder Legends L07..L12!)
+	# Slot 1: SSR VESPERA variant with rolled Seal OR Spell/Rune
 	var slot1_pool: Array[String] = []
 	slot1_pool.append_array(PATH_LEGENDS)
 	slot1_pool.append_array(EXPANSION_LEGENDS)
+	slot1_pool.append_array(SPELL_CARDS)
 	var p1 := _pick_unused(slot1_pool, picked_ids)
 	picked_ids.append(p1)
 	pack.append(_build_booster_entry(p1, wave_num))
 
-	# Slot 2: Expansion Legend (Wave 2+) or Classic Spell/Rune
+	# Slot 2: Distinct Spell/Rune (or Expansion Legend when added)
 	var slot2_pool: Array[String] = []
-	if wave_num >= 2:
-		slot2_pool.append_array(EXPANSION_LEGENDS)
-		slot2_pool.append_array(SPELL_CARDS)
-	else:
-		slot2_pool.append_array(SPELL_CARDS)
-		slot2_pool.append_array(["L07", "L08", "L11"])
+	slot2_pool.append_array(EXPANSION_LEGENDS)
+	slot2_pool.append_array(SPELL_CARDS)
 	var p2 := _pick_unused(slot2_pool, picked_ids)
 	picked_ids.append(p2)
 	pack.append(_build_booster_entry(p2, wave_num))
@@ -317,7 +310,7 @@ func _pick_unused(pool: Array[String], used: Array[String]) -> String:
 		if card_defs.has(cid) and not used.has(cid):
 			valid_pool.append(cid)
 	if valid_pool.is_empty():
-		return "L01"
+		return "L06"
 	return valid_pool[rng.randi_range("reward", 0, valid_pool.size() - 1)]
 
 

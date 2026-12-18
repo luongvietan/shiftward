@@ -37,8 +37,8 @@ const STRINGS: Dictionary = {
 		"VI": "THẺ HOLO 3D POM+GGX  •  2.5D PLY2D  •  100% SINGLE-PLAYER KHÔNG P2W",
 	},
 	"title_badge_bot": {
-		"EN": "SHIFTWARD v0.4  |  12 LEGENDS · 6 ELEMENTS  |  5 WAVES + BOSS",
-		"VI": "SHIFTWARD v0.4  |  12 HUYỀN THOẠI · 6 HỆ  |  5 ĐỢT + TRÙM",
+		"EN": "SHIFTWARD v0.4  |  SSR VESPERA (OBSIDIAN ECLIPSE)  |  5 WAVES + BOSS",
+		"VI": "SHIFTWARD v0.4  |  SSR VESPERA (NHẬT THỰC HẮC DIỆN)  |  5 ĐỢT + TRÙM",
 	},
 	"title_foot": {
 		"EN": "Drag or Click-to-Target  |  V: 2.15x X-Ray  |  Space: Pause  |  Z: Undo",
@@ -63,8 +63,8 @@ const STRINGS: Dictionary = {
 
 	# --- Status Pills & Tutorial Hints ---
 	"hint_1": {
-		"EN": "HINT 1/2: Drop IGNISIA on (3,4) -> Start Wave!",
-		"VI": "GỢI Ý 1/2: Đặt IGNISIA lên (3,4) -> Bắt Đầu!",
+		"EN": "HINT 1/2: Drop VESPERA on (3,4) -> Start Wave!",
+		"VI": "GỢI Ý 1/2: Đặt VESPERA lên (3,4) -> Bắt Đầu!",
 	},
 	"hint_2": {
 		"EN": "HINT 2/2: Drag card to Row 4 Left <> (OVERCLOCK x3!)",
@@ -111,8 +111,8 @@ const STRINGS: Dictionary = {
 
 	# --- Binder & 360 Collector Inspector ---
 	"binder_title_fmt": {
-		"EN": "LEGENDS COLLECTION BINDER  (%d / 12 OWNED  •  %d HEIRLOOMS)",
-		"VI": "BỘ SƯU TẬP HUYỀN THOẠI  (%d / 12 SỞ HỮU  •  %d DI SẢN 24K)",
+		"EN": "LEGENDS COLLECTION BINDER  (%d / 1 OWNED  •  %d HEIRLOOMS)",
+		"VI": "BỘ SƯU TẬP HUYỀN THOẠI  (%d / 1 SỞ HỮU  •  %d DI SẢN 24K)",
 	},
 	"binder_sub": {
 		"EN": "100% Single-Player Ownership (0% P2W). Click any owned Legend to launch the 360° Holo 3D POM + GGX Collector Inspector!",
@@ -171,18 +171,7 @@ const SEAL_DESC: Dictionary = {
 }
 
 const LEGEND_VI: Dictionary = {
-	"L01": { "title": "Nữ Thần Tro Tàn", "build": "[CAO] Nỏ dung nham diện rộng (+4 Thiêu Đốt).", "shift": "Trượt Hàng (+12 ST & +3 Thiêu Đốt).", "ult": "KÍCH NỔ TRO TÀN" },
-	"L02": { "title": "Chấp Chính Tháp Sét", "build": "[CAO] Sét chuỗi (+2 mục tiêu, mạnh vs Làm Chậm).", "shift": "Trượt Hàng (Gây [Sốc Điện] 2.5s).", "ult": "HÀNG RÀO LÔI ĐÌNH" },
-	"L03": { "title": "Băng Hậu Dệt Sương", "build": "[CAO] Mảnh băng AOE (Làm Chậm 30% trong 2.5s).", "shift": "Xoay 2x2 (Làm Chậm quái xung quanh).", "ult": "ĐÓNG BĂNG TUYỆT ĐỐI" },
-	"L04": { "title": "Hộ Vệ Công Thành", "build": "[CAO] Đại pháo búa (Xuyên 55% Giáp + Đẩy Lùi).", "shift": "Trượt Hàng (+20 ST nghiền nát).", "ult": "THIÊN THẠCH ĐỒNG THAU" },
-	"L05": { "title": "Tấm Khiên Bazan", "build": "[ĐƯỜNG] Chặn 2 quái, phản gai & kéo quái khi trượt!", "shift": "Xoay 2x2 (0 Nhiệt + Hồi khiên Tiên Phong).", "ult": "KHIÊU KHÍCH ĐỊA CHẤN" },
 	"L06": { "title": "Nhật Thực Hắc Diện", "build": "[CAO] Hệ Vạn Năng ghép mọi Quá Tải! x1.35 Liên Kết.", "shift": "Trượt Hàng HOẶC Xoay 2x2 (0 Nhiệt).", "ult": "KỲ DỊ NHẬT THỰC" },
-	"L07": { "title": "Giả Kim Ăn Mòn", "build": "[CAO] Phun axit trừ -3 Giáp/đòn (âm tới -35 Giáp!).", "shift": "Trượt Hàng (-8 Giáp toàn hàng).", "ult": "ĐẠI HỒNG THỦY AXIT" },
-	"L08": { "title": "Vệ Binh Gai Độc", "build": "[ĐƯỜNG] Chặn 2 quái, độc theo % Máu & hồi máu khi hạ.", "shift": "Xoay 2x2 (-6 Giáp xung quanh).", "ult": "XOÁY GAI TỬ THẦN" },
-	"L09": { "title": "Cự Nhân Lò Rèn", "build": "[ĐƯỜNG] Chặn 3 quái; biến hàng [Nóng] thành dung nham!", "shift": "Trượt Hàng (+18 ST & +5 Thiêu Đốt).", "ult": "PHUN TRÀO DUNG NHAM" },
-	"L10": { "title": "Kiếm Vũ Lôi Phong", "build": "[ĐƯỜNG] Đánh siêu nhanh 2.1/s; lướt chém mọi hàng trượt!", "shift": "Trượt Hàng (Gây [Sốc Điện] 3.0s).", "ult": "LIÊN TRẢM BÃO SÉT" },
-	"L11": { "title": "Lăng Kính Thánh Ca", "build": "[CAO] Sao chép 70% Công đồng minh & nối Liên Kết 8 hướng!", "shift": "Xoay 2x2 (0 Nhiệt).", "ult": "KHÚC XẠ LĂNG KÍNH" },
-	"L12": { "title": "Kỵ Sĩ Băng Sơn", "build": "[ĐƯỜNG] Chặn 3 quái, hào quang lạnh 35%, nổ Băng mỗi 5 đòn!", "shift": "Xoay 2x2 (Làm Chậm 3.0s quanh cụm).", "ult": "ĐẠI HỌA BĂNG HÀ" },
 	"C05": { "name": "Tia Lửa Đứt Gãy", "build": "Nổ toàn hàng 30 ST. Rút 1 thẻ nếu đang [Quá Tải].", "shift": "Trượt Hàng (Không tăng [Nhiệt])." },
 	"C06": { "name": "Sóng Địa Chấn", "build": "Nhận +1 Lượt Trượt và +1 Năng Lượng.", "shift": "Xoay 2x2 90° (Không tăng [Nhiệt])." },
 	"C07": { "name": "Xung Kích Liên Kết", "build": "Kéo dài [Quá Tải] +2.5s & giật 24 ST quanh cụm.", "shift": "Trượt Hàng (Gây [Sốc Điện] 3s)." },

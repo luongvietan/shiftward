@@ -4,7 +4,8 @@ extends RefCounted
 ## 100% single-player local ownership (0% P2W, zero microtransactions).
 
 const DEFAULT_PATH: String = "user://shiftward_binder.json"
-const CORE_STARTER_UNLOCKS: Array[String] = ["L01", "L02", "L03", "L04", "L05", "L06"]
+const CORE_STARTER_UNLOCKS: Array[String] = ["L06"]
+const ACTIVE_LEGEND_IDS: Array[String] = ["L06"]
 
 var save_path: String = DEFAULT_PATH
 var wins: int = 0
@@ -23,7 +24,7 @@ func _init_defaults() -> void:
 	unlocked.clear()
 	heirlooms.clear()
 	for lid in CORE_STARTER_UNLOCKS:
-		var def_finish := 3 if lid == "L06" else (2 if lid == "L04" or lid == "L05" else 0)
+		var def_finish := 3 if lid == "L06" else 0
 		unlocked[lid] = {
 			"owned": true,
 			"copies": 1,
@@ -44,8 +45,10 @@ func load_from_disk() -> bool:
 	var u: Variant = d.get("unlocked", {})
 	if typeof(u) == TYPE_DICTIONARY:
 		for k in (u as Dictionary).keys():
-			unlocked[String(k)] = (u[k] as Dictionary).duplicate(true)
-	# Ensure Core 6 remain inspectable
+			var ks := String(k)
+			if ACTIVE_LEGEND_IDS.has(ks):
+				unlocked[ks] = (u[k] as Dictionary).duplicate(true)
+	# Ensure active SSR Vespera remains inspectable
 	for lid in CORE_STARTER_UNLOCKS:
 		if not unlocked.has(lid):
 			unlocked[lid] = { "owned": true, "copies": 1, "best_finish": 3 if lid == "L06" else 0, "seals": [] }
@@ -53,7 +56,7 @@ func load_from_disk() -> bool:
 	var h_arr: Variant = d.get("heirlooms", [])
 	if typeof(h_arr) == TYPE_ARRAY:
 		for item in h_arr:
-			if typeof(item) == TYPE_DICTIONARY:
+			if typeof(item) == TYPE_DICTIONARY and ACTIVE_LEGEND_IDS.has(String((item as Dictionary).get("id", ""))):
 				heirlooms.append((item as Dictionary).duplicate(true))
 	return true
 

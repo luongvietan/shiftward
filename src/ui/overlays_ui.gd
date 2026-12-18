@@ -505,14 +505,6 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 	title.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
 	hdr_row.add_child(title)
 
-	var prev_all_btn := _make_cta("XEM THỬ 12 THẺ" if Loc.lang == "VI" else "PREVIEW ALL 12", Color("#1C132D"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(150, 32))
-	prev_all_btn.add_theme_font_size_override("font_size", 11)
-	prev_all_btn.pressed.connect(func():
-		_binder_preview_all = not _binder_preview_all
-		show_binder(binder, legend_defs, card_defs)
-	)
-	hdr_row.add_child(prev_all_btn)
-
 	var close_btn := _make_cta(Loc.t("binder_back"), Color("#261820"), ShiftwardTheme.COL_DANGER, Color("#FCA5A5"), Vector2(150, 32))
 	close_btn.add_theme_font_size_override("font_size", 11)
 	close_btn.pressed.connect(_close_binder_return)
@@ -524,14 +516,21 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 	sub.add_theme_font_size_override("font_size", 12)
 	vb.add_child(sub)
 
+	var all_ids: Array[String] = []
+	for k in legend_defs.keys():
+		all_ids.append(String(k))
+	all_ids.sort()
+	if all_ids.is_empty():
+		all_ids = ["L06"]
+
 	var grid := GridContainer.new()
-	grid.columns = 6
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 10)
+	grid.columns = mini(6, maxi(1, all_ids.size()))
+	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("v_separation", 12)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(grid)
 
-	var all_ids: Array[String] = ["L01", "L02", "L03", "L04", "L05", "L06", "L07", "L08", "L09", "L10", "L11", "L12"]
 	var first_btn: Button = null
 	for lid in all_ids:
 		var ldef: Dictionary = legend_defs.get(lid, {})
@@ -835,22 +834,22 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 	var is_vi := (Loc.lang == "VI")
 	var pillars := [
 		{
-			"title": "1. [CAO] & TIÊN PHONG [ĐƯỜNG]" if is_vi else "1. [HIGH] & [PATH] VANGUARDS",
+			"title": "1. TRIỂN KHAI & THỨC TỈNH SSR" if is_vi else "1. DEPLOY & AWAKEN SSR",
 			"col": ShiftwardTheme.COL_AMBER,
-			"lid": "L05",
-			"body": "Đặt Huyền Thoại [CAO] lên Bệ Đá, hoặc đặt Tiên Phong [ĐƯỜNG] (như ORRIK) ngay trên lối đi để chặn quái (0 chặn BFS!). Thả thẻ trùng nhau để Thức Tỉnh Lv2 -> Lv3 SSR!" if is_vi else "Deploy [HIGH] Legends on Slabs, or drop [PATH] Vanguards (like ORRIK) directly onto the path to block foes (0 BFS block!). Drop duplicates to Awaken Lv2 -> Lv3 SSR!",
+			"lid": "L06",
+			"body": "Đặt SSR VESPERA lên Bệ Đá để bắn lưỡi hái xuyên giáp diện rộng! Thả thẻ trùng lên nhau để Thức Tỉnh Lv2 Holo (+35%) -> Lv3 SSR Prism (+85%)!" if is_vi else "Deploy SSR VESPERA on Foundation Slabs for piercing void scythe waves! Drop duplicate cards to Awaken Lv2 Holo (+35%) -> Lv3 SSR Prism (+85%)!",
 		},
 		{
-			"title": "2. TRƯỢT BÀN & KÉO QUÁI" if is_vi else "2. TECTONIC SHIFT & DRAG FOES",
+			"title": "2. TRƯỢT BÀN ĐÁ 6x6" if is_vi else "2. TECTONIC SLAB SHIFT",
 			"col": ShiftwardTheme.COL_TEAL,
-			"lid": "L01",
-			"body": "Kéo BẤT KỲ thẻ nào lên Ray Trượt <> hoặc Xoay 2x2 ngay giữa trận! Khi Tiên Phong trượt theo tấm đá, toàn bộ quái đang bị ghìm cũng bị kéo theo vào vùng tiêu diệt!" if is_vi else "Drop ANY card onto a teal Rail <> or 2x2 Pivot mid-wave! When a Vanguard's slab slides, ALL enemies pinned by them drag along straight into your killzone!",
+			"lid": "L06",
+			"body": "Kéo BẤT KỲ thẻ nào lên Ray Trượt <> hoặc Xoay 2x2 ngay giữa trận! VESPERA hỗ trợ Trượt Tự Do (Hàng hoặc 2x2) với 0 điểm Nhiệt!" if is_vi else "Drop ANY card onto a teal Rail <> or 2x2 Pivot mid-wave! VESPERA can Shift ANY row or 2x2 cluster with zero [Heated] penalty!",
 		},
 		{
 			"title": "3. QUÁ TẢI x3-6 & DI SẢN 24K" if is_vi else "3. OVERCLOCK x3-6 & 24K HEIRLOOM",
 			"col": ShiftwardTheme.COL_AETHER,
 			"lid": "L06",
-			"body": "Trượt ghép 3 Huyền Thoại khác Hệ (AETHER là hệ vạn năng!) để kích Quá Tải x3.0-6.0 + Cut-In Tuyệt Kỹ! Thắng Đợt 5 để khắc vĩnh viễn 1 lá Thẻ Di Sản Vàng 24K!" if is_vi else "Shift 3 distinct Elements together (AETHER is Wildcard!) for Overclock x3.0-6.0 + 3D Holo Cut-In Ultimate! Clear Wave 5 to engrave a permanent 24K Gold Heirloom!",
+			"body": "Trượt ghép cụm 3 Huyền Thoại (AETHER là hệ vạn năng!) để kích Quá Tải x3.0-6.0 + Cut-In Kỳ Dị Nhật Thực! Thắng Đợt 5 để khắc vĩnh viễn Thẻ Di Sản Vàng 24K!" if is_vi else "Shift 3 Legends into a Line or L-Triad (AETHER = Wildcard!) for Overclock x3.0-6.0 + Eclipse Singularity Cut-In! Clear Wave 5 to engrave a 24K Gold Heirloom!",
 		},
 	]
 

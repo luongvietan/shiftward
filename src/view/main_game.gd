@@ -1240,7 +1240,7 @@ func _update_hand_layout(delta: float) -> void:
 		w.playable_build = sim.deck.energy >= sim.deck.get_effective_cost(cinst)
 		w.playable_shift = sim.deck.shift_charges > 0
 		w.is_selected = (w.card_uid == _selected_card_uid or w.card_uid == _dragging_card_uid)
-		w.tutorial_pulse = (_tut_step == 0 and w.card_id == "L01") or (_tut_step == 1 and _tut_slowmo_nudge and i == 0)
+		w.tutorial_pulse = (_tut_step == 0 and w.card_id == "L06") or (_tut_step == 1 and _tut_slowmo_nudge and i == 0)
 
 		var target_morph := 1.0 if (w.is_selected and _drag_in_shift_zone) else 0.0
 		w.shift_morph = lerpf(w.shift_morph, target_morph, minf(1.0, delta * 14.0))
@@ -1665,14 +1665,10 @@ func _tick_capture_driver(delta: float) -> void:
 			1:
 				if _capture_timer >= 0.40:
 					_save_viewport_png("shot_01_prep_board.png")
-					# Deploy Orrik [PATH] on (0,3) AND preview Ignisia [HIGH] on (3,4)!
-					var uid_l05 := _find_hand_uid("L05")
-					if uid_l05 != -1:
-						sim.play_card_build_or_cast(uid_l05, Board6x6.to_idx(0, 3))
-						_consume_sim_events()
-					var uid_l01 := _find_hand_uid("L01")
-					_dragging_card_uid = uid_l01
-					_selected_card_uid = uid_l01
+					# Preview SSR VESPERA [HIGH] on (3,4)!
+					var uid_l06 := _find_hand_uid("L06")
+					_dragging_card_uid = uid_l06
+					_selected_card_uid = uid_l06
 					var cp := world_to_screen(board_diorama.cell_center_iso(Board6x6.to_idx(3, 4), true))
 					_synthetic_mouse_pos = cp
 					_handle_board_hover(cp)
@@ -1681,8 +1677,8 @@ func _tick_capture_driver(delta: float) -> void:
 			2:
 				if _capture_timer >= 0.35:
 					_save_viewport_png("shot_02_build_preview.png")
-					var uid_l01 := _find_hand_uid("L01")
-					sim.play_card_build_or_cast(uid_l01, Board6x6.to_idx(3, 4))
+					var uid_l06 := _find_hand_uid("L06")
+					sim.play_card_build_or_cast(uid_l06, Board6x6.to_idx(3, 4))
 					_consume_sim_events()
 					_cancel_card_selection()
 					sim.start_wave_combat()
@@ -1741,9 +1737,9 @@ func _tick_capture_driver(delta: float) -> void:
 				if _capture_timer >= 0.45:
 					_save_viewport_png("shot_06_boss_combat.png")
 					var demo_pack: Array[Dictionary] = [
+						{ "id": "L06", "finish_tier": 1, "seal_id": "SWIFT", "serial_tag": "006/012", "bonus_atk": 16, "bonus_def": 12, "awaken_lv": 1, "battle_mark": "" },
 						{ "id": "L06", "finish_tier": 3, "seal_id": "RESONANT", "serial_tag": "006/012", "bonus_atk": 24, "bonus_def": 18, "awaken_lv": 1, "battle_mark": "" },
-						{ "id": "L09", "finish_tier": 3, "seal_id": "BLOODFORGE", "serial_tag": "009/012", "bonus_atk": 20, "bonus_def": 16, "awaken_lv": 1, "battle_mark": "" },
-						{ "id": "L12", "finish_tier": 4, "seal_id": "BULWARK", "serial_tag": "012/012", "bonus_atk": 28, "bonus_def": 24, "awaken_lv": 1, "battle_mark": "WIN#01 · 18.4k DMG", "is_heirloom": true },
+						{ "id": "L06", "finish_tier": 4, "seal_id": "BLOODFORGE", "serial_tag": "006/012 ★24K", "bonus_atk": 28, "bonus_def": 24, "awaken_lv": 1, "battle_mark": "WIN#01 · 18.4k DMG", "is_heirloom": true },
 					]
 					overlays.show_booster_offer(1, demo_pack, sim.card_defs, sim.legend_defs)
 					# Reveal 2 of 3 packs so screenshot showcases both Holo flip-reveal AND sealed pack!
@@ -1788,13 +1784,9 @@ func _tick_capture_driver(delta: float) -> void:
 		DirAccess.make_dir_recursive_absolute(frames_dir)
 		var f := _capture_frame_idx
 		if f == 0:
-			var uid_l05 := _find_hand_uid("L05")
-			if uid_l05 != -1:
-				sim.play_card_build_or_cast(uid_l05, Board6x6.to_idx(0, 3))
-				_consume_sim_events()
-			var uid_l01 := _find_hand_uid("L01")
-			if uid_l01 != -1:
-				sim.play_card_build_or_cast(uid_l01, Board6x6.to_idx(3, 4))
+			var uid_l06 := _find_hand_uid("L06")
+			if uid_l06 != -1:
+				sim.play_card_build_or_cast(uid_l06, Board6x6.to_idx(3, 4))
 				_consume_sim_events()
 			sim.start_wave_combat()
 			_consume_sim_events()

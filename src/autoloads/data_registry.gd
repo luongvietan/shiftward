@@ -60,11 +60,12 @@ static func load_bundle_static() -> Dictionary:
 		l_map[lid] = lg
 		t_map[lid] = lg
 
-	# Keep legacy T01/T04/T07/T10 aliases mapped cleanly to L01..L04 for backward safety
-	if l_map.has("L01"): t_map["T01"] = l_map["L01"]
-	if l_map.has("L02"): t_map["T04"] = l_map["L02"]
-	if l_map.has("L03"): t_map["T07"] = l_map["L03"]
-	if l_map.has("L04"): t_map["T10"] = l_map["L04"]
+	# Map legacy tower aliases cleanly to L06 VESPERA if ever referenced
+	if l_map.has("L06"):
+		t_map["T01"] = l_map["L06"]
+		t_map["T04"] = l_map["L06"]
+		t_map["T07"] = l_map["L06"]
+		t_map["T10"] = l_map["L06"]
 
 	var c_map := {}
 	for c in c_json.get("cards", []):

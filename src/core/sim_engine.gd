@@ -144,11 +144,11 @@ func start_new_run(seed_val: int = 20261218) -> void:
 		"merges_done": 0,
 	}
 
-	# Pre-placed 2 starter Legends matching 90s Faultline tutorial:
-	# L02 VOLTAIR (VOLT, [HIGH]) @ (1,3) + L03 GLACIELLE (CRYO, [HIGH]) @ (2,4)
-	# Deploying L01 IGNISIA @ (3,4) -> Immediate Conduit; Sliding Row 4 LEFT (-1) -> INSTANT L-TRIAD OVERCLOCK x3 + Cut-In!
-	_place_tower_internal("L02", Board6x6.to_idx(1, 3), 1)
-	_place_tower_internal("L03", Board6x6.to_idx(2, 4), 1)
+	# Pre-placed 2 starter SSR VESPERA Legends matching 90s Faultline tutorial:
+	# L06 VESPERA (AETHER Wildcard, [HIGH]) @ (1,3) & (2,4)
+	# Deploying L06 VESPERA @ (3,4) -> Immediate AETHER Conduit; Sliding Row 4 LEFT (-1) -> INSTANT L-TRIAD OVERCLOCK x3 + Cut-In!
+	_place_tower_internal("L06", Board6x6.to_idx(1, 3), 1)
+	_place_tower_internal("L06", Board6x6.to_idx(2, 4), 1)
 
 	_recompute_path_and_conduits()
 	deck.start_wave_hand(has_relic("R01"), wave_index)
@@ -1020,7 +1020,7 @@ func _build_victory_mvp_candidates() -> void:
 	for i in range(mini(3, arr.size())):
 		victory_mvp_candidates.append(arr[i])
 	if victory_mvp_candidates.is_empty():
-		victory_mvp_candidates.append({ "id": "L01", "total_dmg": 1200.0, "best_finish": 2, "seal_id": "RESONANT", "bonus_atk": 20, "bonus_def": 15 })
+		victory_mvp_candidates.append({ "id": "L06", "total_dmg": 1200.0, "best_finish": 3, "seal_id": "RESONANT", "bonus_atk": 20, "bonus_def": 15 })
 
 
 func _advance_to_next_wave_prep() -> void:
