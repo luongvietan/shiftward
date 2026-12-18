@@ -265,9 +265,6 @@ func verify_zone_invariants(board_card_uids: Array = []) -> Dictionary:
 	for zone in zones:
 		for c in zone:
 			var uid := int(c["uid"])
-			# Synthetic pre-placed starter Legends use negative uid (-tid) and are not part of master_deck.
-			if uid < 0:
-				continue
 			total_tracked += 1
 			if seen.has(uid):
 				duplicates.append(uid)
@@ -276,8 +273,6 @@ func verify_zone_invariants(board_card_uids: Array = []) -> Dictionary:
 
 	for raw_uid in board_card_uids:
 		var uid := int(raw_uid)
-		if uid < 0:
-			continue
 		total_tracked += 1
 		if seen.has(uid):
 			duplicates.append(uid)

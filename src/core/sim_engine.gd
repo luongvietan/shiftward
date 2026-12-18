@@ -186,7 +186,7 @@ func _calc_vanguard_max_hp(tdef: Dictionary, level: int, bonus_def: int, seal_id
 	return floorf(base_def * seal_mult * _level_stat_mult(level))
 
 
-func _place_tower_internal(tower_def_id: String, cell_idx: int, level: int = 1, card_inst: Dictionary = {}) -> int:
+func _place_tower_internal(tower_def_id: String, cell_idx: int, level: int = 1, card_inst: Dictionary = {}, deploy_cost: int = 0) -> int:
 	var tdef: Dictionary = tower_defs[tower_def_id]
 	var real_id := String(tdef["id"])
 	var tid := _next_tower_id
@@ -230,6 +230,7 @@ func _place_tower_internal(tower_def_id: String, cell_idx: int, level: int = 1, 
 		"bonus_def": b_def,
 		"battle_mark": mark,
 		"card_inst": saved_card,
+		"deploy_cost": deploy_cost,
 		"cell_idx": cell_idx,
 		"targeting_mode": "FIRST",
 		"cooldown": 0.0,
@@ -353,10 +354,15 @@ func cycle_tower_targeting(tid: int) -> String:
 func recall_legend(tid: int) -> Dictionary:
 	if (phase != Phase.WAVE_PREP and phase != Phase.WAVE_COMBAT) or not towers.has(tid):
 		return { "ok": false, "reason": "INVALID_TOWER" }
+
+	var t: Dictionary = towers[tid]
+	var saved_card: Dictionary = t.get("card_inst", {}).duplicate(true)
+	if saved_card.is_empty() or int(saved_card.get("uid", -1)) < 0:
+		return { "ok": false, "reason": "GARRISON_LOCKED" }
+
 	if phase == Phase.WAVE_PREP:
 		_push_undo_snapshot()
 
-	var t: Dictionary = towers[tid]
 	var cell_idx := int(t["cell_idx"])
 	var def_id := String(t["def_id"])
 	var tag := String(t["tag"])
@@ -367,23 +373,21 @@ func recall_legend(tid: int) -> Dictionary:
 	towers.erase(tid)
 
 	var returned_to_hand := false
-	var saved_card: Dictionary = t.get("card_inst", {}).duplicate(true)
-	if not saved_card.is_empty():
-		if phase == Phase.WAVE_PREP and deck.hand.size() < DeckController.MAX_HAND_SIZE:
-			deck.hand.append(saved_card)
-			returned_to_hand = true
-		else:
-			deck.discard_pile.append(saved_card)
-			returned_to_hand = false
+	if phase == Phase.WAVE_PREP and deck.hand.size() < DeckController.MAX_HAND_SIZE:
+		deck.hand.append(saved_card)
+		returned_to_hand = true
+	else:
+		deck.discard_pile.append(saved_card)
+		returned_to_hand = false
 
 	var energy_refund := 0
 	var gold_refund := 0
 	if phase == Phase.WAVE_PREP:
-		var next_energy := maxi(deck.energy, mini(deck.energy + 1, deck.max_energy + 1))
+		var want_e := mini(1, maxi(0, int(t.get("deploy_cost", 1))))
+		var next_energy := maxi(deck.energy, mini(deck.energy + want_e, deck.max_energy + 1))
 		energy_refund = next_energy - deck.energy
 		deck.energy = next_energy
-		gold_refund = 10
-		gold += gold_refund
+		gold_refund = 0
 	else:
 		energy_refund = 0
 		gold_refund = 15
@@ -437,7 +441,7 @@ func verify_deck_invariants() -> Dictionary:
 
 func get_next_wave_preview() -> Dictionary:
 	var next_w := wave_index + 1
-	if next_w > wave_defs.size():
+	if wave_defs.is_empty() or next_w > wave_defs.size():
 		return {
 			"final_wave": true,
 			"wave": wave_index,
@@ -447,6 +451,8 @@ func get_next_wave_preview() -> Dictionary:
 			"counts": {},
 			"has_boss": false,
 		}
+	if next_w < 1:
+		next_w = 1
 	var wdef: Dictionary = wave_defs[next_w - 1]
 	var counts: Dictionary = {}
 	for grp in wdef.get("groups", []):
@@ -523,7 +529,11 @@ func play_card_build_or_cast(card_uid: int, cell_idx: int) -> Dictionary:
 	var cat := String(cdef["category"])
 	var cost := deck.get_effective_cost(cinst)
 
-	var is_draw_spell := cat == "SPELL" and String(cdef.get("spell_effect", {}).get("type", "")) == "DRAW_CARDS"
+	var spell_eff: Dictionary = cdef.get("spell_effect", {})
+	var is_draw_spell := cat == "SPELL" and (
+		String(spell_eff.get("type", "")) == "DRAW_CARDS"
+		or int(spell_eff.get("draw_if_overclock", 0)) > 0
+	)
 	if phase == Phase.WAVE_PREP and not is_draw_spell:
 		_push_undo_snapshot()
 	elif is_draw_spell:
@@ -563,7 +573,7 @@ func play_card_build_or_cast(card_uid: int, cell_idx: int) -> Dictionary:
 			})
 		else:
 			placed_new_legend = true
-			var tid := _place_tower_internal(String(cdef["build_tower_id"]), cell_idx, 1, cinst)
+			var tid := _place_tower_internal(String(cdef["build_tower_id"]), cell_idx, 1, cinst, cost)
 			_recompute_path_and_conduits()
 			_emit("tower_built", {
 				"tower_id": tid, "cell_idx": cell_idx, "def_id": towers[tid]["def_id"],
@@ -1692,7 +1702,7 @@ func _find_best_target_for_legend(t: Dictionary, fx: float, fy: float, max_range
 
 func _find_best_enemy_in_range(fx: float, fy: float, max_range: float, mode: String = "FIRST") -> Dictionary:
 	var best: Dictionary = {}
-	var best_dist_to_goal := 9999.0
+	var best_dist_to_goal: int = 9999
 	var best_goal_euclid := 9999.0
 	var best_tower_dist := 9999.0
 	var best_hp := -1.0
@@ -1710,7 +1720,7 @@ func _find_best_enemy_in_range(fx: float, fy: float, max_range: float, mode: Str
 		var ex := clampi(int(floorf(ex_f)), 0, Board6x6.SIZE - 1)
 		var ey := clampi(int(floorf(ey_f)), 0, Board6x6.SIZE - 1)
 		var idx := Board6x6.to_idx(ex, ey)
-		var dg := float(dist_field[idx]) if idx < dist_field.size() else 99.0
+		var dg: int = dist_field[idx] if idx < dist_field.size() else 99
 		var goal_euclid := sqrt(pow(ex_f - goal_fx, 2) + pow(ey_f - goal_fy, 2))
 		var hp := float(e["hp"])
 
@@ -1718,13 +1728,13 @@ func _find_best_enemy_in_range(fx: float, fy: float, max_range: float, mode: Str
 		if not take:
 			match mode:
 				"STRONGEST":
-					take = hp > best_hp or (is_equal_approx(hp, best_hp) and dg < best_dist_to_goal)
+					take = hp > best_hp or (absf(hp - best_hp) < 0.001 and dg < best_dist_to_goal)
 				"WEAKEST":
-					take = hp < best_hp or (is_equal_approx(hp, best_hp) and dg < best_dist_to_goal)
+					take = hp < best_hp or (absf(hp - best_hp) < 0.001 and dg < best_dist_to_goal)
 				"CLOSEST":
 					take = d < best_tower_dist or (is_equal_approx(d, best_tower_dist) and dg < best_dist_to_goal)
 				_:
-					take = dg < best_dist_to_goal or (is_equal_approx(dg, best_dist_to_goal) and goal_euclid < best_goal_euclid)
+					take = dg < best_dist_to_goal or (dg == best_dist_to_goal and goal_euclid < best_goal_euclid)
 
 		if take:
 			best = e

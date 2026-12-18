@@ -226,9 +226,16 @@ func _init() -> void:
 	ec["fy"] = 5.5
 	ec["hp"] = 20.0
 
-	# Currently STRONGEST -> B
+	# Out-of-range enemy with massive HP must be ignored even under STRONGEST
+	sim_tgt._spawn_enemy("golem")
+	var e_far: Dictionary = sim_tgt.enemies.back()
+	e_far["fx"] = 5.5
+	e_far["fy"] = 2.5
+	e_far["hp"] = 9999.0
+
+	# Currently STRONGEST -> B (ignores out-of-range e_far)
 	var pick_strong := sim_tgt._find_best_target_for_legend(tgt_tower, 2.5, 4.5, 2.6)
-	_assert(int(pick_strong.get("id", -1)) == int(eb["id"]), "STRONGEST must target Enemy B (highest HP)")
+	_assert(int(pick_strong.get("id", -1)) == int(eb["id"]), "STRONGEST must target Enemy B (highest HP in range, ignoring out-of-range)")
 	# Cycle -> WEAKEST -> C
 	_assert(sim_tgt.cycle_tower_targeting(tgt_tid) == "WEAKEST", "Cycle 2: STRONGEST -> WEAKEST")
 	var pick_weak := sim_tgt._find_best_target_for_legend(tgt_tower, 2.5, 4.5, 2.6)
@@ -269,14 +276,23 @@ func _init() -> void:
 	var rc_cell := Board6x6.to_idx(3, 4)
 	var inv_rc := sim_rc.recall_legend(9999)
 	_assert(not bool(inv_rc["ok"]) and String(inv_rc["reason"]) == "INVALID_TOWER", "Recalling unknown tower must fail with INVALID_TOWER")
+	# Pre-placed starter Garrison Legends (L02 @ 1,3 & L04 @ 2,4) must be GARRISON_LOCKED
+	var l02_start_tid := sim_rc.board.tower_ids[Board6x6.to_idx(1, 3)]
+	var l04_start_tid := sim_rc.board.tower_ids[Board6x6.to_idx(2, 4)]
+	var g_lock_1 := sim_rc.recall_legend(l02_start_tid)
+	var g_lock_2 := sim_rc.recall_legend(l04_start_tid)
+	_assert(not bool(g_lock_1["ok"]) and String(g_lock_1["reason"]) == "GARRISON_LOCKED", "Pre-placed starter L02 must return GARRISON_LOCKED")
+	_assert(not bool(g_lock_2["ok"]) and String(g_lock_2["reason"]) == "GARRISON_LOCKED", "Pre-placed starter L04 must return GARRISON_LOCKED")
+	_assert(sim_rc.towers.has(l02_start_tid) and sim_rc.towers.has(l04_start_tid) and not sim_rc.can_undo(), "GARRISON_LOCKED recall must not mutate state or push undo")
+
 	sim_rc.play_card_build_or_cast(rc_l03_uid, rc_cell)
 	var rc_tid := sim_rc.board.tower_ids[rc_cell]
 	var e_before_rc := sim_rc.deck.energy
 	var g_before_rc := sim_rc.gold
 	sim_rc.drain_events()
 	var rc_prep := sim_rc.recall_legend(rc_tid)
-	_assert(bool(rc_prep["ok"]) and int(rc_prep["energy_refund"]) == 1 and int(rc_prep["gold_refund"]) == 10, "Prep recall must refund +1 Energy and +10 Gold")
-	_assert(bool(rc_prep["returned_to_hand"]) and sim_rc.deck.energy == e_before_rc + 1 and sim_rc.gold == g_before_rc + 10, "Prep recall must apply refunds and return card to hand")
+	_assert(bool(rc_prep["ok"]) and int(rc_prep["energy_refund"]) == 1 and int(rc_prep["gold_refund"]) == 0, "Prep recall must refund +1 Energy and +0 Gold")
+	_assert(bool(rc_prep["returned_to_hand"]) and sim_rc.deck.energy == e_before_rc + 1 and sim_rc.gold == g_before_rc, "Prep recall must apply energy refund, keep gold unchanged, and return card to hand")
 	_assert(sim_rc.board.tower_ids[rc_cell] == -1 and not sim_rc.towers.has(rc_tid), "Prep recall must clear board cell and towers dict")
 	_assert(sim_rc.deck.find_hand_index(rc_l03_uid) != -1, "Recalled card uid must be back in hand")
 	_assert(bool(sim_rc.verify_deck_invariants()["ok"]), "Deck invariants must hold after Prep recall")
@@ -285,6 +301,53 @@ func _init() -> void:
 		if String(ev["type"]) == "legend_recalled" and int(ev["tower_id"]) == rc_tid:
 			saw_rc_ev = true
 	_assert(saw_rc_ev, "recall_legend must emit legend_recalled event")
+
+	# 0-Energy SWIFT Legend recall in WAVE_PREP grants 0 Energy & 0 Gold
+	var sim_swift := SimEngine.new()
+	sim_swift.init_with_data(data, 6212)
+	var sw_uid := _find_card_uid(sim_swift, "L03")
+	var sw_idx := sim_swift.deck.find_hand_index(sw_uid)
+	sim_swift.deck.hand[sw_idx]["seal_id"] = "SWIFT"
+	var sw_cell := Board6x6.to_idx(3, 4)
+	_assert(bool(sim_swift.play_card_build_or_cast(sw_uid, sw_cell)["ok"]), "Deploying 0-cost SWIFT L03 succeeds")
+	var sw_tid := sim_swift.board.tower_ids[sw_cell]
+	var sw_e_before := sim_swift.deck.energy
+	var sw_g_before := sim_swift.gold
+	var sw_rc := sim_swift.recall_legend(sw_tid)
+	_assert(bool(sw_rc["ok"]) and int(sw_rc["energy_refund"]) == 0 and int(sw_rc["gold_refund"]) == 0, "Recalling 0-cost SWIFT Legend in Prep must refund 0 Energy and 0 Gold")
+	_assert(sim_swift.deck.energy == sw_e_before and sim_swift.gold == sw_g_before, "0-cost SWIFT recall must leave Energy and Gold unchanged")
+
+	# Prep recall when hand is full (MAX_HAND_SIZE) sends card to discard_pile
+	var sim_full := SimEngine.new()
+	sim_full.init_with_data(data, 6213)
+	var fl_uid := _find_card_uid(sim_full, "L03")
+	var fl_cell := Board6x6.to_idx(3, 4)
+	_assert(bool(sim_full.play_card_build_or_cast(fl_uid, fl_cell)["ok"]), "Setup: deploy L03 before filling hand")
+	var fl_tid := sim_full.board.tower_ids[fl_cell]
+	sim_full.deck.draw_cards(DeckController.MAX_HAND_SIZE - sim_full.deck.hand.size())
+	_assert(sim_full.deck.hand.size() == DeckController.MAX_HAND_SIZE, "Setup: hand filled to MAX_HAND_SIZE")
+	var fl_disc_before := sim_full.deck.discard_pile.size()
+	var fl_rc := sim_full.recall_legend(fl_tid)
+	_assert(bool(fl_rc["ok"]) and not bool(fl_rc["returned_to_hand"]) and sim_full.deck.discard_pile.size() == fl_disc_before + 1, "Prep recall with full hand must send card to discard_pile")
+	_assert(bool(sim_full.verify_deck_invariants()["ok"]), "Deck invariants must hold after full-hand Prep recall")
+
+	# Prep recall when energy >= max_energy + 1 grants 0 refund without reducing energy
+	var sim_cap := SimEngine.new()
+	sim_cap.init_with_data(data, 6214)
+	var cp_uid := _find_card_uid(sim_cap, "L03")
+	var cp_cell := Board6x6.to_idx(3, 4)
+	_assert(bool(sim_cap.play_card_build_or_cast(cp_uid, cp_cell)["ok"]), "Setup: deploy L03 before energy cap recall")
+	var cp_tid := sim_cap.board.tower_ids[cp_cell]
+	sim_cap.deck.energy = sim_cap.deck.max_energy + 2
+	var cp_e_before := sim_cap.deck.energy
+	var cp_rc := sim_cap.recall_legend(cp_tid)
+	_assert(bool(cp_rc["ok"]) and int(cp_rc["energy_refund"]) == 0 and sim_cap.deck.energy == cp_e_before, "Prep recall above max_energy+1 must refund 0 and not reduce bonus energy")
+
+	# Negative UID leaked into a deck pile must FAIL verify_zone_invariants()
+	var leak_dc := DeckController.new()
+	leak_dc.setup(SeededRng.new(6215), data["cards"], data["starter_deck"], data["legends"])
+	leak_dc.discard_pile.append({ "uid": -1, "id": "L02" })
+	_assert(not bool(leak_dc.verify_zone_invariants()["ok"]), "Negative UID leaked into discard_pile must fail verify_zone_invariants()")
 
 	# Combat recall of a blocking [PATH] Vanguard releases blocked enemies and sends card to discard
 	var rc_vg_cell := Board6x6.to_idx(1, 4)
@@ -325,6 +388,20 @@ func _init() -> void:
 	var mul_c := sim_mul.mulligan_prep_hand()
 	_assert(not bool(mul_c["ok"]) and String(mul_c["reason"]) == "NOT_PREP", "Mulligan during Combat must return NOT_PREP")
 
+	# EMPTY_HAND guard + serialize/restore round-trip preserving limbo & mulligan_used_this_wave
+	var empty_dc := DeckController.new()
+	empty_dc.setup(SeededRng.new(6313), data["cards"], data["starter_deck"], data["legends"])
+	var mul_empty := empty_dc.mulligan_hand()
+	_assert(not bool(mul_empty["ok"]) and String(mul_empty["reason"]) == "EMPTY_HAND", "mulligan_hand with empty hand must return EMPTY_HAND")
+	empty_dc.draw_one()
+	var lb_card_uid := int(empty_dc.hand[0]["uid"])
+	empty_dc.move_hand_to_limbo(lb_card_uid)
+	empty_dc.mulligan_used_this_wave = true
+	var snap_dc := empty_dc.serialize_state()
+	var restored_dc := DeckController.new()
+	restored_dc.restore_state(snap_dc)
+	_assert(restored_dc.mulligan_used_this_wave and restored_dc.limbo.size() == 1 and int(restored_dc.limbo[0]["uid"]) == lb_card_uid, "serialize/restore must preserve limbo and mulligan_used_this_wave")
+
 	# Test 14: Limbo Resolution Zone prevents C05 self-reshuffle into hand
 	var sim_lb := SimEngine.new()
 	sim_lb.init_with_data(data, 6404)
@@ -338,8 +415,11 @@ func _init() -> void:
 	sim_lb.deck.energy = 3
 	var lb_any_tid: int = sim_lb.towers.keys()[0]
 	sim_lb.towers[lb_any_tid]["overclock_timer"] = 5.0 # Activate C05 draw_if_overclock
+	sim_lb._push_undo_snapshot()
+	_assert(sim_lb.can_undo(), "Setup: undo snapshot exists before playing C05 in WAVE_PREP")
 	var c05_play := sim_lb.play_card_build_or_cast(int(sim_lb.deck.master_deck[0]["uid"]), Board6x6.to_idx(0, 2))
 	_assert(bool(c05_play["ok"]), "Playing C05 with Overclock active must succeed")
+	_assert(not sim_lb.can_undo(), "Playing C05 (conditional draw) in WAVE_PREP must clear _undo_stack")
 	_assert(sim_lb.deck.limbo.is_empty(), "Limbo must be empty after spell resolution finishes")
 	_assert(sim_lb.deck.hand.size() == 1 and String(sim_lb.deck.hand[0]["id"]) == "C06", "C05 draw effect must draw C06, NOT reshuffle/draw itself!")
 	_assert(sim_lb.deck.discard_pile.size() == 1 and String(sim_lb.deck.discard_pile[0]["id"]) == "C05", "Played C05 must land in discard_pile after resolution")
