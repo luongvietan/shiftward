@@ -63,10 +63,10 @@ var _last_legend_defs: Dictionary = {}
 var _last_card_defs: Dictionary = {}
 
 # Live setting labels & values mirrored into Title / Pause menus
-var setting_slowmo_label: String = "Slow-Mo: 0.25x"
-var setting_shake_label: String = "Screen Shake: ON"
-var setting_mute_label: String = "Audio SFX: ON"
-var setting_xray_label: String = "Slices: 1.0x (V)"
+var setting_slowmo_label: String = "Làm Chậm: 0.25x"
+var setting_shake_label: String = "Rung Màn Hình: Bật"
+var setting_mute_label: String = "Âm Thanh SFX: Bật"
+var setting_xray_label: String = "XEM THỬ LỚP X-RAY (V)"
 var setting_bgm_slider: float = 1.0
 var setting_sfx_slider: float = 1.0
 var setting_shake_strength: float = 1.0
@@ -297,7 +297,7 @@ func show_title_screen() -> void:
 	top_row.add_child(top_pill)
 
 	# Prominent Language Toggle (TIẾNG VIỆT / ENGLISH)
-	var lang_btn := _make_cta("NGÔN NGỮ: VI" if Loc.lang == "VI" else "LANG: EN", Color("#1C132D"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(126, 32))
+	var lang_btn := _make_cta(Loc.t("btn_lang_title"), Color("#1C132D"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(126, 32))
 	lang_btn.name = "TitleLangButton"
 	lang_btn.add_theme_font_size_override("font_size", 11)
 	lang_btn.pressed.connect(func(): language_toggle_requested.emit())
@@ -316,7 +316,7 @@ func show_title_screen() -> void:
 		vesp.custom_minimum_size = Vector2(186, 264)
 		vesp.size = Vector2(186, 264)
 		vesp.showcase_mode = true
-		vesp.setup(9906, dr.cards["L06"], { "id": "L06", "finish_tier": 3, "seal_id": "RESONANT", "serial_tag": "006/012" }, dr.legends.get("L06", {}))
+		vesp.setup(9906, dr.cards["L06"], { "id": "L06", "finish_tier": 3, "seal_id": "RESONANT", "serial_tag": "006/006" }, dr.legends.get("L06", {}))
 		feat_row.add_child(vesp)
 		left_vb.add_child(feat_row)
 
@@ -324,7 +324,7 @@ func show_title_screen() -> void:
 	bot_row.add_theme_constant_override("separation", 10)
 	left_vb.add_child(bot_row)
 
-	var xray_preview_btn := _make_cta(setting_xray_label, Color(0.08, 0.15, 0.19, 0.90), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(205, 34))
+	var xray_preview_btn := _make_cta(setting_xray_label, Color(0.08, 0.15, 0.19, 0.90), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(216, 34))
 	xray_preview_btn.add_theme_font_size_override("font_size", 11)
 	xray_preview_btn.pressed.connect(func():
 		xray_toggle_requested.emit()
@@ -658,7 +658,7 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 			"id": lid,
 			"finish_tier": best_fin if owned else 0,
 			"seal_id": "",
-			"serial_tag": String(ldef.get("serial", "001/012")),
+			"serial_tag": String(ldef.get("serial", "001/006")),
 			"bonus_atk": 0, "bonus_def": 0, "awaken_lv": 1, "battle_mark": "",
 		}
 		cw.setup(7000 + all_ids.find(lid), cdef, inst, ldef)
@@ -667,7 +667,7 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 		cvb.add_child(c_ctr)
 
 		var insp_btn := _make_cta(
-			("%s · 360°" % String(ldef.get("serial", lid))) if owned else ("LOCKED " + String(ldef.get("serial", lid))),
+			("%s · 360°" % String(ldef.get("serial", lid))) if owned else Loc.tf("binder_locked_fmt", [String(ldef.get("serial", lid))]),
 			Color("#192334") if owned else Color("#10141E"),
 			bcol if owned else Color("#2A3346"),
 			Color("#F8FAFC") if owned else Color("#64748B"),
@@ -717,7 +717,7 @@ func show_collector_inspector(legend_id: String, binder: BinderStore, legend_def
 	var start_fin := 4 if not heirloom.is_empty() else maxi(binder.get_best_finish(legend_id), 3 if String(ldef.get("rarity", "")) == "SSR" else 1)
 	var start_inst := heirloom.duplicate(true) if not heirloom.is_empty() else {
 		"id": legend_id, "finish_tier": start_fin, "seal_id": "",
-		"serial_tag": String(ldef.get("serial", "006/012")),
+		"serial_tag": String(ldef.get("serial", "006/006")),
 		"bonus_atk": 0, "bonus_def": 0, "awaken_lv": 1, "battle_mark": "",
 	}
 	big_card.setup(9999, cdef, start_inst, ldef)
@@ -793,24 +793,24 @@ func show_collector_inspector(legend_id: String, binder: BinderStore, legend_def
 	var slot_s := Loc.t("slot_path") if String(ldef.get("deploy_slot", "HIGH")) == "PATH" else Loc.t("slot_high")
 	var el_s := Loc.element_name(String(ldef.get("tag", "")))
 	var ult_s := Loc.legend_ult_name(legend_id, String(ldef.get("overclock_ult", "")))
-	var h_line := ("\n[color=#FFE28A][b]★ HEIRLOOM 24K:[/b] %s (+%d ATK / +%d DEF)[/color]" % [
-		String(heirloom["battle_mark"]), int(heirloom["bonus_atk"]), int(heirloom["bonus_def"])
+	var h_line := ("\n[color=#FFE28A][b]%s[/b] %s (+%d ATK / +%d DEF)[/color]" % [
+		Loc.t("insp_heirloom_lbl"), String(heirloom["battle_mark"]), int(heirloom["bonus_atk"]), int(heirloom["bonus_def"])
 	]) if not heirloom.is_empty() else ""
 
 	rtl.text = (
-		"[color=#FF9E2C][b]%s  •  [%s]  •  %s  •  Cost %dE[/b][/color]\n"
-		+ "• [b]ATK:[/b] %d   |   [b]DEF:[/b] %d   |   [b]BLOCK:[/b] %d   |   [b]RANGE:[/b] %.2f\n"
-		+ "• [color=#FFD599][b]DEPLOY / AWAKEN:[/b][/color] %s\n"
-		+ "• [color=#2EE6D6][b]SHIFT:[/b][/color] %s\n"
-		+ "• [color=#E0AAFF][b]OVERCLOCK ULTIMATE (%s):[/b][/color] %s\n"
-		+ "• [color=#94A3B8][b]CONDUIT:[/b][/color] %s%s"
+		"[color=#FF9E2C][b]%s  •  [%s]  •  %s  •  %s[/b][/color]\n"
+		+ "%s\n"
+		+ "• [color=#FFD599][b]%s[/b][/color] %s\n"
+		+ "• [color=#2EE6D6][b]%s[/b][/color] %s\n"
+		+ "• [color=#E0AAFF][b]%s[/b][/color] %s\n"
+		+ "• [color=#94A3B8][b]%s[/b][/color] %s%s"
 	) % [
-		el_s, slot_s, String(ldef.get("rarity", "R")), int(ldef.get("energy_cost", 1)),
-		int(ldef.get("atk", 100)), int(ldef.get("def", 100)), int(ldef.get("block", 0)), float(ldef.get("range", 2.5)),
-		Loc.card_build_desc(cdef),
-		Loc.card_shift_desc(cdef),
-		ult_s, String(ldef.get("desc", "")),
-		String(ldef.get("conduit_desc", "")),
+		el_s, slot_s, String(ldef.get("rarity", "R")), Loc.tf("insp_cost_fmt", [int(ldef.get("energy_cost", 1))]),
+		Loc.tf("insp_stats_fmt", [int(ldef.get("atk", 100)), int(ldef.get("def", 100)), int(ldef.get("block", 0)), float(ldef.get("range", 2.5))]),
+		Loc.t("insp_deploy_lbl"), Loc.card_build_desc(cdef),
+		Loc.t("insp_shift_lbl"), Loc.card_shift_desc(cdef),
+		Loc.tf("insp_ult_lbl", [ult_s]), Loc.legend_desc(ldef),
+		Loc.t("insp_conduit_lbl"), Loc.legend_conduit_desc(ldef),
 		h_line,
 	]
 	info_panel.add_child(rtl)
@@ -884,7 +884,7 @@ func show_pause_menu() -> void:
 	var util_row := HBoxContainer.new()
 	util_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	util_row.add_theme_constant_override("separation", 8)
-	var lang_btn := _make_cta("NGÔN: VI" if Loc.lang == "VI" else "LANG: EN", Color("#1C132D"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(128, 32))
+	var lang_btn := _make_cta(Loc.t("btn_lang_short"), Color("#1C132D"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(128, 32))
 	lang_btn.add_theme_font_size_override("font_size", 11)
 	lang_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lang_btn.pressed.connect(func(): language_toggle_requested.emit())
@@ -1089,7 +1089,7 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 	var vb := _create_centered_modal(Vector2(820, 450), ShiftwardTheme.COL_TEAL)
 
 	var title := Label.new()
-	title.text = "HƯỚNG DẪN CHƠI SHIFTWARD v0.4 — HUYỀN THOẠI ĐỨT GÃY" if Loc.lang == "VI" else "HOW TO PLAY SHIFTWARD v0.4 — LEGENDS OF THE FAULTLINE"
+	title.text = "HƯỚNG DẪN CHƠI SHIFTWARD — HUYỀN THOẠI ĐỨT GÃY" if Loc.lang == "VI" else "HOW TO PLAY SHIFTWARD — LEGENDS OF THE FAULTLINE"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER)
 	title.add_theme_font_size_override("font_size", 20)
@@ -1162,6 +1162,8 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 	back_btn.pressed.connect(func():
 		if _return_screen_after_help == ScreenId.PAUSE:
 			show_pause_menu()
+		elif _return_screen_after_help == ScreenId.NONE:
+			resume_requested.emit()
 		else:
 			show_title_screen()
 	)
@@ -1216,14 +1218,14 @@ func show_relic_offer(relic_ids: Array[String], relic_defs: Dictionary) -> void:
 		panel.add_child(rvb)
 
 		var nm := Label.new()
-		nm.text = "* " + String(rdef["name"])
+		nm.text = "* " + Loc.relic_name(rdef)
 		nm.add_theme_color_override("font_color", rcol)
 		nm.add_theme_font_size_override("font_size", 15)
 		nm.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
 		rvb.add_child(nm)
 
 		var desc := Label.new()
-		desc.text = String(rdef["desc"])
+		desc.text = Loc.relic_desc(rdef)
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD
 		desc.add_theme_color_override("font_color", Color("#F1F5F9"))
 		desc.add_theme_font_size_override("font_size", 12)
@@ -1298,11 +1300,11 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 				cw.custom_minimum_size = Vector2(114, 162)
 				cw.size = Vector2(114, 162)
 				cw.showcase_mode = true
-				cw.setup(6600, cdef, { "id": lid, "finish_tier": 4, "seal_id": String(cand.get("seal_id", "RESONANT")), "serial_tag": String(ldef.get("serial", "001/012")), "battle_mark": "24K HEIRLOOM" }, ldef)
+				cw.setup(6600, cdef, { "id": lid, "finish_tier": 4, "seal_id": String(cand.get("seal_id", "RESONANT")), "serial_tag": String(ldef.get("serial", "001/006")), "battle_mark": Loc.t("heirloom_badge_short") }, ldef)
 				mbox.add_child(cw)
 
 				var dmg_lbl := Label.new()
-				dmg_lbl.text = "%s · %.1fk DMG" % [String(ldef.get("name", lid)), float(cand.get("total_dmg", 0.0)) / 1000.0]
+				dmg_lbl.text = Loc.tf("dmg_fmt_k", [String(ldef.get("name", lid)), float(cand.get("total_dmg", 0.0)) / 1000.0])
 				dmg_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				dmg_lbl.add_theme_color_override("font_color", Color("#FFE5A3"))
 				dmg_lbl.add_theme_font_size_override("font_size", 10)
@@ -1330,22 +1332,21 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 	stats.custom_minimum_size = Vector2(700, 108)
 	stats.add_theme_font_size_override("normal_font_size", 12)
 	stats.text = (
-		"[color=#FF9E2C][b]RUN TELEMETRY SCORECARD[/b][/color]\n"
-		+ "• Core HP: [b]%d / 15[/b]  |  Wave: [b]%d / 5[/b]  |  Kills: [b]%d[/b]\n"
-		+ "• Deploys / Awakenings: [b]%d[/b] (%d Awaken)  |  Shifts: [b]%d[/b] ([color=#2EE6D6][b]%.1f%%[/b][/color])\n"
-		+ "• Overclocks: [color=#FF9E2C][b]%d[/b][/color]  |  Vanguard Blocks: [b]%d[/b]  |  Dragged Foes: [b]%d[/b]  |  Time: [b]%.1fs[/b]"
+		"[color=#FF9E2C][b]%s[/b][/color]\n"
+		+ "• %s: [b]%d / 15[/b]  |  %s: [b]%d / 5[/b]  |  %s: [b]%d[/b]\n"
+		+ "• %s  |  %s\n"
+		+ "• %s: [color=#FF9E2C][b]%d[/b][/color]  |  %s: [b]%d[/b]  |  %s: [b]%d[/b]  |  %s: [b]%.1fs[/b]"
 	) % [
-		int(telemetry.get("core_hp_end", 0)),
-		int(telemetry.get("wave_reached", 1)),
-		int(telemetry.get("kills_total", 0)),
-		builds,
-		int(telemetry.get("merges_done", 0)),
-		shifts,
-		shift_ratio,
-		int(telemetry.get("overclock_triggers", 0)),
-		int(telemetry.get("vanguard_blocks", 0)),
-		int(telemetry.get("vanguard_drags", 0)),
-		float(telemetry.get("run_duration_sec", 0.0)),
+		Loc.t("summary_hdr"),
+		Loc.t("summary_core"), int(telemetry.get("core_hp_end", 0)),
+		Loc.t("summary_wave"), int(telemetry.get("wave_reached", 1)),
+		Loc.t("summary_kills"), int(telemetry.get("kills_total", 0)),
+		Loc.tf("summary_deploys", [builds, int(telemetry.get("merges_done", 0))]),
+		Loc.tf("summary_shifts", [shifts, shift_ratio]),
+		Loc.t("summary_overclocks"), int(telemetry.get("overclock_triggers", 0)),
+		Loc.t("summary_blocks"), int(telemetry.get("vanguard_blocks", 0)),
+		Loc.t("summary_drags"), int(telemetry.get("vanguard_drags", 0)),
+		Loc.t("summary_time"), float(telemetry.get("run_duration_sec", 0.0)),
 	]
 	grid_panel.add_child(stats)
 	vb.add_child(grid_panel)
@@ -1358,14 +1359,14 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 	again_btn.pressed.connect(func(): restart_requested.emit())
 	btn_row.add_child(again_btn)
 
-	var copy_btn := _make_cta(Loc.t("btn_copy_json"), Color("#162832"), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(200, 42))
-	copy_btn.pressed.connect(func():
-		DisplayServer.clipboard_set(_last_telemetry_json)
-		copy_btn.text = "COPIED!"
+	var binder_btn := _make_cta(Loc.t("btn_binder"), Color("#201438"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(240, 42))
+	binder_btn.pressed.connect(func():
+		_return_screen_after_binder = ScreenId.TITLE
+		open_binder_requested.emit()
 	)
-	btn_row.add_child(copy_btn)
+	btn_row.add_child(binder_btn)
 
-	var title_btn := _make_cta(Loc.t("btn_title"), Color("#171E2C"), ShiftwardTheme.COL_SLATE_BORDER, Color("#CBD5E1"), Vector2(150, 42))
+	var title_btn := _make_cta(Loc.t("btn_title"), Color("#171E2C"), ShiftwardTheme.COL_SLATE_BORDER, Color("#CBD5E1"), Vector2(165, 42))
 	title_btn.pressed.connect(func(): return_to_title_requested.emit())
 	btn_row.add_child(title_btn)
 

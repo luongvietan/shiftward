@@ -76,7 +76,7 @@ func trigger_cutin(payload: Dictionary) -> void:
 	_legend_name = String(payload.get("name", lid))
 	_ult_name = String(loc_n.legend_ult_name(lid, ult_id)) if loc_n != null else ult_id.replace("_", " ")
 	_sub_line = String(loc_n.t("cutin_sub")) if loc_n != null else "FAULTLINE OVERCLOCK ULTIMATE"
-	_mult_text = "OVERCLOCK x%.1f!" % mult
+	_mult_text = String(loc_n.tf("call_overclock_mult", [mult])) if loc_n != null else ("OVERCLOCK ×%.1f!" % mult)
 
 	var gb := ArtRegistry.get_legend_gbuffer(lid)
 	if not gb.is_empty():

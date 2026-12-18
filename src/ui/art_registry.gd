@@ -51,29 +51,55 @@ static func _load_tex_path(res_path: String) -> Texture2D:
 	return null
 
 
-static func get_legend_gbuffer(legend_id: String) -> Dictionary:
-	## Returns { "albedo", "depth", "normal", "mask" } Texture2Ds for a Legend ID (L01..L12).
-	if _gbuffer_cache.has(legend_id):
-		return _gbuffer_cache[legend_id] as Dictionary
-	var base := "res://assets/art/legends/gbuffer/%s" % legend_id
+static func _gbuffer_base_dir(card_id: String) -> String:
+	return "res://assets/art/legends/gbuffer/%s" % card_id if card_id.begins_with("L") else "res://assets/art/cards/gbuffer/%s" % card_id
+
+
+static func _frame_path(card_id: String) -> String:
+	return "res://assets/art/legends/frames/%s_frame.png" % card_id if card_id.begins_with("L") else "res://assets/art/cards/frames/%s_frame.png" % card_id
+
+
+static func get_card_gbuffer(card_id: String) -> Dictionary:
+	## Returns { "albedo", "depth", "normal", "mask" } Texture2Ds for any Legend (L01..L06) or luxury Spell/Rune (C05..C10).
+	if card_id == "":
+		return {}
+	if _gbuffer_cache.has(card_id):
+		return _gbuffer_cache[card_id] as Dictionary
+	var base := _gbuffer_base_dir(card_id)
 	var alb := _load_tex_path(base + "_albedo.png")
 	var dep := _load_tex_path(base + "_depth.png")
 	var nrm := _load_tex_path(base + "_normal.png")
 	var msk := _load_tex_path(base + "_mask.png")
 	if alb != null and dep != null and nrm != null and msk != null:
 		var bundle := { "albedo": alb, "depth": dep, "normal": nrm, "mask": msk }
-		_gbuffer_cache[legend_id] = bundle
+		_gbuffer_cache[card_id] = bundle
 		return bundle
 	return {}
 
 
+static func has_card_gbuffer(card_id: String) -> bool:
+	return not get_card_gbuffer(card_id).is_empty()
+
+
+static func get_card_frame(card_id: String) -> Texture2D:
+	## Returns the sculpted obsidian-and-gold card frame overlay PNG for Legends (L*) or luxury Spells/Runes (C05..C10).
+	if card_id == "":
+		return null
+	return _load_tex_path(_frame_path(card_id))
+
+
+static func get_legend_gbuffer(legend_id: String) -> Dictionary:
+	## Back-compat wrapper returning { "albedo", "depth", "normal", "mask" } for Legend/Spell IDs.
+	return get_card_gbuffer(legend_id)
+
+
 static func has_legend_gbuffer(legend_id: String) -> bool:
-	return not get_legend_gbuffer(legend_id).is_empty()
+	return has_card_gbuffer(legend_id)
 
 
 static func get_legend_frame(legend_id: String) -> Texture2D:
-	## Returns the Nano Banana 3 sculpted baroque frame + 4x code-gen typography overlay PNG.
-	return _load_tex_path("res://assets/art/legends/frames/%s_frame.png" % legend_id)
+	## Back-compat wrapper returning sculpted frame PNG for Legend/Spell IDs.
+	return get_card_frame(legend_id)
 
 
 static func get_frame_break_zone() -> Texture2D:
@@ -87,10 +113,9 @@ static func clear_gbuffer_cache() -> void:
 
 static func get_card_art(card_def: Dictionary) -> Texture2D:
 	var cid := String(card_def.get("id", ""))
-	if cid.begins_with("L"):
-		var gb := get_legend_gbuffer(cid)
-		if gb.has("albedo"):
-			return gb["albedo"] as Texture2D
+	var gb := get_card_gbuffer(cid)
+	if gb.has("albedo"):
+		return gb["albedo"] as Texture2D
 	match cid:
 		"C01": return get_tex("tower_T01")
 		"C02": return get_tex("tower_T04")

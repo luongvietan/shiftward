@@ -193,9 +193,12 @@ func setup(uid: int, def: Dictionary, inst: Dictionary = {}, ldef: Dictionary = 
 	if legend_def.is_empty() and dr != null and dr.legends.has(card_id):
 		legend_def = dr.legends[card_id]
 
+	var is_legend := card_id.begins_with("L")
 	var rar := String(legend_def.get("rarity", def.get("rarity", "R")))
-	var def_fin := 3 if rar == "SSR" else (2 if rar == "SR" else 1)
-	finish_tier = int(inst.get("finish_tier", def_fin))
+	var def_fin := (3 if rar == "SSR" else (2 if rar == "SR" else 1)) if is_legend else 1
+	var raw_fin := int(inst.get("finish_tier", def_fin))
+	# Spells/Runes default to subtle SAR Etch (1) unless explicitly upgraded above 0
+	finish_tier = raw_fin if (is_legend or raw_fin > 0) else 1
 	seal_id = String(inst.get("seal_id", ""))
 	serial_tag = String(inst.get("serial_tag", legend_def.get("serial", "RUNE")))
 	awaken_lv = int(inst.get("awaken_lv", 1))
@@ -231,7 +234,8 @@ func set_debug_mode_live(mode: int) -> void:
 func _bind_art_material() -> void:
 	if _art_view == null:
 		return
-	var gb := ArtRegistry.get_legend_gbuffer(card_id) if card_id.begins_with("L") else {}
+	var gb := ArtRegistry.get_card_gbuffer(card_id)
+	var is_legend := card_id.begins_with("L")
 	if not gb.is_empty():
 		_using_holo_gbuffer = true
 		_art_view.texture = gb["albedo"] as Texture2D
@@ -256,8 +260,8 @@ func _bind_art_material() -> void:
 		_holo_mat.set_shader_parameter("debug_mode", debug_mode)
 		_holo_mat.set_shader_parameter("reveal_amount", 1.0)
 		_art_view.material = _holo_mat
-		var ftex := ArtRegistry.get_legend_frame(card_id)
-		var pztex := ArtRegistry.get_frame_break_zone()
+		var ftex := ArtRegistry.get_card_frame(card_id)
+		var pztex := ArtRegistry.get_frame_break_zone() if is_legend else null
 		if _frame_view != null:
 			_frame_view.texture = ftex
 			_frame_view.visible = (ftex != null) and not show_card_back
@@ -268,27 +272,30 @@ func _bind_art_material() -> void:
 				_frame_mat.set_shader_parameter("perspective_amt", 0.18 if showcase_mode else 0.12)
 				_frame_mat.set_shader_parameter("foil_strength", 0.88 if showcase_mode else 0.68)
 		if _popout_view != null:
-			_popout_view.texture = gb["albedo"] as Texture2D
-			if _popout_mat == null:
-				_popout_mat = ShaderMaterial.new()
-				_popout_mat.shader = RelightHoloShader
-			_popout_mat.set_shader_parameter("depth_tex", gb["depth"])
-			_popout_mat.set_shader_parameter("normal_tex", gb["normal"])
-			_popout_mat.set_shader_parameter("mask_tex", gb["mask"])
-			_popout_mat.set_shader_parameter("popout_zone_tex", pztex)
-			_popout_mat.set_shader_parameter("finish_tier", finish_tier)
-			_popout_mat.set_shader_parameter("depth_amp", 0.064 if showcase_mode else 0.044)
-			_popout_mat.set_shader_parameter("normal_scale", 1.30 if showcase_mode else 1.24)
-			_popout_mat.set_shader_parameter("metallic", 0.88)
-			_popout_mat.set_shader_parameter("rim_color", Vector3(ac.r, ac.g, ac.b))
-			_popout_mat.set_shader_parameter("aspect_ratio", CARD_ASPECT)
-			_popout_mat.set_shader_parameter("corner_radius", 0.036)
-			_popout_mat.set_shader_parameter("perspective_amt", 0.18 if showcase_mode else 0.12)
-			_popout_mat.set_shader_parameter("popout_only", 1.0)
-			_popout_mat.set_shader_parameter("debug_mode", debug_mode)
-			_popout_mat.set_shader_parameter("reveal_amount", 1.0)
-			_popout_view.material = _popout_mat
-			_popout_view.visible = (ftex != null and pztex != null) and not show_card_back
+			if is_legend and ftex != null and pztex != null:
+				_popout_view.texture = gb["albedo"] as Texture2D
+				if _popout_mat == null:
+					_popout_mat = ShaderMaterial.new()
+					_popout_mat.shader = RelightHoloShader
+				_popout_mat.set_shader_parameter("depth_tex", gb["depth"])
+				_popout_mat.set_shader_parameter("normal_tex", gb["normal"])
+				_popout_mat.set_shader_parameter("mask_tex", gb["mask"])
+				_popout_mat.set_shader_parameter("popout_zone_tex", pztex)
+				_popout_mat.set_shader_parameter("finish_tier", finish_tier)
+				_popout_mat.set_shader_parameter("depth_amp", 0.064 if showcase_mode else 0.044)
+				_popout_mat.set_shader_parameter("normal_scale", 1.30 if showcase_mode else 1.24)
+				_popout_mat.set_shader_parameter("metallic", 0.88)
+				_popout_mat.set_shader_parameter("rim_color", Vector3(ac.r, ac.g, ac.b))
+				_popout_mat.set_shader_parameter("aspect_ratio", CARD_ASPECT)
+				_popout_mat.set_shader_parameter("corner_radius", 0.036)
+				_popout_mat.set_shader_parameter("perspective_amt", 0.18 if showcase_mode else 0.12)
+				_popout_mat.set_shader_parameter("popout_only", 1.0)
+				_popout_mat.set_shader_parameter("debug_mode", debug_mode)
+				_popout_mat.set_shader_parameter("reveal_amount", 1.0)
+				_popout_view.material = _popout_mat
+				_popout_view.visible = not show_card_back
+			else:
+				_popout_view.visible = false
 		_fallback_foil.visible = false
 	else:
 		_using_holo_gbuffer = false
@@ -339,7 +346,7 @@ func _process(delta: float) -> void:
 	if _frame_view != null:
 		_frame_view.visible = _using_holo_gbuffer and (_frame_view.texture != null) and not show_card_back
 	if _popout_view != null:
-		_popout_view.visible = _using_holo_gbuffer and (_frame_view != null and _frame_view.visible) and (_popout_mat != null)
+		_popout_view.visible = _using_holo_gbuffer and card_id.begins_with("L") and (_frame_view != null and _frame_view.visible) and (_popout_mat != null)
 
 	if _using_holo_gbuffer and _holo_mat != null:
 		var tx := clampf(_hover_tilt.x + custom_light_offset.x, -1.25, 1.25)
@@ -503,7 +510,7 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 			var csz := _font_bold.get_string_size(str(eff_cost), HORIZONTAL_ALIGNMENT_CENTER, -1, f_c)
 			c.draw_string(_font_bold, gem_c + Vector2(-csz.x * 0.5, csz.y * 0.34), str(eff_cost), HORIZONTAL_ALIGNMENT_LEFT, -1, f_c, Color("#F8FFF8"))
 
-		# 3. Dynamic In-Run Tectonic Seal Jewel Chip (tucked neatly top-right of art window!)
+		# 3. Dynamic In-Run Tectonic Seal Jewel Chip (tucked cleanly inside top-right art window BELOW SR/SSR header!)
 		if seal_id != "":
 			var scol := _seal_color(seal_id)
 			var f_s := maxi(7, int(round((7.0 if seal_id.length() >= 8 else 7.8) * sc)))
@@ -511,7 +518,7 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 			var pad_x := 4.5 * sc
 			var chip_h := 12.5 * sc
 			var chip_w := ssz.x + pad_x * 2.0
-			var sp := Vector2(s.x - chip_w - 14.0 * sc, s.y * 0.172)
+			var sp := Vector2(s.x - chip_w - 14.0 * sc, s.y * 0.228)
 			c.draw_rect(Rect2(sp, Vector2(chip_w, chip_h)), Color(0.04, 0.06, 0.11, 0.90))
 			c.draw_rect(Rect2(sp, Vector2(chip_w, chip_h)), scol, false, maxf(1.0, 1.1 * sc))
 			c.draw_string(_font_bold, sp + Vector2(pad_x, chip_h * 0.76), seal_id, HORIZONTAL_ALIGNMENT_LEFT, -1, f_s, scol)
@@ -523,7 +530,7 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 			var f_lv := maxi(8, int(round(8.0 * sc)))
 			var lv_sz := _font_bold.get_string_size(lv_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_lv)
 			var lv_w := lv_sz.x + 10.0 * sc
-			var lv_y := s.y * 0.172 + (15.0 * sc if seal_id != "" else 0.0)
+			var lv_y := s.y * 0.228 + (15.0 * sc if seal_id != "" else 0.0)
 			var lp := Vector2(s.x - lv_w - 14.0 * sc, lv_y)
 			c.draw_rect(Rect2(lp, Vector2(lv_w, 13.0 * sc)), Color(0.06, 0.04, 0.12, 0.92))
 			c.draw_rect(Rect2(lp, Vector2(lv_w, 13.0 * sc)), lv_col, false, 1.0)
@@ -666,7 +673,8 @@ func _draw_card_back_face(c: CanvasItem, s: Vector2, sc: float, accent: Color) -
 	var fsz := maxi(10, int(round(13.0 * sc)))
 	var lsz := _font_bold.get_string_size(lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, fsz)
 	c.draw_string(_font_bold, ctr + Vector2(-lsz.x * 0.5, lsz.y * 0.32), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, COL_GOLD_24K)
-	var sub := "LEGENDS OF THE FAULTLINE"
+	var loc_back := _get_autoload("Loc")
+	var sub := String(loc_back.t("title_subtitle")) if loc_back != null else "LEGENDS OF THE FAULTLINE"
 	var f2 := maxi(7, int(round(7.6 * sc)))
 	var s2 := _font_reg.get_string_size(sub, HORIZONTAL_ALIGNMENT_CENTER, -1, f2)
 	c.draw_string(_font_reg, ctr + Vector2(-s2.x * 0.5, r_out + 18.0 * sc), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, f2, COL_MUTED)

@@ -9,8 +9,8 @@ var lang: String = "VI" # Default to Vietnamese for instant user playtest; 1-cli
 const STRINGS: Dictionary = {
 	# --- Title Screen ---
 	"title_kicker": {
-		"EN": "HOLO 3D TCG  •  2.5D PLY2D VOXEL SLICES  •  6x6 TECTONIC TD",
-		"VI": "THẺ BÀI HOLO 3D  •  NHÂN VẬT 2.5D PLY2D  •  CHIẾN THUẬT TRƯỢT BÀN 6x6",
+		"EN": "6×6 TECTONIC SLIDING DECKBUILDER  •  ELEMENTAL LEGENDS",
+		"VI": "CHIẾN THUẬT THẺ BÀI TRƯỢT BÀN 6×6  •  HUYỀN THOẠI NGUYÊN TỐ",
 	},
 	"title_subtitle": {
 		"EN": "LEGENDS OF THE FAULTLINE",
@@ -33,17 +33,23 @@ const STRINGS: Dictionary = {
 		"VI": "HƯỚNG DẪN CHƠI NHANH",
 	},
 	"title_pill_top": {
-		"EN": "HOLO POM+GGX CARDS  •  2.5D PLY2D LEGENDS  •  100% SINGLE-PLAYER",
-		"VI": "THẺ HOLO 3D POM+GGX  •  2.5D PLY2D  •  100% SINGLE-PLAYER KHÔNG P2W",
+		"EN": "3D HOLOGRAPHIC TCG  •  TECTONIC SLIDING TD  •  SINGLE-PLAYER CAMPAIGN",
+		"VI": "THẺ BÀI HOLO 3D  •  CHIẾN THUẬT TRƯỢT ĐỊA CHẤN  •  CHIẾN DỊCH ĐỘC LẬP",
 	},
 	"title_badge_bot": {
-		"EN": "SHIFTWARD v0.4  |  6 HOLO LEGENDS · 6 ELEMENTS  |  5 WAVES + BOSS",
-		"VI": "SHIFTWARD v0.4  |  6 HUYỀN THOẠI HOLO · 6 HỆ  |  5 ĐỢT + TRÙM",
+		"EN": "SHIFTWARD v0.4  |  6 ELEMENTAL LEGENDS  |  5 WAVES + BOSS",
+		"VI": "SHIFTWARD v0.4  |  6 HUYỀN THOẠI NGUYÊN TỐ  |  5 ĐỢT + TRÙM",
 	},
 	"title_foot": {
-		"EN": "Drag or Click-to-Target  |  V: 2.15x X-Ray  |  Space: Pause  |  Z: Undo",
-		"VI": "Kéo hoặc Bấm chọn ô  |  V: X-Ray 2.15x  |  Space: Dừng  |  Z: Hoàn tác",
+		"EN": "Drag or Click-to-Target  |  V: X-Ray  |  H: Guide  |  Space: Pause",
+		"VI": "Kéo hoặc Bấm chọn ô  |  V: X-Ray  |  H: Luật  |  Space: Dừng",
 	},
+	"btn_preview_xray": { "EN": "PREVIEW X-RAY LAYERS (V)", "VI": "XEM THỬ LỚP X-RAY (V)" },
+	"btn_preview_xray_on": { "EN": "X-RAY LAYERS: ON (V)", "VI": "LỚP X-RAY: BẬT (V)" },
+	"btn_slowmo_fmt": { "EN": "Slow-Mo: %s", "VI": "Làm Chậm: %s" },
+	"btn_sfx_fmt": { "EN": "Audio SFX: %s", "VI": "Âm Thanh SFX: %s" },
+	"btn_lang_short": { "EN": "LANG: EN", "VI": "NGÔN: VI" },
+	"btn_lang_title": { "EN": "LANG: EN", "VI": "NGÔN NGỮ: VI" },
 
 	# --- Top Bar & HUD ---
 	"hp_fmt": { "EN": "HP %d/%d", "VI": "Máu %d/%d" },
@@ -54,6 +60,17 @@ const STRINGS: Dictionary = {
 	"btn_skip_hint": { "EN": "Skip Hint", "VI": "Ẩn Gợi Ý" },
 	"btn_binder_short": { "EN": "Binder", "VI": "Bộ Thẻ" },
 	"btn_menu": { "EN": "Menu", "VI": "Menu" },
+	"btn_guide_short": { "EN": "? Field Guide (H)", "VI": "? Luật Chơi (H)" },
+	"top_xray": { "EN": "X-Ray", "VI": "X-Ray" },
+	"top_xray_on": { "EN": "X-Ray 2x", "VI": "X-Ray 2x" },
+	"top_slow": { "EN": "Slow", "VI": "Chậm" },
+	"top_slow_pause": { "EN": "Pause", "VI": "Dừng" },
+	"top_slow_off": { "EN": "Normal", "VI": "Thường" },
+	"top_shake_on": { "EN": "Shake", "VI": "Rung" },
+	"top_shake_half": { "EN": "Shk 50%", "VI": "Rung 50%" },
+	"top_shake_off": { "EN": "No Shk", "VI": "Tắt Rung" },
+	"top_sfx_on": { "EN": "SFX", "VI": "SFX" },
+	"top_sfx_off": { "EN": "Mute", "VI": "Tắt SFX" },
 	"btn_undo": { "EN": "< Undo Move (Z)", "VI": "< Hoàn Tác (Z)" },
 	"energy_fmt": { "EN": "Energy: %d / %d", "VI": "Năng Lượng: %d / %d" },
 	"shifts_fmt": { "EN": "Shifts: %d / %d", "VI": "Lượt Trượt: %d / %d" },
@@ -63,31 +80,79 @@ const STRINGS: Dictionary = {
 
 	# --- Status Pills & Tutorial Hints ---
 	"hint_1": {
-		"EN": "HINT 1/2: Drop QINGLING or VESPERA on (3,4) -> Start Wave!",
-		"VI": "GỢI Ý 1/2: Đặt QINGLING hoặc VESPERA lên (3,4) -> Bắt Đầu!",
+		"EN": "HINT 1/2: Place Legend on (3,4)",
+		"VI": "GỢI Ý 1/2: Đặt thẻ lên (3,4)",
 	},
 	"hint_2": {
-		"EN": "HINT 2/2: Drag card to Row 4 Left <> (OVERCLOCK x3!)",
-		"VI": "GỢI Ý 2/2: Kéo thẻ vào Ray Trái Hàng 4 <> (QUÁ TẢI x3!)",
+		"EN": "HINT 2/2: Drag to Row 4 <> (×3)",
+		"VI": "GỢI Ý 2/2: Kéo Ray Trái Hàng 4",
 	},
 	"status_paused": { "EN": "PAUSED (Space)", "VI": "TẠM DỪNG (Space)" },
-	"status_prep": { "EN": "PREP — Deploy, Awaken or Shift | V: X-Ray", "VI": "CHUẨN BỊ — Đặt, Thức Tỉnh, Trượt | V: X-Ray" },
-	"status_combat_fmt": { "EN": "COMBAT — %d Hostiles | Overclocks: %d", "VI": "CHIẾN ĐẤU — %d Quái | Quá Tải: %d" },
+	"status_prep": { "EN": "PREP — Deploy or Shift  |  V: X-Ray", "VI": "CHUẨN BỊ — Đặt hoặc Trượt  |  V: X-Ray" },
+	"status_combat_fmt": { "EN": "COMBAT — %d Foes | Overclocks: %d", "VI": "GIAO TRANH — %d Quái | Quá Tải: %d" },
 	"xray_banner": {
-		"EN": "2.15x VERTICAL PIXEL SLICE X-RAY MODE  [PRESS V TO EXIT]",
-		"VI": "CHẾ ĐỘ X-RAY TÁCH LỚP VOXEL 2.15x  [NHẤN V ĐỂ THOÁT]",
+		"EN": "X-RAY LAYER VIEW (2.15×)  [PRESS V TO EXIT]",
+		"VI": "CHẾ ĐỘ SOI LỚP X-RAY (2.15×)  [NHẤN V ĐỂ THOÁT]",
 	},
 
-	# --- Left Sidebar Rules & Controls ---
+	# --- Left Sidebar Synergy / Relics & Rules ---
+	"synergy_hdr": { "EN": "RELICS & TRIAD SYNERGY", "VI": "DI VẬT & HIỆP LỰC TAM HỆ" },
+	"synergy_triad_ready": { "EN": "Triad Ready — Shift 3 Elements to Overclock!", "VI": "Sẵn sàng Tam Hệ — Trượt ghép 3 Hệ để Quá Tải!" },
+	"synergy_triad_need": { "EN": "%d/3 Elements — Add different Elements for Overclock!", "VI": "%d/3 Hệ — Thêm Hệ khác để kích Quá Tải!" },
+	"synergy_relics_hdr": { "EN": "RELICS", "VI": "DI VẬT" },
+	"synergy_relics_empty": { "EN": "No Relics yet (Unlocks after Wave 3)", "VI": "Chưa có Di Vật (Mở khóa sau Đợt 3)" },
+	"synergy_none_board": { "EN": "Board empty — Deploy a Legend!", "VI": "Bàn trống — Triển khai Huyền Thoại!" },
+	"synergy_wildcard_tag": { "EN": "(Wildcard)", "VI": "(Vạn Năng)" },
 	"rules_bbcode": {
 		"EN": "[color=#2EE6D6][b]LEGENDS DUAL-CAST RULES[/b][/color]\n• [color=#FF9E2C][b][HIGH] / [PATH][/b][/color]: Deploy on Slab or Path (Vanguards block & drag foes on Shift!).\n• [color=#FFF2C2][b]AWAKEN[/b][/color]: Drop duplicate Legend -> Lv2 Holo (+35%) -> Lv3 Prism (+85%).\n• [color=#2EE6D6][b]SHIFT[/b][/color]: Drop ANY card on teal [b]Rail <>[/b] or [b]2x2 Pivot[/b].\n• [color=#FF9E2C][b]OVERCLOCK[/b][/color]: Shift into [b]3 diff Elements[/b] (AETHER = Wildcard) -> x3-6 DMG + Ult!",
-		"VI": "[color=#2EE6D6][b]LUẬT CHƠI DUAL-CAST v0.4[/b][/color]\n• [color=#FF9E2C][b][CAO] / [ĐƯỜNG][/b][/color]: Đặt trên Bệ Đá hoặc Lối Đi (Tiên Phong ghìm quái & kéo theo khi trượt!).\n• [color=#FFF2C2][b]THỨC TỈNH[/b][/color]: Thả thẻ trùng lên nhau -> Lv2 Holo (+35%) -> Lv3 Prism (+85%).\n• [color=#2EE6D6][b]TRƯỢT BÀN[/b][/color]: Kéo BẤT KỲ thẻ nào vào [b]Ray <>[/b] hoặc [b]Xoay 2x2[/b].\n• [color=#FF9E2C][b]QUÁ TẢI x3-6[/b][/color]: Trượt ghép [b]3 Hệ khác nhau[/b] (AETHER vạn năng) -> Tung Tuyệt Kỹ!",
+		"VI": "[color=#2EE6D6][b]LUẬT CHƠI DUAL-CAST[/b][/color]\n• [color=#FF9E2C][b][CAO] / [ĐƯỜNG][/b][/color]: Đặt trên Bệ Đá hoặc Lối Đi (Tiên Phong ghìm quái & kéo theo khi trượt!).\n• [color=#FFF2C2][b]THỨC TỈNH[/b][/color]: Thả thẻ trùng lên nhau -> Lv2 Holo (+35%) -> Lv3 Prism (+85%).\n• [color=#2EE6D6][b]TRƯỢT BÀN[/b][/color]: Kéo BẤT KỲ thẻ nào vào [b]Ray <>[/b] hoặc [b]Xoay 2x2[/b].\n• [color=#FF9E2C][b]QUÁ TẢI x3-6[/b][/color]: Trượt ghép [b]3 Hệ khác nhau[/b] (AETHER vạn năng) -> Tung Tuyệt Kỹ!",
 	},
 	"controls_bbcode": {
-		"EN": "[color=#94A3B8][b]CONTROLS[/b][/color]\n• [b]V[/b]: 2.15x X-Ray | [b]B[/b]: Binder\n• [b]Space[/b]: Pause | [b]1-3[/b]: Spd | [b]Z[/b]: Undo",
-		"VI": "[color=#94A3B8][b]PHÍM TẮT[/b][/color]\n• [b]V[/b]: X-Ray 2.15x | [b]B[/b]: Bộ Thẻ\n• [b]Space[/b]: Dừng | [b]1-3[/b]: Tốc độ | [b]Z[/b]: Hoàn tác",
+		"EN": "[color=#94A3B8][b]CONTROLS[/b][/color]\n• [b]V[/b]: X-Ray | [b]B[/b]: Binder | [b]H[/b]: Guide\n• [b]Space[/b]: Pause | [b]1-3[/b]: Spd | [b]Z[/b]: Undo",
+		"VI": "[color=#94A3B8][b]PHÍM TẮT[/b][/color]\n• [b]V[/b]: X-Ray | [b]B[/b]: Bộ Thẻ | [b]H[/b]: Luật\n• [b]Space[/b]: Dừng | [b]1-3[/b]: Tốc độ | [b]Z[/b]: Hoàn tác",
 	},
 	"combat_log_hdr": { "EN": "[color=#94A3B8][b]COMBAT LOG[/b][/color]", "VI": "[color=#94A3B8][b]NHẬT KÝ TRẬN ĐẤU[/b][/color]" },
+
+	# --- Combat Log Lines ---
+	"log_bastion_ready": { "EN": "[color=#FF9E2C]Bastion ready.[/color] Prep Wave 1 — deploy or shift!", "VI": "[color=#FF9E2C]Thành Lũy sẵn sàng.[/color] Chuẩn bị Đợt 1 — đặt hoặc trượt!" },
+	"log_deployed": { "EN": "[color=#FF9E2C]Deployed %s[/color] @ (%d,%d)", "VI": "[color=#FF9E2C]Đã triển khai %s[/color] @ (%d,%d)" },
+	"log_awakened": { "EN": "[color=#FFF2C2]Awakened -> Lv%d![/color]", "VI": "[color=#FFF2C2]Thức Tỉnh -> Lv%d![/color]" },
+	"log_shifted": { "EN": "[color=#2EE6D6]Shifted %s![/color]", "VI": "[color=#2EE6D6]Đã trượt %s![/color]" },
+	"log_overclock": { "EN": "[color=#FFF2C2][b]OVERCLOCK ×%.1f![/b][/color]", "VI": "[color=#FFF2C2][b]QUÁ TẢI ×%.1f![/b][/color]" },
+	"log_boss_locked": { "EN": "[color=#E63946]ROW %d LOCKED FOR 4s![/color]", "VI": "[color=#E63946]HÀNG %d BỊ KHÓA 4 GIÂY![/color]" },
+	"log_wave_start": { "EN": "[color=#FF9E2C][b]Wave %d Launched![/b][/color]", "VI": "[color=#FF9E2C][b]Đợt %d Bắt Đầu![/b][/color]" },
+	"log_undid": { "EN": "[color=#94A3B8]Undid last Prep move.[/color]", "VI": "[color=#94A3B8]Đã hoàn tác lượt vừa rồi.[/color]" },
+	"log_quick_flip": { "EN": "Shift quick-flip: %s", "VI": "Hướng xoay nhanh: %s" },
+	"log_xray_toggle": { "EN": "[color=#2EE6D6]X-Ray Layers:[/color] %s", "VI": "[color=#2EE6D6]Lớp X-Ray:[/color] %s" },
+	"log_tut_shift": { "EN": "[color=#2EE6D6]HINT:[/color] Drag ANY card to [b]Row 4 Left Rail[/b] for Overclock ×3!", "VI": "[color=#2EE6D6]GỢI Ý:[/color] Kéo BẤT KỲ thẻ nào vào [b]Ray Trái Hàng 4[/b] để Quá Tải ×3!" },
+	"log_spell_row_blast": { "EN": "[color=#FF5A1F]Faultline Flare[/color] hit %d foes!", "VI": "[color=#FF5A1F]Tia Lửa Đứt Gãy[/color] trúng %d quái!" },
+	"log_spell_cast": { "EN": "[color=#2EE6D6]Cast:[/color] %s", "VI": "[color=#2EE6D6]Đã tung:[/color] %s" },
+	"log_vanguard_drag": { "EN": "[color=#3CE8B5]Vanguard dragged %d pinned foes![/color]", "VI": "[color=#3CE8B5]Tiên Phong kéo theo %d quái![/color]" },
+	"log_retreated": { "EN": "[color=#FCA5A5]%s retreated to Discard![/color]", "VI": "[color=#FCA5A5]%s rút lui vào Bài Bỏ![/color]" },
+	"log_core_hit": { "EN": "[color=#E63946]Core hit! (-%d HP -> %d/15)[/color]", "VI": "[color=#E63946]Trúng Lõi! (-%d Máu -> %d/15)[/color]" },
+	"log_wave_prep_ready": { "EN": "[color=#FF9E2C]Wave %d Prep Ready.[/color]", "VI": "[color=#FF9E2C]Sẵn sàng chuẩn bị Đợt %d.[/color]" },
+
+	# --- World Banners & Floating Callouts ---
+	"call_boss_shattered": { "EN": "ANCHOR BRUTE SHATTERED!", "VI": "ĐÃ HẠ TRÙM MỎ NEO!" },
+	"call_overclock_ready": { "EN": "OVERCLOCK ×%.1f READY! (+45%% SHRED)", "VI": "QUÁ TẢI ×%.1f SẴN SÀNG! (+45%% PHÁ GIÁP)" },
+	"call_overclock_mult": { "EN": "OVERCLOCK ×%.1f!", "VI": "QUÁ TẢI ×%.1f!" },
+	"call_overclock_chain": { "EN": "OVERCLOCK ×%.1f! · CHAIN #%d!", "VI": "QUÁ TẢI ×%.1f! · CHUỖI #%d!" },
+	"call_shift_charge": { "EN": "+1 SHIFT CHARGE!", "VI": "+1 LƯỢT TRƯỢT!" },
+	"call_cast_prefix": { "EN": "CAST %s", "VI": "DÙNG %s" },
+	"call_merge_lv": { "EN": "AWAKEN Lv%d!", "VI": "THỨC TỈNH Lv%d!" },
+	"call_rune_suffix": { "EN": "%s RUNE!", "VI": "ẤN %s!" },
+	"call_shift_ready_free": { "EN": "SHIFT READY (0E FREE)", "VI": "TRƯỢT SẴN SÀNG (0 NL)" },
+	"call_shift_ready_heat": { "EN": "SHIFT READY (+1E HEATED)", "VI": "TRƯỢT SẴN SÀNG (+1 NL NHIỆT)" },
+	"call_shift_blocked": { "EN": "× SHIFT BLOCKED: %s", "VI": "× KHÔNG THỂ TRƯỢT: %s" },
+	"call_vanguard_drag": { "EN": "DRAGGED %d FOES!", "VI": "KÉO THEO %d QUÁI!" },
+	"call_retreated_discard": { "EN": "RETREATED -> DISCARD", "VI": "RÚT LUI -> BÀI BỎ" },
+	"call_core_hp_loss": { "EN": "-%d CORE HP", "VI": "-%d MÁU LÕI" },
+	"boss_bar_fmt": { "EN": "BOSS: ANCHOR BRUTE  %d / %d HP  (Locks Row @ 50%%)", "VI": "TRÙM: MỎ NEO  %d / %d MÁU  (Khóa Hàng @ 50%%)" },
+	"boss_slam_pill": { "EN": "ANCHOR BRUTE SLAMMING ROW %d (%.1fs)!", "VI": "TRÙM MỎ NEO SẮP KHÓA HÀNG %d (%.1fs)!" },
+	"lbl_spawn": { "EN": "SPAWN", "VI": "XUẤT PHÁT" },
+	"lbl_core_fmt": { "EN": "CORE %d/%d", "VI": "LÕI %d/%d" },
+	"wave_hdr_fmt": { "EN": "WAVE %d: %s", "VI": "ĐỢT %d: %s" },
+	"arm_short_fmt": { "EN": " | %d Arm", "VI": " | %d Giáp" },
 
 	# --- Pause Menu ---
 	"pause_title": { "EN": "TACTICAL PAUSE", "VI": "TẠM DỪNG CHIẾN THUẬT" },
@@ -115,13 +180,44 @@ const STRINGS: Dictionary = {
 		"VI": "BỘ SƯU TẬP HUYỀN THOẠI  (%d / 6 SỞ HỮU  •  %d DI SẢN 24K)",
 	},
 	"binder_sub": {
-		"EN": "100% Single-Player Ownership (0% P2W). Click any owned Legend to launch the 360° Holo 3D POM + GGX Collector Inspector!",
-		"VI": "100% Single-Player (0% P2W). Bấm vào bất kỳ Huyền Thoại nào để mở Kính Soi Thẻ Holo 3D POM + GGX 360°!",
+		"EN": "Click any Legend to inspect its 360° 3D Holo card & preview all 5 collector finishes!",
+		"VI": "Chạm bất kỳ Huyền Thoại nào để xoay ngắm 360° hiệu ứng Holo 3D & đổi 5 hạng bề mặt!",
 	},
 	"binder_back": { "EN": "CLOSE BINDER", "VI": "ĐÓNG BỘ SƯU TẬP" },
+	"binder_locked_fmt": { "EN": "LOCKED %s", "VI": "KHÓA %s" },
 	"insp_hint": {
-		"EN": "Move mouse over card to tilt 3D Parallax & GGX light. Switch Finish Tiers or Flip to inspect Card Back!",
-		"VI": "Di chuột lên thẻ để nghiêng hiệu ứng 3D POM & ánh sáng GGX. Đổi 5 hạng bề mặt hoặc lật mặt sau thẻ!",
+		"EN": "Move cursor across the card to tilt 3D depth & foil light. Switch finishes or flip to view the card back!",
+		"VI": "Di chuột lên thẻ để nghiêng ánh sáng 3D. Đổi 5 hạng bề mặt hoặc lật mặt sau thẻ!",
+	},
+	"insp_deploy_lbl": { "EN": "DEPLOY / AWAKEN:", "VI": "TRIỂN KHAI / THỨC TỈNH:" },
+	"insp_shift_lbl": { "EN": "SHIFT:", "VI": "TRƯỢT:" },
+	"insp_ult_lbl": { "EN": "OVERCLOCK ULTIMATE (%s):", "VI": "TUYỆT KỸ QUÁ TẢI (%s):" },
+	"insp_conduit_lbl": { "EN": "CONDUIT:", "VI": "LIÊN KẾT:" },
+	"insp_heirloom_lbl": { "EN": "★ 24K HEIRLOOM:", "VI": "★ DI SẢN 24K:" },
+	"insp_cost_fmt": { "EN": "Cost %dE", "VI": "Phí %d NL" },
+	"insp_stats_fmt": { "EN": "• [b]ATK:[/b] %d   |   [b]DEF:[/b] %d   |   [b]BLOCK:[/b] %d   |   [b]RANGE:[/b] %.2f", "VI": "• [b]CÔNG:[/b] %d   |   [b]THỦ:[/b] %d   |   [b]CHẶN:[/b] %d   |   [b]TẦM:[/b] %.2f" },
+	"insp_default_hdr": {
+		"EN": "[color=#FF9E2C][b]TACTICAL INSPECTOR[/b][/color]\nHover any [b]Legend Card[/b], [b]Unit[/b], or [b]Slab[/b] for stats.\nPress [color=#2EE6D6][b]V[/b][/color] (X-Ray) • [color=#E0AAFF][b]B[/b][/color] (Binder) • [color=#FF9E2C][b]H[/b][/color] (Guide)\n\n",
+		"VI": "[color=#FF9E2C][b]KÍNH SOI CHIẾN THUẬT[/b][/color]\nDi chuột lên [b]Thẻ Bài[/b], [b]Nhân Vật[/b] hoặc [b]Ô Đá[/b].\nNhấn [color=#2EE6D6][b]V[/b][/color] (X-Ray) • [color=#E0AAFF][b]B[/b][/color] (Bộ Thẻ) • [color=#FF9E2C][b]H[/b][/color] (Luật)\n\n",
+	},
+	"insp_cell_spawn": { "EN": "SPAWN RIFT", "VI": "CỔNG QUÁI" },
+	"insp_cell_core": { "EN": "CORE CITADEL", "VI": "LÕI THÀNH LŨY" },
+	"insp_cell_anchor": { "EN": "ANCHOR KEYSTONE", "VI": "TRỤ NEO CỐ ĐỊNH" },
+	"insp_cell_foundation": { "EN": "FOUNDATION SLAB", "VI": "BỆ ĐÁ CAO" },
+	"insp_cell_path": { "EN": "PATH SLAB", "VI": "LỐI ĐI ĐÁ" },
+	"insp_rune_oil": { "EN": "OIL (+35% PYRO)", "VI": "DẦU (+35% HỎA)" },
+	"insp_rune_haste": { "EN": "HASTE (+28% Spd)", "VI": "GIA TỐC (+28% Tốc)" },
+	"insp_rune_none": { "EN": "None", "VI": "Không" },
+	"insp_heat_cool": { "EN": "COOL (0E)", "VI": "NGUỘI (0 NL)" },
+	"insp_heat_hot": { "EN": "HEATED (+1E)", "VI": "NÓNG (+1 NL)" },
+	"insp_heat_over": { "EN": "OVERHEATED (+2E)", "VI": "QUÁ NHIỆT (+2 NL)" },
+	"insp_cell_body": {
+		"EN": "[color=#2EE6D6][b]%s (%d, %d)[/b][/color]\n• Slab Rune: [b]%s[/b]\n• Row %d Thermal State: [b]%s[/b]\n\n",
+		"VI": "[color=#2EE6D6][b]%s (%d, %d)[/b][/color]\n• Ấn Ô Đá: [b]%s[/b]\n• Nhiệt Hàng %d: [b]%s[/b]\n\n",
+	},
+	"insp_tower_body": {
+		"EN": "[color=%s][b]%s (Lv%d)[/b][/color]  [%s]\n%s• Base DMG: [b]%.1f[/b] | Rate: [b]%.2f/s[/b] | Range: [b]%.1f[/b]\n• Active Conduits: [color=#2EE6D6][b]%d[/b][/color] (+%d%% DMG)\n• Lifetime DMG: [b]%d[/b]\n\n[color=#FFD599]%s[/color]\n[color=#7BF5EA]Conduit: %s[/color]",
+		"VI": "[color=%s][b]%s (Lv%d)[/b][/color]  [%s]\n%s• ST Cơ Bản: [b]%.1f[/b] | Tốc: [b]%.2f/s[/b] | Tầm: [b]%.1f[/b]\n• Liên Kết: [color=#2EE6D6][b]%d[/b][/color] (+%d%% ST)\n• Tổng ST: [b]%d[/b]\n\n[color=#FFD599]%s[/color]\n[color=#7BF5EA]Liên Kết: %s[/color]",
 	},
 	"btn_flip_card": { "EN": "FLIP FRONT / BACK", "VI": "LẬT MẶT TRƯỚC / SAU" },
 	"btn_back_binder": { "EN": "< BACK TO BINDER", "VI": "< QUAY LẠI BỘ SƯU TẬP" },
@@ -147,7 +243,19 @@ const STRINGS: Dictionary = {
 		"VI": "ĐÃ KHẮC THẺ DI SẢN VÀNG 24K VÀO BỘ SƯU TẬP! Lá thẻ này sẽ xuất hiện trong Gói Booster các ván sau!",
 	},
 	"btn_play_again": { "EN": "PLAY AGAIN (NEW SEED)", "VI": "CHƠI VÁN MỚI" },
-	"btn_copy_json": { "EN": "COPY TELEMETRY JSON", "VI": "SAO CHÉP CHỈ SỐ JSON" },
+	"btn_copy_json": { "EN": "COPY REPORT", "VI": "SAO CHÉP BÁO CÁO" },
+	"summary_hdr": { "EN": "CAMPAIGN SUMMARY", "VI": "TỔNG KẾT CHIẾN DỊCH" },
+	"summary_core": { "EN": "Core HP", "VI": "Máu Lõi" },
+	"summary_wave": { "EN": "Wave", "VI": "Đợt" },
+	"summary_kills": { "EN": "Kills", "VI": "Hạ Gục" },
+	"summary_deploys": { "EN": "Deploys: [b]%d[/b] (%d Awaken)", "VI": "Triển Khai: [b]%d[/b] (%d Thức Tỉnh)" },
+	"summary_shifts": { "EN": "Shifts: [b]%d[/b] ([color=#2EE6D6][b]%.1f%%[/b][/color])", "VI": "Trượt Bàn: [b]%d[/b] ([color=#2EE6D6][b]%.1f%%[/b][/color])" },
+	"summary_overclocks": { "EN": "Overclocks", "VI": "Quá Tải" },
+	"summary_blocks": { "EN": "Blocks", "VI": "Chặn Quái" },
+	"summary_drags": { "EN": "Dragged Foes", "VI": "Kéo Quái" },
+	"summary_time": { "EN": "Time", "VI": "Thời Gian" },
+	"heirloom_badge_short": { "EN": "24K HEIRLOOM", "VI": "DI SẢN 24K" },
+	"dmg_fmt_k": { "EN": "%s · %.1fk DMG", "VI": "%s · %.1fk ST" },
 
 	# --- Card Badges & Slot Tags ---
 	"slot_high": { "EN": "HIGH", "VI": "CAO" },
@@ -218,13 +326,81 @@ const SEAL_DESC: Dictionary = {
 	"BLOODFORGE": { "EN": "BLOODFORGE (+20% ATK)", "VI": "HUYẾT RÈN (+20% Công)" },
 }
 
+const WAVE_VI: Dictionary = {
+	"1": { "title": "Đợt Đột Phá Đầu", "summary": "10 Bọ Đá — Làm quen Triển Khai & Trượt Địa Chấn" },
+	"2": { "title": "Cơn Lốc Tàn Tro", "summary": "10 Bọ Đá + 8 Tốc Hỏa — Làm chậm & Đổi hướng!" },
+	"3": { "title": "Tiên Phong Sắt Đá", "summary": "10 Bọ Đá + 5 Khôi Lỗi Giáp + 6 Tốc Hỏa — Quá Tải phá giáp!" },
+	"4": { "title": "Đứt Gãy Công Thành", "summary": "14 Tốc Hỏa + 8 Khôi Lỗi + 12 Bọ Đá — Phải trượt liên tục!" },
+	"5": { "title": "TRÙM: Mỏ Neo Khổng Lồ", "summary": "14 Bọ Đá + 10 Tốc Hỏa + 5 Khôi Lỗi + TRÙM (Khóa 1 hàng @ 50% Máu!)" },
+}
+
+const RELIC_VI: Dictionary = {
+	"R01": {
+		"name": "Mỡ Địa Chấn",
+		"short": "+1 Trượt",
+		"desc": "Bắt đầu mỗi đợt với +1 Lượt Trượt (2 -> 3).",
+	},
+	"R02": {
+		"name": "Tụ Hổ Phách",
+		"short": "+24 Xung",
+		"desc": "Mỗi lần [Quá Tải] phát xung +24 ST lên quái quanh đó & thưởng +6 Vàng.",
+	},
+	"R03": {
+		"name": "Đá Cộng Hưởng",
+		"short": "+25% LK",
+		"desc": "Hiệu ứng Liên Kết tăng từ +15% lên +25% ST cho mỗi Huyền Thoại khác Hệ đứng cạnh.",
+	},
+}
+
 const LEGEND_VI: Dictionary = {
-	"L01": { "title": "Huyết Long Kiếm Vũ", "build": "[ĐƯỜNG] Chặn 2 quái, chém lan +4 Thiêu Đốt & đốt hàng [Nhiệt].", "shift": "Trượt Hàng (+14 ST & +3 Thiêu Đốt toàn hàng).", "ult": "BÙNG NỔ HỎA LONG" },
-	"L02": { "title": "Hắc Long Vương Hậu", "build": "[CAO] Sét chuỗi vực thẳm (+3 mục tiêu, mạnh hơn với quái Chậm).", "shift": "Trượt Hàng (Gây [Sốc Điện] 2.8s toàn hàng).", "ult": "HÀNG RÀO LÔI ĐIỆN" },
-	"L03": { "title": "Ngọc Long Xạ Thủ", "build": "[CAO] Súng song nòng phá -4.5 Giáp mỗi phát (âm tới -35 Giáp!).", "shift": "Trượt Hàng (Phá -8 Giáp quái dọc hàng).", "ult": "ĐẠI HỒNG THỦY AXIT" },
-	"L04": { "title": "Thanh Long Kiếm Sư", "build": "[CAO] Phi kiếm băng diện rộng (Làm Chậm 35%). Tuyệt kỹ Đóng Băng.", "shift": "Xoay 2x2 90° (Làm Chậm quái lân cận 2.8s).", "ult": "BĂNG PHONG TUYỆT ĐỐI" },
-	"L05": { "title": "Chủ Nhân Khóa Gương", "build": "[ĐƯỜNG] Chặn 2 quái, phản 14 ST Gương & kéo quái khi trượt!", "shift": "Xoay 2x2 90° (0 Nhiệt + Hồi 35% Máu Tiên Phong).", "ult": "KHÓA GƯƠNG ĐỊA CHẤN" },
-	"L06": { "title": "Nhật Thực Hắc Diện", "build": "[CAO] Hệ Vạn Năng ghép mọi Quá Tải! x1.35 Liên Kết.", "shift": "Trượt Hàng HOẶC Xoay 2x2 (0 Nhiệt).", "ult": "KỲ DỊ NHẬT THỰC" },
+	"L01": {
+		"title": "Huyết Long Kiếm Vũ",
+		"build": "[ĐƯỜNG] Chặn 2 quái, chém lan +4 Thiêu Đốt & đốt hàng [Nhiệt].",
+		"shift": "Trượt Hàng (+14 ST & +3 Thiêu Đốt toàn hàng).",
+		"ult": "BÙNG NỔ HỎA LONG",
+		"desc": "Chặn 2 quái trên lối đi & kéo theo khi trượt bàn. Chém lan lửa rồng (+4 Thiêu Đốt). Tuyệt kỹ: Kích nổ toàn bộ Thiêu Đốt trong tầm.",
+		"conduit": "+3 Thiêu Đốt & +15% ST cho đồng đội cạnh; hàng Nóng thiêu đốt kẻ địch.",
+	},
+	"L02": {
+		"title": "Hắc Long Vương Hậu",
+		"build": "[CAO] Sét chuỗi vực thẳm (+3 mục tiêu, mạnh hơn với quái Chậm).",
+		"shift": "Trượt Hàng (Gây [Sốc Điện] 2.8s toàn hàng).",
+		"ult": "HÀNG RÀO LÔI ĐIỆN",
+		"desc": "Sét chuỗi vực thẳm nảy +3 mục tiêu (thêm sát thương lên quái Chậm). Tuyệt kỹ: Nối hàng rào sét giữa Tam Hệ & gây Sốc Điện 3s.",
+		"conduit": "+1 Sét Lan & +15% ST cho Huyền Thoại đứng cạnh.",
+	},
+	"L03": {
+		"title": "Ngọc Long Xạ Thủ",
+		"build": "[CAO] Súng song nòng phá -4.5 Giáp mỗi phát (âm tới -35 Giáp!).",
+		"shift": "Trượt Hàng (Phá -8 Giáp quái dọc hàng).",
+		"ult": "ĐẠI HỒNG THỦY AXIT",
+		"desc": "Xạ kích ray ngọc kép bào giáp xuống dưới 0. Tuyệt kỹ: Đại Hồng Thủy Axit bào -12 Giáp diện rộng & nổ Ăn Mòn.",
+		"conduit": "Phá -4.5 Giáp mỗi đòn (âm tới -35 Giáp = +52.5% ST!).",
+	},
+	"L04": {
+		"title": "Thanh Long Kiếm Sư",
+		"build": "[CAO] Phi kiếm băng diện rộng (Làm Chậm 35%). Tuyệt kỹ Đóng Băng.",
+		"shift": "Xoay 2x2 90° (Làm Chậm quái lân cận 2.8s).",
+		"ult": "BĂNG PHONG TUYỆT ĐỐI",
+		"desc": "Mưa phi kiếm băng diện rộng gây Làm Chậm 35%. Tuyệt kỹ: Đóng băng toàn bộ kẻ địch trong tầm 1.5s.",
+		"conduit": "+15% ST lên mục tiêu bị Làm Chậm & +15% ST cho đồng đội cạnh.",
+	},
+	"L05": {
+		"title": "Chủ Nhân Khóa Gương",
+		"build": "[ĐƯỜNG] Chặn 2 quái, phản 14 ST Gương & kéo quái khi trượt!",
+		"shift": "Xoay 2x2 90° (0 Nhiệt + Hồi 35% Máu Tiên Phong).",
+		"ult": "KHÓA GƯƠNG ĐỊA CHẤN",
+		"desc": "Chặn 2 quái trên lối đi, phản 14 ST Gương & kéo quái theo khi trượt! Tuyệt kỹ: Kéo Gương, Choáng 1.2s & Hồi Máu.",
+		"conduit": "+25% Xuyên Giáp cho đồng đội [CAO] cạnh; phản 14 ST Gương.",
+	},
+	"L06": {
+		"title": "Nhật Thực Hắc Diện",
+		"build": "[CAO] Hệ Vạn Năng ghép mọi Quá Tải! x1.35 Liên Kết.",
+		"shift": "Trượt Hàng HOẶC Xoay 2x2 (0 Nhiệt).",
+		"ult": "KỲ DỊ NHẬT THỰC",
+		"desc": "Lưỡi hái hư không xuyên thấu. Hệ Vạn Năng cho mọi Quá Tải Tam Hệ. Tuyệt kỹ: Hố Đen kéo lùi quái 1.2 ô & gây Sát Thương Chuẩn.",
+		"conduit": "Hệ Vạn Năng Tam Hệ, khuếch đại x1.35 Liên Kết & +1.0s thời gian Quá Tải.",
+	},
 	"C05": { "name": "Tia Lửa Đứt Gãy", "build": "Nổ toàn hàng 30 ST. Rút 1 thẻ nếu đang [Quá Tải].", "shift": "Trượt Hàng (Không tăng [Nhiệt])." },
 	"C06": { "name": "Sóng Địa Chấn", "build": "Nhận +1 Lượt Trượt và +1 Năng Lượng.", "shift": "Xoay 2x2 90° (Không tăng [Nhiệt])." },
 	"C07": { "name": "Xung Kích Liên Kết", "build": "Kéo dài [Quá Tải] +2.5s & giật 24 ST quanh cụm.", "shift": "Trượt Hàng (Gây [Sốc Điện] 3s)." },
@@ -294,6 +470,55 @@ func legend_ult_name(lid: String, fallback: String) -> String:
 	if lang == "VI" and LEGEND_VI.has(lid) and (LEGEND_VI[lid] as Dictionary).has("ult"):
 		return String(LEGEND_VI[lid]["ult"])
 	return fallback.replace("_", " ")
+
+
+func legend_desc(ldef: Dictionary) -> String:
+	var lid := String(ldef.get("id", ldef.get("def_id", "")))
+	if lang == "VI" and LEGEND_VI.has(lid) and (LEGEND_VI[lid] as Dictionary).has("desc"):
+		return String(LEGEND_VI[lid]["desc"])
+	return String(ldef.get("desc", ""))
+
+
+func legend_conduit_desc(ldef: Dictionary) -> String:
+	var lid := String(ldef.get("id", ldef.get("def_id", "")))
+	if lang == "VI" and LEGEND_VI.has(lid) and (LEGEND_VI[lid] as Dictionary).has("conduit"):
+		return String(LEGEND_VI[lid]["conduit"])
+	return String(ldef.get("conduit_desc", ""))
+
+
+func wave_title(wdef: Dictionary) -> String:
+	var wkey := str(int(wdef.get("wave", 0)))
+	if lang == "VI" and WAVE_VI.has(wkey):
+		return String(WAVE_VI[wkey]["title"])
+	return String(wdef.get("title", "Wave %s" % wkey))
+
+
+func wave_summary(wdef: Dictionary) -> String:
+	var wkey := str(int(wdef.get("wave", 0)))
+	if lang == "VI" and WAVE_VI.has(wkey):
+		return String(WAVE_VI[wkey]["summary"])
+	return String(wdef.get("intent_summary", ""))
+
+
+func relic_name(rdef: Dictionary) -> String:
+	var rid := String(rdef.get("id", ""))
+	if lang == "VI" and RELIC_VI.has(rid):
+		return String(RELIC_VI[rid]["name"])
+	return String(rdef.get("name", rid))
+
+
+func relic_short(rdef: Dictionary) -> String:
+	var rid := String(rdef.get("id", ""))
+	if lang == "VI" and RELIC_VI.has(rid):
+		return String(RELIC_VI[rid]["short"])
+	return String(rdef.get("short", ""))
+
+
+func relic_desc(rdef: Dictionary) -> String:
+	var rid := String(rdef.get("id", ""))
+	if lang == "VI" and RELIC_VI.has(rid):
+		return String(RELIC_VI[rid]["desc"])
+	return String(rdef.get("desc", ""))
 
 
 func element_name(tag: String) -> String:

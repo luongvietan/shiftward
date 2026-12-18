@@ -110,7 +110,7 @@ ALL_6_META = [
         "element": "AETHER", "slot": "HIGH",
         "stats": [("ATK", "340"), ("DEF", "290")],
         "tagline": "WILDCARD TRIAD  •  x1.35 CONDUIT & SINGULARITY",
-        "shift": "SHIFT: ANY", "serial": "006/012",
+        "shift": "SHIFT: ANY", "serial": "006/006",
     },
 ]
 
@@ -278,17 +278,29 @@ def stamp_4x_typography(frame_rgba: Image.Image, meta: dict) -> Image.Image:
     cw_t, ch_t = (cb2 - cb0) / S, (cb3 - cb1) / S
     draw_metallic_text(work, (139.5 - cw_t * 0.52, 139.5 - ch_t * 0.54), meta["cost"], f_cost, cost_stops, shadow_offset=(2.0, 3.0))
 
-    # 2. Header Plaque: NAME, SUBTITLE, SR/SSR Stamp (y: 92..154)
-    f_name = ImageFont.truetype(FONT_REG, int(36 * S))
-    f_sub = ImageFont.truetype(FONT_REG, int(16 * S))
-    f_rar = ImageFont.truetype(FONT_BOLD, int(36 * S))
-    draw_metallic_text(work, (238, 97), meta["name"], f_name, gold_stops)
-    draw_metallic_text(work, (240, 135), meta["subtitle"], f_sub, silver_stops, shadow_offset=(1.0, 1.5))
-
+    # 2. Header Plaque: NAME, SUBTITLE, SR/SSR/SPELL/RUNE Stamp (y: 92..154)
     rar = meta["rarity"]
-    rb0, _, rb2, _ = f_rar.getbbox(rar)
+    rar_pt = 26 if len(rar) >= 4 else 36
+    f_rar = ImageFont.truetype(FONT_BOLD, int(rar_pt * S))
+    rb0, rb1, rb2, rb3 = f_rar.getbbox(rar)
     rw_t = (rb2 - rb0) / S
-    draw_metallic_text(work, (634 - rw_t, 105), rar, f_rar, ssr_stops if rar == "SSR" else gold_stops, horizontal=(rar == "SSR"))
+    rh_t = (rb3 - rb1) / S
+    rar_x = 634 - rw_t
+    draw_metallic_text(work, (rar_x, 120 - rh_t * 0.45), rar, f_rar, ssr_stops if rar == "SSR" else gold_stops, horizontal=(rar == "SSR"))
+
+    max_name_w = max(140.0, rar_x - 256.0)
+    name_pt = 36
+    f_name = ImageFont.truetype(FONT_REG, int(name_pt * S))
+    while name_pt > 20:
+        nb0, _, nb2, _ = f_name.getbbox(meta["name"])
+        if (nb2 - nb0) / S <= max_name_w:
+            break
+        name_pt -= 2
+        f_name = ImageFont.truetype(FONT_REG, int(name_pt * S))
+    f_sub = ImageFont.truetype(FONT_REG, int(16 * S))
+    name_y = 97 + (36 - name_pt) * 0.42
+    draw_metallic_text(work, (238, name_y), meta["name"], f_name, gold_stops)
+    draw_metallic_text(work, (240, 136), meta["subtitle"], f_sub, silver_stops, shadow_offset=(1.0, 1.5))
 
     # 3. Sub-Pill: ELEMENT • SLOT centered cleanly in (x: 218..400, y: 171..206)
     f_pill = ImageFont.truetype(FONT_REG, int(17 * S))

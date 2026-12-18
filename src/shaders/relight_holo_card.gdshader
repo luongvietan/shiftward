@@ -290,7 +290,7 @@ void fragment() {
 	float slope_mag = length(N.xy);
 	float bevel_mask = smoothstep(0.14, 0.68, slope_mag);
 	float ink_guard = smoothstep(0.05, 0.24, luma);
-	float hi_guard = 1.0 - smoothstep(0.79, 0.97, luma) * 0.80;
+	float hi_guard = 1.0 - smoothstep(0.60, 0.90, luma) * 0.88;
 
 	// Porcelain anime skin guard (zero greasy plastic spots on faces!)
 	float skin_hue = step(albedo.g, albedo.r) * step(albedo.b, albedo.g)
@@ -358,19 +358,19 @@ void fragment() {
 	float spec_broad = ggx_specular(N, V, L, roughness) * metal_mask;
 	float spec_sharp = ggx_specular(N, V, L, 0.082) * metal_mask * bevel_mask * 0.62;
 	vec3 metal_tint = mix(light_color, albedo * 1.32 + vec3(0.10), 0.62);
-	vec3 spec_contrib = (spec_broad * 0.38 + spec_sharp * 0.48) * metal_tint * ndl * shadow * atten * light_power;
-	shaded += min(spec_contrib, vec3(0.48)) * ink_guard * hi_guard * spec_safety;
+	vec3 spec_contrib = (spec_broad * 0.34 + spec_sharp * 0.40) * metal_tint * ndl * shadow * atten * light_power;
+	shaded += min(spec_contrib, vec3(0.36)) * ink_guard * hi_guard * spec_safety;
 
 	// 3. Sculpted Hero Silhouette Fresnel Rim Light (crisp rim hugging Main Hero — Vespera benchmark!)
 	shaded += rim_color * fresnel * mask * (0.26 + 0.74 * bevel_mask) * (0.30 + 0.70 * rim_align)
-	        * min(light_power, 1.65) * 0.31 * hi_guard * spec_safety;
+	        * min(light_power, 1.50) * 0.28 * hi_guard * spec_safety;
 
 	// 4. Spot-UV Chromatic Crystal Dispersion on vivid glowing gems, eyes, flames & weapons
 	float spot_uv = smoothstep(0.44, 0.80, sat) * smoothstep(0.30, 0.86, luma) * mask * (1.0 - skin_guard);
 	if (spot_uv > 0.01) {
 		vec3 prism_glint = holo_spectrum(phase + 0.22);
 		float crystal_catch = pow(ndh, 15.0) * (0.32 + 0.68 * angle_wake);
-		shaded += mix(vec3(1.0), prism_glint, 0.65) * crystal_catch * spot_uv * 0.36 * hi_guard;
+		shaded += mix(vec3(1.0), prism_glint, 0.68) * crystal_catch * spot_uv * 0.24 * hi_guard;
 	}
 
 	// 5. Collector Holographic Finish Tiers (0=PBR, 1=ETCH, 2=COSMOS, 3=PRISM, 4=24K GOLD!)
@@ -398,7 +398,7 @@ void fragment() {
 		} else if (finish_tier == 3) {
 			// 3 = SSR Prism Diffraction (360-deg rainbow ribbons + crisp gold filigree & armor glints!)
 			vec3 rainbow = holo_spectrum(phase + TIME * 0.08);
-			rainbow = mix(vec3(dot(rainbow, vec3(0.333))), rainbow, 1.26);
+			rainbow = mix(vec3(dot(rainbow, vec3(0.333))), rainbow, 1.32);
 			float bg_ribbon = bg_zone * (beam1 + beam2) * 0.68;
 			float hero_bevel = mask * bevel_mask * (pow(ndh, 9.5) * 1.08 + fresnel * 0.46) * (0.38 + 0.62 * metal_mask);
 			vec3 tint_mix = mix(vec3(1.0), albedo * 1.35 + vec3(0.20), 0.34);
@@ -406,24 +406,24 @@ void fragment() {
 		} else if (finish_tier == 4) {
 			// 4 = 24K Gilded Heirloom Gold (anisotropic brushed liquid gold!)
 			float brushed = 0.90 + 0.10 * sin((pom_uv.x * 112.0 - pom_uv.y * 64.0) + N.x * 8.0);
-			vec3 gold = mix(vec3(1.0, 0.78, 0.24), vec3(1.0, 0.97, 0.78), pow(ndh, 5.0));
+			vec3 gold = mix(vec3(1.0, 0.76, 0.20), vec3(1.0, 0.94, 0.68), pow(ndh, 5.5));
 			float gold_zone = bg_zone * 0.48 + mask * (0.24 + 0.76 * bevel_mask) * 0.94;
 			foil_glow = gold * ((beam1 * 0.68 + pow(ndh, 8.5) * 1.06) * brushed + fresnel * bevel_mask * 0.40) * gold_zone;
 			// Warm 24K heirloom gold bath on high-luma highlights
-			shaded = mix(shaded, shaded * vec3(1.12, 0.98, 0.72), 0.24);
+			shaded = mix(shaded, shaded * vec3(1.10, 0.96, 0.68), 0.22);
 		}
 
-		shaded += foil_glow * foil_strength * (0.10 + 0.90 * angle_wake) * 0.68 * ink_guard * hi_guard * spec_safety;
+		shaded += foil_glow * foil_strength * (0.10 + 0.90 * angle_wake) * 0.50 * ink_guard * hi_guard * spec_safety;
 	}
 
 	// Narrow diagonal UV-varnish clear-coat glint + subtle metallic slab-edge rim catch
 	float clear_coat = exp(-pow((diag - 0.50 + tilt.x * 0.52 - tilt.y * 0.38) * 9.0, 2.0));
 	shaded += mix(vec3(1.0), holo_spectrum(tilt.x + base_uv.y), foil_strength * 0.26) * clear_coat * angle_wake * 0.14 * hi_guard;
 
-	// Saturation-preserving highlight roll-off shoulder above 0.86 (zero washed-out chalk!)
+	// Saturation-preserving highlight roll-off shoulder above 0.80 (zero washed-out chalk!)
 	shaded = max(vec3(0.0), shaded);
-	vec3 hi_peak = max(shaded - vec3(0.86), vec3(0.0));
-	shaded = min(shaded, vec3(0.86)) + hi_peak / (1.0 + hi_peak * 2.4);
+	vec3 hi_peak = max(shaded - vec3(0.80), vec3(0.0));
+	shaded = min(shaded, vec3(0.80)) + hi_peak / (1.0 + hi_peak * 3.0);
 
 	// 2D -> 3D Awakening Scanline Wave (pure frameless character art — static vector frame sits cleanly on top!)
 	float diag_coord = base_uv.x * 0.55 + base_uv.y * 0.45;
@@ -432,7 +432,9 @@ void fragment() {
 	float scan_glow = (wave_pos > -0.35 && wave_pos < 1.45) ? exp(-pow((diag_coord - wave_pos) * 26.0, 2.0)) * rev : 0.0;
 
 	vec3 final_col = mix(flat_2d, shaded, local_rev);
-	final_col += mix(vec3(0.45, 0.92, 1.0), vec3(1.0, 0.88, 0.55), 0.45) * scan_glow * 0.92;
+	final_col += mix(vec3(0.45, 0.92, 1.0), vec3(1.0, 0.88, 0.55), 0.45) * scan_glow * 0.34 * hi_guard;
+	vec3 post_peak = max(final_col - vec3(0.84), vec3(0.0));
+	final_col = min(final_col, vec3(0.84)) + post_peak / (1.0 + post_peak * 2.8);
 
 	// Mode 1: Live 2D (left) | 3D Relit Holo (right) Split Compare with sweeping divider line!
 	if (debug_mode == 1) {

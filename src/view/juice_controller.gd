@@ -125,13 +125,53 @@ func record_overclock_streak(pos: Vector2, mult: float) -> void:
 		return
 	_overclock_streak += 1
 	_overclock_streak_timer = OVERCLOCK_STREAK_WINDOW_SEC
-	var label := "OVERCLOCK ×%.1f!" % mult
+	var loc_n := CardWidget._get_autoload("Loc")
+	var label := ""
 	if _overclock_streak >= 2:
-		label = "OVERCLOCK ×%.1f! · CHAIN #%d!" % [mult, _overclock_streak]
+		label = String(loc_n.tf("call_overclock_chain", [mult, _overclock_streak])) if loc_n != null else ("OVERCLOCK ×%.1f! · CHAIN #%d!" % [mult, _overclock_streak])
+	else:
+		label = String(loc_n.tf("call_overclock_mult", [mult])) if loc_n != null else ("OVERCLOCK ×%.1f!" % mult)
 	var col := ShiftwardTheme.COL_BRASS if reduce_flashing else ShiftwardTheme.COL_AMBER_LIGHT
-	spawn_popup(pos, label, col, 1.55, 48.0, 1.35)
-	if not _popups.is_empty():
-		_popups[_popups.size() - 1]["pop_back"] = true
+	spawn_big_callout(pos, label, col, 1.45, 36.0, 1.35, true)
+
+
+func spawn_big_callout(pos: Vector2, text: String, color: Color, scale_val: float = 1.25, rise: float = 34.0, life: float = 1.35, pop_back: bool = false) -> void:
+	## Spawns a prominent center/world callout banner while auto-staggering vertically
+	## so simultaneous Boss Warnings, Boss Shattered, and Overclock banners NEVER overlap!
+	if _popups.size() > 70:
+		_popups.pop_front()
+	var target_x := clampf(pos.x, 260.0, 1020.0)
+	var base_y := clampf(pos.y, 128.0, 320.0)
+	var chosen_y := base_y
+	var offsets := [0.0, 38.0, -38.0, 76.0, -76.0, 114.0, -114.0]
+	for off in offsets:
+		var cand_y := clampf(base_y + float(off), 128.0, 320.0)
+		var collides := false
+		for p in _popups:
+			if not bool(p.get("is_big", false)) and float(p.get("scale", 1.0)) < 1.15:
+				continue
+			var ppos: Vector2 = Vector2(p["pos"])
+			if absf(ppos.x - target_x) > 460.0:
+				continue
+			var pt := clampf(float(p["age"]) / maxf(0.01, float(p["life"])), 0.0, 1.0)
+			var p_cur_y := ppos.y - float(p["rise"]) * (1.0 - pow(1.0 - pt, 2.5))
+			if absf(cand_y - ppos.y) < 34.0 or absf(cand_y - p_cur_y) < 34.0:
+				collides = true
+				break
+		if not collides:
+			chosen_y = cand_y
+			break
+	_popups.append({
+		"pos": Vector2(target_x, chosen_y),
+		"text": text,
+		"color": color,
+		"scale": scale_val,
+		"rise": rise,
+		"age": 0.0,
+		"life": life,
+		"pop_back": pop_back,
+		"is_big": true,
+	})
 
 
 func reset_all() -> void:
@@ -181,6 +221,7 @@ func spawn_popup(pos: Vector2, text: String, color: Color, scale_val: float = 1.
 		"age": 0.0,
 		"life": life,
 		"pop_back": false,
+		"is_big": scale_val >= 1.2,
 	})
 
 

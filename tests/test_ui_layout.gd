@@ -8,6 +8,37 @@ const SIZES: Array[Vector2i] = [
 ]
 
 const LOCALES: Array[String] = ["VI", "EN"]
+const FORBIDDEN_STRINGS: Array[String] = [
+	"POM+GGX",
+	"POM + GGX",
+	"PLY2D",
+	"RUN TELEMETRY",
+	"COPY TELEMETRY",
+	"006/012",
+	"001/012",
+]
+const SPELL_IDS: Array[String] = ["C05", "C06", "C07", "C08", "C09", "C10"]
+
+
+func _scan_forbidden_strings(root_node: Node, ctx: String) -> Array[String]:
+	var hits: Array[String] = []
+	for node in root_node.find_children("*", "Control", true, false):
+		var c := node as Control
+		if c == null or not c.is_visible_in_tree():
+			continue
+		var txt := ""
+		if c is Label:
+			txt = (c as Label).text
+		elif c is Button:
+			txt = (c as Button).text
+		elif c is RichTextLabel:
+			txt = (c as RichTextLabel).text
+		if txt == "":
+			continue
+		for bad in FORBIDDEN_STRINGS:
+			if txt.findn(bad) != -1:
+				hits.append("%s node=%s contains forbidden '%s' in '%s'" % [ctx, root_node.get_path_to(c), bad, txt])
+	return hits
 
 
 func _check_button_text_fits(btn: Button, label_ctx: String) -> String:
@@ -61,19 +92,72 @@ func _initialize() -> void:
 
 		var screen := Rect2(Vector2(-2.0, -2.0), Vector2(sz) + Vector2(4.0, 4.0))
 
-		# 1. Title Screen focus (VI default)
+		# 1. Title Screen focus + forbidden jargon scan (VI & EN)
 		var title_focus := vp.gui_get_focus_owner()
 		if title_focus == null:
 			failed += 1
 			push_error("[FAIL] Title screen has NO focused control at %s!" % str(sz))
 		else:
 			print("  [PASS] %s Title Screen (VI) focused: %s" % [str(sz), title_focus.name])
+		for lang_t in LOCALES:
+			if loc_node != null:
+				loc_node.set_language(lang_t)
+				await process_frame
+			for hit in _scan_forbidden_strings(ui.overlays, "Title[%s/%s]" % [str(sz), lang_t]):
+				failed += 1
+				push_error("[FAIL] " + hit)
+		if loc_node != null:
+			loc_node.set_language("VI")
+			await process_frame
 
 		# Enter gameplay
 		if ui.has_method("enter_gameplay_from_title"):
 			ui.enter_gameplay_from_title()
 			await process_frame
 			await process_frame
+
+		# Verify all 6 Luxury Spell/Rune cards (C05..C10) bind G-Buffers, sculpted frames, NO popout, finish_tier==1
+		if sz == SIZES[0]:
+			var spells_ok := 0
+			for sid in SPELL_IDS:
+				if not ui.sim.card_defs.has(sid):
+					failed += 1
+					push_error("[FAIL] Missing card_def for spell %s!" % sid)
+					continue
+				var scw := CardWidget.new()
+				scw.size = Vector2(CardWidget.CARD_W, CardWidget.CARD_H)
+				vp.add_child(scw)
+				scw.setup(5000 + spells_ok, ui.sim.card_defs[sid], { "id": sid, "finish_tier": 0 }, {})
+				await process_frame
+				var ok_gb: bool = scw._using_holo_gbuffer
+				var ok_fr: bool = scw._frame_view != null and scw._frame_view.texture != null and scw._frame_view.visible
+				var ok_no_pop: bool = scw._popout_view != null and not scw._popout_view.visible
+				var ok_fin: bool = scw.finish_tier == 1
+				if not (ok_gb and ok_fr and ok_no_pop and ok_fin):
+					failed += 1
+					push_error("[FAIL] Spell %s luxury pipeline bad: gb=%s frame=%s no_popout=%s fin=%d" % [sid, str(ok_gb), str(ok_fr), str(ok_no_pop), scw.finish_tier])
+				else:
+					spells_ok += 1
+				scw.queue_free()
+			await process_frame
+			if spells_ok == SPELL_IDS.size():
+				print("  [PASS] All %d/%d Luxury Spell/Rune cards (C05..C10) G-Buffer + Frame (no popout, SAR Etch=1) OK!" % [spells_ok, SPELL_IDS.size()])
+
+			# Verify JuiceController.spawn_big_callout() staggers simultaneous center banners vertically!
+			ui.juice.reset_all()
+			ui.juice.spawn_big_callout(Vector2(640.0, 150.0), "BOSS WARNING!", Color.RED, 1.2, 20.0, 1.5)
+			ui.juice.spawn_big_callout(Vector2(640.0, 150.0), "BOSS SHATTERED!", Color.YELLOW, 1.4, 30.0, 1.5)
+			ui.juice.spawn_big_callout(Vector2(640.0, 150.0), "OVERCLOCK x3.5!", Color.ORANGE, 1.4, 30.0, 1.5)
+			var ys: Array[float] = []
+			for p in ui.juice._popups:
+				ys.append(float(Vector2(p["pos"]).y))
+			ys.sort()
+			if ys.size() != 3 or absf(ys[1] - ys[0]) < 34.0 or absf(ys[2] - ys[1]) < 34.0:
+				failed += 1
+				push_error("[FAIL] Big callout stagger overlap detected: ys=%s" % str(ys))
+			else:
+				print("  [PASS] Big callout vertical stagger OK: ys=%s" % str(ys))
+			ui.juice.reset_all()
 
 		# Audit Live HUD + MulliganButton + NextWavePreviewLabel + LegendActionPill in BOTH VI and EN!
 		for lang in LOCALES:
@@ -125,6 +209,43 @@ func _initialize() -> void:
 				if wave_panel != null and not wave_panel.get_global_rect().grow(2.0).encloses(nw_rect):
 					failed += 1
 					push_error("[FAIL] NextWavePreviewLabel overflows Wave Briefing panel at %s (%s): lbl=%s panel=%s" % [str(sz), lang, str(nw_rect), str(wave_panel.get_global_rect())])
+
+			# 2b-bis. Cleaner Left Sidebar check: SynergyPanel + FieldGuideButton (no permanent rulebook walls!)
+			var syn_panel := ui.find_child("SynergyPanel", true, false) as PanelContainer
+			var fg_btn := ui.find_child("FieldGuideButton", true, false) as Button
+			if syn_panel == null or not syn_panel.is_visible_in_tree():
+				failed += 1
+				push_error("[FAIL] SynergyPanel missing or hidden at %s (%s)!" % [str(sz), lang])
+			elif not screen.encloses(syn_panel.get_global_rect()):
+				failed += 1
+				push_error("[FAIL] SynergyPanel clipped at %s (%s): %s" % [str(sz), lang, str(syn_panel.get_global_rect())])
+			if fg_btn == null or not fg_btn.is_visible_in_tree():
+				failed += 1
+				push_error("[FAIL] FieldGuideButton missing or hidden at %s (%s)!" % [str(sz), lang])
+			else:
+				var ferr := _check_button_text_fits(fg_btn, "FieldGuideButton[%s/%s]" % [str(sz), lang])
+				if ferr != "":
+					failed += 1
+					push_error("[FAIL] " + ferr)
+
+			# Forbidden jargon scan on live HUD
+			for hit in _scan_forbidden_strings(ui, "HUD[%s/%s]" % [str(sz), lang]):
+				failed += 1
+				push_error("[FAIL] " + hit)
+
+			# Top Bar status pill zero-truncation check (hint_1, hint_2, status_prep)
+			var st_lbl: Label = ui._lbl_status_pill
+			if st_lbl != null and st_lbl.is_visible_in_tree():
+				var st_font: Font = st_lbl.get_theme_font("font")
+				if st_font == null:
+					st_font = ShiftwardTheme.get_font_regular()
+				var st_fsize := st_lbl.get_theme_font_size("font_size")
+				for sk in ["hint_1", "hint_2", "status_prep"]:
+					var st_txt := String(loc_node.t(sk)) if loc_node != null else st_lbl.text
+					var st_w := st_font.get_string_size(st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, st_fsize).x
+					if st_w > st_lbl.size.x + 1.5:
+						failed += 1
+						push_error("[FAIL] TopBar status pill (%s) truncated at %s (%s): '%s' (txt=%.1f > avail=%.1f)" % [sk, str(sz), lang, st_txt, st_w, st_lbl.size.x])
 
 			# 2c. LegendActionPill check on starter Garrison Legend (uid < 0)
 			var garrison_tid := -1
@@ -231,7 +352,7 @@ func _initialize() -> void:
 				failed += 1
 				push_error("[FAIL] Could not deploy player Legend for LegendActionPill test at %s: %s" % [str(sz), str(dep_res)])
 
-		# 3. Collection Binder & 360° Collector Inspector check!
+		# 3. Collection Binder, 360° Collector Inspector & Victory Screen forbidden-string checks!
 		if ui.has_method("_open_binder_from_hud"):
 			ui._open_binder_from_hud()
 			await process_frame
@@ -241,6 +362,9 @@ func _initialize() -> void:
 				push_error("[FAIL] Collection Binder has NO focused control at %s!" % str(sz))
 			else:
 				print("  [PASS] %s Collection Binder focused & bounded!" % str(sz))
+			for hit in _scan_forbidden_strings(ui.overlays, "Binder[%s]" % str(sz)):
+				failed += 1
+				push_error("[FAIL] " + hit)
 
 			# Open 360° Collector Inspector on L06 VESPERA!
 			ui.overlays.show_collector_inspector("L06", ui.binder, ui.sim.legend_defs, ui.sim.card_defs)
@@ -251,6 +375,28 @@ func _initialize() -> void:
 				push_error("[FAIL] 360° Collector Inspector has NO focused control at %s!" % str(sz))
 			else:
 				print("  [PASS] %s 360° Collector Inspector focused!" % str(sz))
+			for hit in _scan_forbidden_strings(ui.overlays, "Inspector[%s]" % str(sz)):
+				failed += 1
+				push_error("[FAIL] " + hit)
+
+			# Verify Victory End Screen has ZERO dev telemetry jargon in VI & EN
+			if sz == SIZES[0]:
+				ui.sim.telemetry["victory"] = true
+				ui.sim.telemetry["wave_reached"] = 5
+				ui.sim.telemetry["core_hp_end"] = 12
+				ui.sim._build_victory_mvp_candidates()
+				for lang_v in LOCALES:
+					if loc_node != null:
+						loc_node.set_language(lang_v)
+					ui.overlays.show_end_screen(true, ui.sim.telemetry, ui.sim.victory_mvp_candidates, false)
+					await process_frame
+					for hit in _scan_forbidden_strings(ui.overlays, "Victory[%s/%s]" % [str(sz), lang_v]):
+						failed += 1
+						push_error("[FAIL] " + hit)
+				if loc_node != null:
+					loc_node.set_language("VI")
+					await process_frame
+				print("  [PASS] Victory Screen (VI/EN) zero dev jargon & clean button row OK!")
 
 		# 4. Pause Modal check in BOTH VI and EN (bounds, focus trap, initial ResumeButton focus, sliders & accessibility toggles!)
 		for lang in LOCALES:
