@@ -65,8 +65,8 @@ ALL_6_META = [
         "stats": [("ATK", "195"), ("DEF", "300"), ("BLK", "2")],
         "tagline": "VANGUARD  •  WYRMFLAME CLEAVE +4 BURN",
         "shift": "SHIFT: ROW", "serial": "001/006",
-        # Art framing inside y=170..757 window (in 832x1248 space: crop starts at x=50, y=104)
-        "win_fit_w": 640, "win_cx": 418, "win_cy": 588,
+        # Generous scale so crimson dragon coils, horns & tail burst boldly over the sculpted gold rails!
+        "win_fit_w": 738, "win_cx": 416, "win_cy": 576,
     },
     {
         "id": "L02", "filename": "L02_morrigan_holo_card.png", "cost": "2",
@@ -75,7 +75,7 @@ ALL_6_META = [
         "stats": [("ATK", "285"), ("DEF", "190")],
         "tagline": "ARCHON  •  CHAIN LIGHTNING +3 BOUNCES",
         "shift": "SHIFT: ROW", "serial": "002/006",
-        "win_fit_w": 605, "win_cx": 416, "win_cy": 565,
+        "win_fit_w": 706, "win_cx": 416, "win_cy": 546,
     },
     {
         "id": "L03", "filename": "L03_qingling_holo_card.png", "cost": "1",
@@ -84,7 +84,7 @@ ALL_6_META = [
         "stats": [("ATK", "175"), ("DEF", "120")],
         "tagline": "MARKSMAN  •  SHREDS ARMOR TO -35",
         "shift": "SHIFT: ROW", "serial": "003/006",
-        "win_fit_w": 655, "win_cx": 415, "win_cy": 578,
+        "win_fit_w": 748, "win_cx": 415, "win_cy": 574,
     },
     {
         "id": "L04", "filename": "L04_lingxia_holo_card.png", "cost": "2",
@@ -93,7 +93,7 @@ ALL_6_META = [
         "stats": [("ATK", "245"), ("DEF", "210")],
         "tagline": "SOVEREIGN  •  35% AOE SLOW + FREEZE ULT",
         "shift": "SHIFT: 2X2", "serial": "004/006",
-        "win_fit_w": 655, "win_cx": 418, "win_cy": 576,
+        "win_fit_w": 748, "win_cx": 420, "win_cy": 568,
     },
     {
         "id": "L05", "filename": "L05_rosalyn_holo_card.png", "cost": "1",
@@ -102,7 +102,7 @@ ALL_6_META = [
         "stats": [("ATK", "165"), ("DEF", "320"), ("BLK", "2")],
         "tagline": "VANGUARD  •  MIRROR THORNS + DRAG ON SHIFT",
         "shift": "SHIFT: 2X2", "serial": "005/006",
-        "win_fit_w": 625, "win_cx": 416, "win_cy": 578,
+        "win_fit_w": 724, "win_cx": 416, "win_cy": 558,
     },
     {
         "id": "L06", "filename": "L06_vespera_holo_card.png", "cost": "2",
@@ -391,8 +391,101 @@ def run_process_gbuffer(lid: str, slab_im: Image.Image, depth_u8: np.ndarray, no
             cp.unlink()
 
 
-def build_centered_frameless_art_L01_L05(cfg: dict, meta: dict) -> Image.Image:
-    """Re-center pure frameless character art cleanly inside the Nano Banana frame's y=170..757 window."""
+def build_frame_break_zone(base_alpha: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """
+    Build the shared 3D Frame-Break Safe Zone map (`frame_break_zone.png`):
+      - R channel (`break_zone`): 1.0 on the sculpted gold side rails, upper-right trim under SR/SSR,
+        and bottom octagonal divider bezel above ATK/DEF (plus a 14px soft bleed into the open window
+        so Layer-3 joins Layer-1 with ZERO seam at any POM tilt!). Strictly 0.0 on ALL text/numbers!
+      - G channel (`frame_solid`): exact Nano Banana 3 sculpted frame opacity so real-time drop shadows
+        fall ONLY on solid gold frame metal (never floating in the open window!).
+    """
+    yy, xx = np.mgrid[0:CH, 0:CW].astype(np.float32)
+
+    # 1. Start from the solid sculpted frame dilated 14px inward into the open window (zero-seam overlap)
+    frame_bin = (base_alpha > 0.12).astype(np.uint8)
+    frame_dil = cv2.dilate(frame_bin, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (29, 29)), iterations=1).astype(np.float32)
+    frame_overlap = cv2.GaussianBlur(frame_dil, (0, 0), 5.5)
+
+    # 2. Strict Text & Bottom-Center Bezel Protection:
+    #    - Allow FULL dramatic pop-out on LEFT gold rail, RIGHT gold rail, UPPER-RIGHT trim under SR/SSR,
+    #      and BOTH angled lower-left / lower-right corners!
+    #    - Keep bottom-center horizontal gold divider directly above `ATK | DEF` razor-clean (zero blurry fade across legs!).
+    safe_top = np.clip((yy - 160.0) / 12.0, 0.0, 1.0)
+    # Side wings (x < 178 or x > 554) can reach cleanly down to y=774 (over angled gold corners);
+    # center body (x in [210..522]) stops cleanly behind the horizontal gold divider at y=734!
+    side_factor = np.maximum(
+        np.clip((196.0 - xx) / 36.0, 0.0, 1.0),
+        np.clip((xx - 536.0) / 36.0, 0.0, 1.0),
+    )
+    bot_limit_y = 732.0 + side_factor * 46.0  # 732 in center -> 778 on left/right rails & angled corners!
+    safe_bot = np.clip((bot_limit_y - yy) / 12.0, 0.0, 1.0)
+    safe_x = np.clip((xx - 10.0) / 10.0, 0.0, 1.0) * np.clip((CW - 10.0 - xx) / 10.0, 0.0, 1.0)
+
+    # Protect Hex Cost Gem (top-left x < 216, y < 220)
+    d_gem = np.hypot((xx - 139.0) / 86.0, (yy - 141.0) / 84.0)
+    safe_gem = np.clip((d_gem - 0.96) / 0.14, 0.0, 1.0)
+
+    # Protect Sub-Pill plaque (`ELEMENT • SLOT`, x: 204..416, y: 164..216)
+    pill_box = ((xx >= 200.0) & (xx <= 420.0) & (yy >= 162.0) & (yy <= 218.0)).astype(np.float32)
+    safe_pill = 1.0 - np.clip(cv2.GaussianBlur(pill_box, (0, 0), 6.0) * 1.35, 0.0, 1.0)
+
+    break_zone = np.clip(frame_overlap * safe_top * safe_bot * safe_x * safe_gem * safe_pill, 0.0, 1.0)
+    frame_solid = np.clip(base_alpha, 0.0, 1.0)
+    return break_zone, frame_solid
+
+
+def build_popout_rgba(slab_im: Image.Image, subj_mask_01: np.ndarray, break_zone: np.ndarray, frame_solid: np.ndarray) -> Image.Image:
+    """
+    Build crisp per-Legend RGBA pop-out cutout (`L0X_popout.png`) for Web `<relight-card>` Layer 3
+    and clean 2D showcase composites. Uses crisp subject alpha thresholded to exclude faint outer fog
+    while keeping razor-sharp dragon claws, weapons, wings, ribbons, and scythes breaking out over gold!
+    """
+    rgb = np.array(slab_im.convert("RGB"), dtype=np.float32)
+    # Crisp foreground threshold (removes faint atmospheric mist so gold filigree stays clean around limbs!)
+    subj_crisp = np.clip((subj_mask_01 - 0.30) / 0.42, 0.0, 1.0)
+    # Only keep pixels that actually cross onto or right beside the gold frame (zero full-body double-draw)
+    pop_a = np.clip(subj_crisp * break_zone, 0.0, 1.0)
+    # Clean stray sub-pixel specks (< 4% alpha)
+    pop_a = np.where(pop_a < 0.04, 0.0, pop_a)
+
+    # Subtle bright specular edge polish on popped-out silhouette for crisp pop against dark gold!
+    edge = np.clip(cv2.Laplacian(pop_a, cv2.CV_32F), -1.0, 1.0)
+    rim_boost = np.clip(-edge * 0.35, 0.0, 0.18) * frame_solid
+    rgb_out = np.clip(rgb + rim_boost[..., None] * 180.0, 0, 255).astype(np.uint8)
+    rgba = np.dstack([rgb_out, np.clip(pop_a * 255.0, 0, 255).astype(np.uint8)])
+    return Image.fromarray(rgba, "RGBA")
+
+
+def composite_card_with_popout(
+    art_im: Image.Image,
+    frame_rgba: Image.Image,
+    popout_rgba: Image.Image,
+    frame_solid: np.ndarray,
+) -> Image.Image:
+    """Composite 3-layer static preview: Layer 1 Art -> Layer 2 Sculpted Frame -> Cast Shadow -> Layer 3 Pop-Out."""
+    comp = art_im.convert("RGBA")
+    comp.alpha_composite(frame_rgba)
+
+    # Soft cast drop-shadow falling STRICTLY onto solid gold frame beneath the popped-out character parts!
+    pop_arr = np.array(popout_rgba, dtype=np.float32)
+    pop_a = pop_arr[..., 3] / 255.0
+    sh = np.zeros_like(pop_a)
+    dx, dy = 8, 10
+    sh[dy:, dx:] = pop_a[:-dy, :-dx]
+    sh = cv2.GaussianBlur(sh, (0, 0), 7.5) * frame_solid * 0.68
+    sh_rgba = np.zeros((CH, CW, 4), dtype=np.uint8)
+    sh_rgba[..., 0] = 6
+    sh_rgba[..., 1] = 4
+    sh_rgba[..., 2] = 10
+    sh_rgba[..., 3] = np.clip(sh * 255.0, 0, 255).astype(np.uint8)
+    comp.alpha_composite(Image.fromarray(sh_rgba, "RGBA"))
+    comp.alpha_composite(popout_rgba)
+    return comp.convert("RGB")
+
+
+def build_centered_frameless_art_L01_L05(cfg: dict, meta: dict) -> tuple[Image.Image, np.ndarray]:
+    """Scale & center pure frameless character art so iconic dragons/wings/weapons burst cleanly over the frame!"""
     lid = cfg["id"]
     bg_full = b5.paint_dark_elemental_backdrop(cfg["element"], cfg["seed"]).astype(np.float32)
     art_rgb, art_a = b5.key_white_background(cfg)
@@ -446,22 +539,22 @@ def build_centered_frameless_art_L01_L05(cfg: dict, meta: dict) -> Image.Image:
     slab_luma_s = cv2.GaussianBlur(slab_luma, (0, 0), 1.2)
     depth_01 = (1.0 - c_mask) * (0.06 + 0.18 * slab_luma_s) + c_mask * (0.38 + 0.56 * c_vol)
     run_process_gbuffer(lid, slab_im, np.clip(depth_01 * 255.0, 0, 255).astype(np.uint8), np.clip(c_norm, 0, 255).astype(np.uint8), np.clip(c_mask * 255.0, 0, 255).astype(np.uint8))
-    return slab_im
+    return slab_im, c_mask
 
 
-def build_centered_frameless_art_L06() -> Image.Image:
-    """Fit SSR VESPERA's genuine Nano Banana 3 frameless portrait cleanly into the y=170..757 window!"""
+def build_centered_frameless_art_L06() -> tuple[Image.Image, np.ndarray]:
+    """Scale SSR VESPERA heroically so her crescent scythe & mantle slice boldly over BOTH gold rails & bottom divider!"""
     alb_src = Image.open(BACKUP_PORTRAIT_DIR / "L06_albedo.png").convert("RGB")
     dep_src = Image.open(BACKUP_PORTRAIT_DIR / "L06_depth.png").convert("L")
     nrm_src = Image.open(BACKUP_PORTRAIT_DIR / "L06_normal.png").convert("RGB")
     msk_src = Image.open(BACKUP_PORTRAIT_DIR / "L06_mask.png").convert("L")
 
-    # Place 512x768 -> 620x930 centered at y=490 so her head, black eclipse & scythe frame heroically inside y=170..757!
+    # Place 512x768 -> 698x1047 at y=-46: face heroically framed, full crescent scythe curve visible & left blade slashes over left gold rail!
     def place_in_slab(im: Image.Image, fill) -> Image.Image:
-        nw, nh = 610, 915
+        nw, nh = 698, 1047
         r = im.resize((nw, nh), Image.Resampling.LANCZOS)
         canvas = Image.new(im.mode, (CW, CH), fill)
-        canvas.paste(r, ((CW - nw) // 2, 118))
+        canvas.paste(r, ((CW - nw) // 2, -46))
         return canvas
 
     slab_im = place_in_slab(alb_src, (10, 8, 16))
@@ -469,7 +562,7 @@ def build_centered_frameless_art_L06() -> Image.Image:
     nrm_u8 = np.array(place_in_slab(nrm_src, (128, 128, 255)), dtype=np.uint8)
     msk_u8 = np.array(place_in_slab(msk_src, 0), dtype=np.uint8)
     run_process_gbuffer("L06", slab_im, dep_u8, nrm_u8, msk_u8)
-    return slab_im
+    return slab_im, msk_u8.astype(np.float32) / 255.0
 
 
 def main() -> None:
@@ -484,19 +577,29 @@ def main() -> None:
         shutil.copy2(NANO_FRAME_SRC, master_copy)
 
     base_rgb, base_alpha, _ = prepare_keyed_nano_master(master_copy)
+    break_zone, frame_solid = build_frame_break_zone(base_alpha)
+    zone_rgb = np.dstack([
+        np.clip(break_zone * 255.0, 0, 255).astype(np.uint8),
+        np.clip(frame_solid * 255.0, 0, 255).astype(np.uint8),
+        np.zeros((CH, CW), dtype=np.uint8),
+    ])
+    Image.fromarray(zone_rgb, "RGB").save(GODOT_FRAME_DIR / "frame_break_zone.png")
+    print(f"[SAVED] {GODOT_FRAME_DIR / 'frame_break_zone.png'} (shared 3D frame-break safe zone)")
+
     cfg_map = {c["id"]: c for c in b5.NEW_LEGENDS}
     showcase_cards = []
 
     frames_only = "--frames-only" in sys.argv
     for meta in ALL_6_META:
         lid = meta["id"]
-        # 1. Layer 1: Centered Frameless Character Art + 2x2 G-Buffer
+        # 1. Layer 1: Generously Scaled Frameless Character Art + 2x2 G-Buffer
         if frames_only:
             art_im = Image.open(WORK_DIR / lid / "hi_res_art.png").convert("RGB")
+            subj_mask = np.array(Image.open(GODOT_GBUF_DIR / f"{lid}_mask.png").convert("L").resize((CW, CH), Image.Resampling.LANCZOS), dtype=np.float32) / 255.0
         elif lid == "L06":
-            art_im = build_centered_frameless_art_L06()
+            art_im, subj_mask = build_centered_frameless_art_L06()
         else:
-            art_im = build_centered_frameless_art_L01_L05(cfg_map[lid], meta)
+            art_im, subj_mask = build_centered_frameless_art_L01_L05(cfg_map[lid], meta)
 
         # 2. Layer 2: Nano Banana 3 Sculpted Frame + Elemental Crystal Tint + Razor-Sharp Code-Gen Text!
         elem_frame = tint_sculpted_frame_for_element(base_rgb, base_alpha, meta["element"])
@@ -504,16 +607,19 @@ def main() -> None:
         final_frame.save(GODOT_FRAME_DIR / f"{lid}_frame.png")
         final_frame.save(WEB_FRAME_DIR / f"{lid}_frame.png")
 
-        # 3. Clean 2-layer composited preview for vault thumbnails & showcase poster
-        comp = art_im.convert("RGBA")
-        comp.alpha_composite(final_frame)
-        comp_rgb = comp.convert("RGB")
+        # 3. Layer 3: Crisp Frame-Break Pop-Out Cutout for Web `<relight-card>` & 3-layer showcase preview!
+        popout_im = build_popout_rgba(art_im, subj_mask, break_zone, frame_solid)
+        popout_im.save(WEB_FRAME_DIR / f"{lid}_popout.png")
+        pop_pct = float(np.mean(np.array(popout_im)[..., 3] > 64) * 100.0)
+
+        # 4. Clean 3-layer composited preview (Art -> Frame -> Cast Shadow -> Pop-Out!)
+        comp_rgb = composite_card_with_popout(art_im, final_frame, popout_im, frame_solid)
         comp_rgb.save(WEB_CARDS_DIR / f"{lid.lower()}_holo.webp", "WEBP", quality=94, method=5)
         studio = Image.new("RGB", (832, 1248), (6, 8, 14))
         studio.paste(comp_rgb, (50, 104))
         studio.save(HOLO_DIR / meta["filename"])
         showcase_cards.append(comp_rgb)
-        print(f"[OK] {lid} {meta['name']}: Nano Banana 3 sculpted frame + code-gen text + centered 3D art")
+        print(f"[OK] {lid} {meta['name']}: 3-Layer Frame-Break Pop-Out ({pop_pct:.2f}% over gold frame!)")
 
     # Build 3x2 Showcase Poster
     cw_p, ch_p, pad = 366, 520, 24
@@ -522,7 +628,7 @@ def main() -> None:
     poster = Image.new("RGB", (pw, ph), (8, 10, 16))
     pd = ImageDraw.Draw(poster)
     f_hdr = ImageFont.truetype(FONT_BOLD, 21)
-    hdr = "SHIFTWARD v0.4 — NANO BANANA 3 SCULPTED FRAMES + CODE-GEN STATS + FRAMELESS 3D HOLO"
+    hdr = "SHIFTWARD v0.4 — 3D FRAME-BREAK POP-OUT + NANO BANANA 3 SCULPTED FRAMES"
     tw = pd.textlength(hdr, font=f_hdr)
     pd.text(((pw - tw) * 0.5, 18), hdr, fill=(242, 218, 152), font=f_hdr)
     for idx, cim in enumerate(showcase_cards):

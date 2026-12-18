@@ -17,6 +17,7 @@ shader_type canvas_item;
 uniform sampler2D depth_tex : filter_linear, repeat_disable;
 uniform sampler2D normal_tex : filter_linear, repeat_disable;
 uniform sampler2D mask_tex : filter_linear, repeat_disable;
+uniform sampler2D popout_zone_tex : filter_linear, repeat_disable;
 
 uniform vec2 tilt = vec2(0.0, 0.0);               // Normalized card tilt (-1.25 .. 1.25)
 uniform vec2 light_pos_xy = vec2(0.42, -0.45);    // Dynamic spotlight XY in tangent space
@@ -36,6 +37,7 @@ uniform float wave_pos = -0.5;                    // Awakening scanline sweep (-
 uniform float aspect_ratio = 0.7045;              // Physical card slab aspect (512 / 727)
 uniform float corner_radius = 0.036;              // Anti-aliased rounded TCG slab corner radius
 uniform float perspective_amt = 0.16;             // Synchronized 3D planar mouse-tilt radians (matches card_frame_foil!)
+uniform float popout_only = 0.0;                  // 0 = Layer 1 base art, 1 = Layer 3 3D frame-break pop-out + cast shadow!
 uniform int debug_mode = 0;                       // 0=Final 3D, 1=2D|3D Compare Split, 2=Clay Sculpt Relight
 
 // Exact 3D planar card perspective projection (1:1 lockstep with card_frame_foil.gdshader!)
@@ -240,6 +242,15 @@ void fragment() {
 		discard;
 	}
 
+	// Fast early-out for Layer-3 3D Frame-Break Pop-Out (renders ONLY in safe side rails & angled corners!)
+	vec2 pz = vec2(0.0);
+	if (popout_only > 0.5) {
+		pz = texture(popout_zone_tex, base_uv).rg;
+		if (pz.x < 0.004) {
+			discard;
+		}
+	}
+
 	float rev = clamp(reveal_amount, 0.0, 1.0);
 	float eff_depth = depth_amp * (finish_tier == 3 ? 1.24 : 1.0) * rev;
 
@@ -302,7 +313,19 @@ void fragment() {
 		          + vec3(1.0, 0.96, 0.90) * (clay_spec_b * 0.52 + clay_spec_s * 0.42) * ndl * shadow * atten
 		          + rim_color * fresnel * (0.30 + 0.70 * rim_align) * (0.35 + 0.65 * mask) * 0.38;
 		clay = clay / (clay + vec3(0.68));
-		COLOR = vec4(pow(clamp(clay, 0.0, 1.0), vec3(0.95)), alb_sample.a * COLOR.a * slab_alpha);
+		vec3 clay_out = pow(clamp(clay, 0.0, 1.0), vec3(0.95));
+		if (popout_only > 0.5) {
+			float pop_subj = smoothstep(0.30, 0.72, mask);
+			vec2 sh_uv = clamp(pom_uv + vec2(-0.013 - tilt.x * 0.014, -0.011 + tilt.y * 0.014), vec2(0.002), vec2(0.998));
+			float sh_subj = smoothstep(0.28, 0.70, texture(mask_tex, sh_uv).r);
+			float cast_sh = sh_subj * pz.y * pz.x * 0.64;
+			float pop_a = pop_subj * pz.x;
+			float out_a = clamp(pop_a + cast_sh * (1.0 - pop_a), 0.0, 1.0);
+			vec3 out_rgb = mix(vec3(0.02, 0.01, 0.04), clay_out, clamp(pop_a / max(out_a, 0.001), 0.0, 1.0));
+			COLOR = vec4(out_rgb, out_a * COLOR.a * slab_alpha);
+		} else {
+			COLOR = vec4(clay_out, alb_sample.a * COLOR.a * slab_alpha);
+		}
 	} else {
 		vec3 H = normalize(V + L);
 	float ndh = max(dot(N, H), 0.0);
@@ -418,6 +441,19 @@ void fragment() {
 		final_col = mix(final_col, vec3(0.95, 0.98, 1.0), line_m * 0.92);
 	}
 
-		COLOR = vec4(clamp(final_col, 0.0, 1.0), alb_sample.a * COLOR.a * slab_alpha);
+		vec3 final_rgb = clamp(final_col, 0.0, 1.0);
+		if (popout_only > 0.5) {
+			// Layer-3 3D Frame-Break Pop-Out: full matching POM + GGX + 5-Tier Holo + dynamic cast drop-shadow onto gold frame!
+			float pop_subj = smoothstep(0.30, 0.72, mask);
+			vec2 sh_uv = clamp(pom_uv + vec2(-0.013 - tilt.x * 0.014, -0.011 + tilt.y * 0.014), vec2(0.002), vec2(0.998));
+			float sh_subj = smoothstep(0.28, 0.70, texture(mask_tex, sh_uv).r);
+			float cast_sh = sh_subj * pz.y * pz.x * 0.66;
+			float pop_a = pop_subj * pz.x;
+			float out_a = clamp(pop_a + cast_sh * (1.0 - pop_a), 0.0, 1.0);
+			vec3 out_rgb = mix(vec3(0.02, 0.01, 0.04), final_rgb, clamp(pop_a / max(out_a, 0.001), 0.0, 1.0));
+			COLOR = vec4(out_rgb, out_a * COLOR.a * slab_alpha);
+		} else {
+			COLOR = vec4(final_rgb, alb_sample.a * COLOR.a * slab_alpha);
+		}
 	}
 }

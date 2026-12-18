@@ -63,8 +63,10 @@ var _hover_tilt: Vector2 = Vector2.ZERO
 
 var _art_view: TextureRect
 var _frame_view: TextureRect
+var _popout_view: TextureRect
 var _holo_mat: ShaderMaterial
 var _frame_mat: ShaderMaterial
+var _popout_mat: ShaderMaterial
 var _using_holo_gbuffer: bool = false
 var _fallback_foil: ColorRect
 var _fallback_mat: ShaderMaterial
@@ -99,7 +101,7 @@ func _ready() -> void:
 	_art_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	add_child(_art_view)
 
-	# 2. Layer 2 (Top): Sculpted Nano Banana 3 Frame + 4x Code-Gen Text with Synchronized 3D Tilt & Gold Filigree Sparkle!
+	# 2. Layer 2 (Middle): Sculpted Nano Banana 3 Frame + 4x Code-Gen Text with Synchronized 3D Tilt & Gold Filigree Sparkle!
 	_frame_view = TextureRect.new()
 	_frame_view.name = "StaticCardFrame"
 	_frame_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -111,6 +113,16 @@ func _ready() -> void:
 	_frame_view.material = _frame_mat
 	_frame_view.visible = false
 	add_child(_frame_view)
+
+	# 3. Layer 3 (Top Pop-Out): 3D Frame-Break Character Limbs/Weapons/Dragons + Live Cast Shadow onto Gold Frame!
+	_popout_view = TextureRect.new()
+	_popout_view.name = "HoloPopOut"
+	_popout_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_popout_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_popout_view.stretch_mode = TextureRect.STRETCH_SCALE
+	_popout_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_popout_view.visible = false
+	add_child(_popout_view)
 
 	# 2. Fallback foil sheen for classic Spells/Runes (C05..C10)
 	_fallback_foil = ColorRect.new()
@@ -151,6 +163,10 @@ func _layout_art_rect() -> void:
 			_frame_view.position = Vector2.ZERO
 			_frame_view.size = size
 			_frame_view.stretch_mode = TextureRect.STRETCH_SCALE
+		if _popout_view != null:
+			_popout_view.position = Vector2.ZERO
+			_popout_view.size = size
+			_popout_view.stretch_mode = TextureRect.STRETCH_SCALE
 	else:
 		var pad := maxf(3.0, size.x * 0.025)
 		var top_y := size.y * 0.165
@@ -196,6 +212,10 @@ func set_finish_tier_live(tier: int) -> void:
 	finish_tier = clampi(tier, 0, 4)
 	if _holo_mat != null:
 		_holo_mat.set_shader_parameter("finish_tier", finish_tier)
+	if _frame_mat != null:
+		_frame_mat.set_shader_parameter("finish_tier", finish_tier)
+	if _popout_mat != null:
+		_popout_mat.set_shader_parameter("finish_tier", finish_tier)
 	if _hud_overlay != null:
 		_hud_overlay.queue_redraw()
 
@@ -204,6 +224,8 @@ func set_debug_mode_live(mode: int) -> void:
 	debug_mode = clampi(mode, 0, 2)
 	if _holo_mat != null:
 		_holo_mat.set_shader_parameter("debug_mode", debug_mode)
+	if _popout_mat != null:
+		_popout_mat.set_shader_parameter("debug_mode", debug_mode)
 
 
 func _bind_art_material() -> void:
@@ -230,11 +252,13 @@ func _bind_art_material() -> void:
 		_holo_mat.set_shader_parameter("aspect_ratio", CARD_ASPECT)
 		_holo_mat.set_shader_parameter("corner_radius", 0.036)
 		_holo_mat.set_shader_parameter("perspective_amt", 0.18 if showcase_mode else 0.12)
+		_holo_mat.set_shader_parameter("popout_only", 0.0)
 		_holo_mat.set_shader_parameter("debug_mode", debug_mode)
 		_holo_mat.set_shader_parameter("reveal_amount", 1.0)
 		_art_view.material = _holo_mat
+		var ftex := ArtRegistry.get_legend_frame(card_id)
+		var pztex := ArtRegistry.get_frame_break_zone()
 		if _frame_view != null:
-			var ftex := ArtRegistry.get_legend_frame(card_id)
 			_frame_view.texture = ftex
 			_frame_view.visible = (ftex != null) and not show_card_back
 			if _frame_mat != null:
@@ -243,12 +267,36 @@ func _bind_art_material() -> void:
 				_frame_mat.set_shader_parameter("aspect_ratio", CARD_ASPECT)
 				_frame_mat.set_shader_parameter("perspective_amt", 0.18 if showcase_mode else 0.12)
 				_frame_mat.set_shader_parameter("foil_strength", 0.88 if showcase_mode else 0.68)
+		if _popout_view != null:
+			_popout_view.texture = gb["albedo"] as Texture2D
+			if _popout_mat == null:
+				_popout_mat = ShaderMaterial.new()
+				_popout_mat.shader = RelightHoloShader
+			_popout_mat.set_shader_parameter("depth_tex", gb["depth"])
+			_popout_mat.set_shader_parameter("normal_tex", gb["normal"])
+			_popout_mat.set_shader_parameter("mask_tex", gb["mask"])
+			_popout_mat.set_shader_parameter("popout_zone_tex", pztex)
+			_popout_mat.set_shader_parameter("finish_tier", finish_tier)
+			_popout_mat.set_shader_parameter("depth_amp", 0.064 if showcase_mode else 0.044)
+			_popout_mat.set_shader_parameter("normal_scale", 1.30 if showcase_mode else 1.24)
+			_popout_mat.set_shader_parameter("metallic", 0.88)
+			_popout_mat.set_shader_parameter("rim_color", Vector3(ac.r, ac.g, ac.b))
+			_popout_mat.set_shader_parameter("aspect_ratio", CARD_ASPECT)
+			_popout_mat.set_shader_parameter("corner_radius", 0.036)
+			_popout_mat.set_shader_parameter("perspective_amt", 0.18 if showcase_mode else 0.12)
+			_popout_mat.set_shader_parameter("popout_only", 1.0)
+			_popout_mat.set_shader_parameter("debug_mode", debug_mode)
+			_popout_mat.set_shader_parameter("reveal_amount", 1.0)
+			_popout_view.material = _popout_mat
+			_popout_view.visible = (ftex != null and pztex != null) and not show_card_back
 		_fallback_foil.visible = false
 	else:
 		_using_holo_gbuffer = false
 		_art_view.material = null
 		if _frame_view != null:
 			_frame_view.visible = false
+		if _popout_view != null:
+			_popout_view.visible = false
 		_art_view.texture = ArtRegistry.get_card_art(card_def)
 		_art_view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		_art_view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -290,19 +338,22 @@ func _process(delta: float) -> void:
 		_art_view.visible = not show_card_back
 	if _frame_view != null:
 		_frame_view.visible = _using_holo_gbuffer and (_frame_view.texture != null) and not show_card_back
+	if _popout_view != null:
+		_popout_view.visible = _using_holo_gbuffer and (_frame_view != null and _frame_view.visible) and (_popout_mat != null)
 
 	if _using_holo_gbuffer and _holo_mat != null:
 		var tx := clampf(_hover_tilt.x + custom_light_offset.x, -1.25, 1.25)
 		var ty := clampf(_hover_tilt.y + custom_light_offset.y, -1.25, 1.25)
 		var p_amt := 0.20 if (showcase_mode or is_hovered or is_selected) else 0.11
 		var f_str := 0.90 if (is_hovered or is_selected or showcase_mode) else 0.65
-		# Synchronize 3D mouse-tilt & foil across BOTH Layer 1 (Character Holo) and Layer 2 (Sculpted Gold Frame)!
+		var d_amp := 0.064 if showcase_mode else 0.044
+		# Synchronize 3D mouse-tilt, POM & foil across ALL 3 Layers (Base Holo + Gold Frame + Pop-Out Break-Frame)!
 		_holo_mat.set_shader_parameter("tilt", Vector2(tx, ty))
 		_holo_mat.set_shader_parameter("light_pos_xy", Vector2(0.42 + tx * 0.55, -0.45 - ty * 0.55))
 		_holo_mat.set_shader_parameter("finish_tier", finish_tier)
 		_holo_mat.set_shader_parameter("foil_strength", f_str)
 		_holo_mat.set_shader_parameter("wave_pos", reveal_wave)
-		_holo_mat.set_shader_parameter("depth_amp", 0.064 if showcase_mode else 0.044)
+		_holo_mat.set_shader_parameter("depth_amp", d_amp)
 		_holo_mat.set_shader_parameter("perspective_amt", p_amt)
 		_holo_mat.set_shader_parameter("debug_mode", debug_mode)
 		if _frame_mat != null:
@@ -310,6 +361,15 @@ func _process(delta: float) -> void:
 			_frame_mat.set_shader_parameter("finish_tier", finish_tier)
 			_frame_mat.set_shader_parameter("foil_strength", f_str)
 			_frame_mat.set_shader_parameter("perspective_amt", p_amt)
+		if _popout_mat != null:
+			_popout_mat.set_shader_parameter("tilt", Vector2(tx, ty))
+			_popout_mat.set_shader_parameter("light_pos_xy", Vector2(0.42 + tx * 0.55, -0.45 - ty * 0.55))
+			_popout_mat.set_shader_parameter("finish_tier", finish_tier)
+			_popout_mat.set_shader_parameter("foil_strength", f_str)
+			_popout_mat.set_shader_parameter("wave_pos", reveal_wave)
+			_popout_mat.set_shader_parameter("depth_amp", d_amp)
+			_popout_mat.set_shader_parameter("perspective_amt", p_amt)
+			_popout_mat.set_shader_parameter("debug_mode", debug_mode)
 	elif _fallback_mat != null:
 		_fallback_mat.set_shader_parameter("tilt_x", _hover_tilt.x)
 		_fallback_mat.set_shader_parameter("tilt_y", _hover_tilt.y)

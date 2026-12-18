@@ -72,8 +72,13 @@ static func has_legend_gbuffer(legend_id: String) -> bool:
 
 
 static func get_legend_frame(legend_id: String) -> Texture2D:
-	## Returns the independent 4x-supersampled transparent static TCG frame PNG (zero shader effects!).
+	## Returns the Nano Banana 3 sculpted baroque frame + 4x code-gen typography overlay PNG.
 	return _load_tex_path("res://assets/art/legends/frames/%s_frame.png" % legend_id)
+
+
+static func get_frame_break_zone() -> Texture2D:
+	## Returns the shared 3D Frame-Break Safe Zone texture (R=safe popout rails/corners, G=solid frame alpha).
+	return _load_tex_path("res://assets/art/legends/frames/frame_break_zone.png")
 
 
 static func clear_gbuffer_cache() -> void:

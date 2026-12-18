@@ -18,8 +18,10 @@ var _mult_text: String = "x3.0"
 
 var _portrait: TextureRect
 var _frame_overlay: TextureRect
+var _popout_overlay: TextureRect
 var _holo_mat: ShaderMaterial
 var _frame_mat: ShaderMaterial
+var _popout_mat: ShaderMaterial
 var _font_bold: Font
 var _font_reg: Font
 
@@ -51,6 +53,16 @@ func _ready() -> void:
 	_frame_overlay.material = _frame_mat
 	add_child(_frame_overlay)
 
+	_popout_overlay = TextureRect.new()
+	_popout_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_popout_overlay.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_popout_overlay.stretch_mode = TextureRect.STRETCH_SCALE
+	_popout_overlay.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_popout_mat = ShaderMaterial.new()
+	_popout_mat.shader = RelightHoloShader
+	_popout_overlay.material = _popout_mat
+	add_child(_popout_overlay)
+
 
 func trigger_cutin(payload: Dictionary) -> void:
 	var lid := String(payload.get("legend_id", "L06"))
@@ -80,9 +92,11 @@ func trigger_cutin(payload: Dictionary) -> void:
 		_holo_mat.set_shader_parameter("aspect_ratio", CardWidget.CARD_ASPECT)
 		_holo_mat.set_shader_parameter("corner_radius", 0.036)
 		_holo_mat.set_shader_parameter("perspective_amt", 0.12)
+		_holo_mat.set_shader_parameter("popout_only", 0.0)
 		_holo_mat.set_shader_parameter("debug_mode", 0)
 		_holo_mat.set_shader_parameter("rim_color", Vector3(_accent.r, _accent.g, _accent.b))
 		var ftex := ArtRegistry.get_legend_frame(lid)
+		var pztex := ArtRegistry.get_frame_break_zone()
 		_frame_overlay.texture = ftex
 		_frame_overlay.visible = (ftex != null)
 		if _frame_mat != null:
@@ -91,9 +105,27 @@ func trigger_cutin(payload: Dictionary) -> void:
 			_frame_mat.set_shader_parameter("aspect_ratio", CardWidget.CARD_ASPECT)
 			_frame_mat.set_shader_parameter("perspective_amt", 0.12)
 			_frame_mat.set_shader_parameter("rim_color", Vector3(_accent.r, _accent.g, _accent.b))
+		_popout_overlay.texture = gb["albedo"] as Texture2D
+		_popout_overlay.visible = (ftex != null and pztex != null)
+		if _popout_mat != null:
+			_popout_mat.set_shader_parameter("depth_tex", gb["depth"])
+			_popout_mat.set_shader_parameter("normal_tex", gb["normal"])
+			_popout_mat.set_shader_parameter("mask_tex", gb["mask"])
+			_popout_mat.set_shader_parameter("popout_zone_tex", pztex)
+			_popout_mat.set_shader_parameter("finish_tier", fin)
+			_popout_mat.set_shader_parameter("depth_amp", 0.068)
+			_popout_mat.set_shader_parameter("normal_scale", 1.32)
+			_popout_mat.set_shader_parameter("foil_strength", 0.96)
+			_popout_mat.set_shader_parameter("aspect_ratio", CardWidget.CARD_ASPECT)
+			_popout_mat.set_shader_parameter("corner_radius", 0.036)
+			_popout_mat.set_shader_parameter("perspective_amt", 0.12)
+			_popout_mat.set_shader_parameter("popout_only", 1.0)
+			_popout_mat.set_shader_parameter("debug_mode", 0)
+			_popout_mat.set_shader_parameter("rim_color", Vector3(_accent.r, _accent.g, _accent.b))
 	else:
 		_portrait.visible = false
 		_frame_overlay.visible = false
+		_popout_overlay.visible = false
 
 	_active = true
 	_age = 0.0
@@ -130,9 +162,11 @@ func _update_layout_and_shader() -> void:
 	_portrait.size = Vector2(pw, ph)
 	_frame_overlay.position = _portrait.position
 	_frame_overlay.size = _portrait.size
+	_popout_overlay.position = _portrait.position
+	_popout_overlay.size = _portrait.size
 
 	if _holo_mat != null:
-		# Dramatic 3D POM + GGX specular sweep across the full Holo TCG card!
+		# Dramatic 3D POM + GGX specular sweep across all 3 layers (Art + Sculpted Frame + Break-Frame Pop-Out)!
 		var tx := lerpf(-0.98, 0.98, t)
 		var ty := sin(t * PI) * -0.38
 		_holo_mat.set_shader_parameter("tilt", Vector2(tx, ty))
@@ -140,6 +174,10 @@ func _update_layout_and_shader() -> void:
 		_holo_mat.set_shader_parameter("wave_pos", t * 1.28)
 		if _frame_mat != null:
 			_frame_mat.set_shader_parameter("tilt", Vector2(tx, ty))
+		if _popout_mat != null:
+			_popout_mat.set_shader_parameter("tilt", Vector2(tx, ty))
+			_popout_mat.set_shader_parameter("light_pos_xy", Vector2(0.42 + tx * 0.60, -0.45 - ty * 0.50))
+			_popout_mat.set_shader_parameter("wave_pos", t * 1.28)
 
 
 func _draw() -> void:
