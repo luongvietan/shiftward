@@ -54,15 +54,21 @@ var _boss_bar_pb: ProgressBar
 
 var _lbl_wave_title: Label
 var _lbl_wave_roster: RichTextLabel
+var _lbl_next_wave: Label
 var _lbl_rules: RichTextLabel
 var _lbl_controls: RichTextLabel
 var _lbl_inspector: RichTextLabel
 var _lbl_log: RichTextLabel
+var _legend_action_pill: PanelContainer
+var _lbl_legend_pill_hdr: Label
+var _btn_legend_targeting: Button
+var _btn_legend_recall: Button
 
 var _lbl_energy: Label
 var _lbl_shifts: Label
 var _lbl_piles: Label
 var _btn_undo: Button
+var _btn_mulligan: Button
 var _btn_start_wave: Button
 var _wave_pb: ProgressBar
 var _hand_layer: Control
@@ -74,7 +80,9 @@ var _speed_mult: float = 1.0
 var _paused: bool = false
 var _slowmo_setting: int = 0 # 0 = 0.25x, 1 = 0.0x Pause, 2 = 1.0x Off
 var _selected_card_uid: int = -1
+var _selected_tower_id: int = -1
 var _dragging_card_uid: int = -1
+var _decal_cooldown: float = 0.0
 var _drag_in_shift_zone: bool = false
 var _last_shift_zone_sound: bool = false
 var _shift_dir_flip: int = 1
@@ -353,6 +361,10 @@ func _build_scene_hierarchy() -> void:
 	overlays.shake_toggle_requested.connect(_toggle_shake)
 	overlays.mute_toggle_requested.connect(_toggle_mute)
 	overlays.xray_toggle_requested.connect(_toggle_xray_slices)
+	overlays.bgm_volume_changed.connect(_on_bgm_volume_changed)
+	overlays.sfx_volume_changed.connect(_on_sfx_volume_changed)
+	overlays.shake_strength_cycle_requested.connect(_cycle_shake_strength)
+	overlays.reduce_flash_toggle_requested.connect(_toggle_reduce_flashing)
 	overlay_layer.add_child(overlays)
 
 
@@ -579,9 +591,21 @@ func _build_left_sidebar() -> void:
 	_lbl_wave_roster.bbcode_enabled = true
 	_lbl_wave_roster.fit_content = true
 	_lbl_wave_roster.scroll_active = false
-	_lbl_wave_roster.custom_minimum_size = Vector2(198, 62)
+	_lbl_wave_roster.custom_minimum_size = Vector2(198, 56)
 	_lbl_wave_roster.add_theme_font_size_override("normal_font_size", 11)
 	wv.add_child(_lbl_wave_roster)
+
+	var nw_sep := HSeparator.new()
+	nw_sep.modulate = Color(1.0, 1.0, 1.0, 0.35)
+	wv.add_child(nw_sep)
+
+	_lbl_next_wave = Label.new()
+	_lbl_next_wave.name = "NextWavePreviewLabel"
+	_lbl_next_wave.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_next_wave.custom_minimum_size = Vector2(198, 28)
+	_lbl_next_wave.add_theme_color_override("font_color", Color("#94E8DF"))
+	_lbl_next_wave.add_theme_font_size_override("font_size", 10)
+	wv.add_child(_lbl_next_wave)
 	vbox.add_child(p_wave)
 
 	var p_rules := PanelContainer.new()
@@ -630,13 +654,47 @@ func _build_right_sidebar() -> void:
 	p_insp.add_child(_lbl_inspector)
 	vbox.add_child(p_insp)
 
+	# Compact Tactical Action Pill for the currently selected placed Legend (right rail above Combat Log)
+	_legend_action_pill = PanelContainer.new()
+	_legend_action_pill.name = "LegendActionPill"
+	_legend_action_pill.visible = false
+	_legend_action_pill.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.09, 0.14, 0.94), COL_AMBER, 6, 8, true))
+	var pill_vb := VBoxContainer.new()
+	pill_vb.add_theme_constant_override("separation", 5)
+	_legend_action_pill.add_child(pill_vb)
+
+	_lbl_legend_pill_hdr = Label.new()
+	_lbl_legend_pill_hdr.name = "LegendPillHeader"
+	_lbl_legend_pill_hdr.clip_text = true
+	_lbl_legend_pill_hdr.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_lbl_legend_pill_hdr.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER_LIGHT)
+	_lbl_legend_pill_hdr.add_theme_font_size_override("font_size", 11)
+	_lbl_legend_pill_hdr.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
+	pill_vb.add_child(_lbl_legend_pill_hdr)
+
+	_btn_legend_targeting = _make_hud_btn("", 196, COL_TEAL)
+	_btn_legend_targeting.name = "LegendTargetingBtn"
+	_btn_legend_targeting.custom_minimum_size = Vector2(196, 28)
+	_btn_legend_targeting.add_theme_font_size_override("font_size", 10)
+	_btn_legend_targeting.pressed.connect(_on_legend_targeting_pressed)
+	pill_vb.add_child(_btn_legend_targeting)
+
+	_btn_legend_recall = _make_hud_btn("", 196, COL_AMBER)
+	_btn_legend_recall.name = "LegendRecallBtn"
+	_btn_legend_recall.custom_minimum_size = Vector2(196, 28)
+	_btn_legend_recall.add_theme_font_size_override("font_size", 10)
+	_btn_legend_recall.pressed.connect(_on_legend_recall_pressed)
+	pill_vb.add_child(_btn_legend_recall)
+	vbox.add_child(_legend_action_pill)
+
 	var p_log := PanelContainer.new()
 	p_log.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.08, 0.12, 0.88), Color("#253045"), 6, 9))
 	p_log.custom_minimum_size = Vector2(222, 130)
 	_lbl_log = RichTextLabel.new()
 	_lbl_log.bbcode_enabled = true
 	_lbl_log.scroll_active = false
-	_lbl_log.add_theme_font_size_override("normal_font_size", 11)
+	_lbl_log.add_theme_font_size_override("normal_font_size", 10)
+	_lbl_log.add_theme_font_size_override("bold_font_size", 10)
 	p_log.add_child(_lbl_log)
 	vbox.add_child(p_log)
 
@@ -659,8 +717,8 @@ func _build_bottom_dock() -> void:
 	dock.add_child(row)
 
 	var res_panel := PanelContainer.new()
-	res_panel.custom_minimum_size = Vector2(214, 166)
-	res_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121824"), ShiftwardTheme.COL_SLATE_BORDER, 6, 10, true))
+	res_panel.custom_minimum_size = Vector2(246, 166)
+	res_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121824"), ShiftwardTheme.COL_SLATE_BORDER, 6, 8, true))
 	row.add_child(res_panel)
 
 	var rv := VBoxContainer.new()
@@ -682,9 +740,27 @@ func _build_bottom_dock() -> void:
 	_lbl_piles.add_theme_font_size_override("font_size", 11)
 	rv.add_child(_lbl_piles)
 
-	_btn_undo = _make_hud_btn("< Undo Move (Z)", 190, COL_AMBER)
+	var prep_btn_row := HBoxContainer.new()
+	prep_btn_row.add_theme_constant_override("separation", 6)
+	rv.add_child(prep_btn_row)
+
+	_btn_undo = _make_hud_btn(Loc.t("btn_undo"), 0, COL_AMBER)
+	_btn_undo.name = "UndoButton"
+	_btn_undo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_undo.custom_minimum_size = Vector2(0, 32)
+	_btn_undo.add_theme_font_size_override("font_size", 10)
+	_apply_compact_btn_margins(_btn_undo, 4)
 	_btn_undo.pressed.connect(_on_undo_pressed)
-	rv.add_child(_btn_undo)
+	prep_btn_row.add_child(_btn_undo)
+
+	_btn_mulligan = _make_hud_btn(Loc.t("btn_mulligan"), 0, COL_TEAL)
+	_btn_mulligan.name = "MulliganButton"
+	_btn_mulligan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_mulligan.custom_minimum_size = Vector2(0, 32)
+	_btn_mulligan.add_theme_font_size_override("font_size", 10)
+	_apply_compact_btn_margins(_btn_mulligan, 4)
+	_btn_mulligan.pressed.connect(_on_mulligan_pressed)
+	prep_btn_row.add_child(_btn_mulligan)
 
 	_hand_layer = Control.new()
 	_hand_layer.name = "CardHandLayer"
@@ -718,6 +794,15 @@ func _build_bottom_dock() -> void:
 	_wave_pb.custom_minimum_size = Vector2(210, 16)
 	_wave_pb.show_percentage = false
 	act_vb.add_child(_wave_pb)
+
+
+func _apply_compact_btn_margins(b: Button, horiz_pad: int) -> void:
+	for state_name in ["normal", "hover", "focus", "pressed", "disabled"]:
+		if b.has_theme_stylebox_override(state_name):
+			var sb := b.get_theme_stylebox(state_name) as StyleBoxFlat
+			if sb != null:
+				sb.content_margin_left = horiz_pad
+				sb.content_margin_right = horiz_pad
 
 
 func _set_hud_modal_locked(locked: bool) -> void:
@@ -762,11 +847,15 @@ func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 	sim = SimEngine.new()
 	sim.init_with_data(DataRegistry.get_bundle(), seed_val, binder)
 	board_diorama.sim = sim
+	board_diorama.reset_visuals()
 	board_diorama.xray_slices_enabled = false
+	juice.reset_all()
 
 	_selected_card_uid = -1
+	_select_tower(-1)
 	_dragging_card_uid = -1
 	_drag_in_shift_zone = false
+	_decal_cooldown = 0.0
 	_end_screen_shown = false
 	_paused = false
 	_sim_accum = 0.0
@@ -801,7 +890,15 @@ func _process(delta: float) -> void:
 		_tick_capture_driver(delta)
 
 	juice.update_juice(delta)
+	_decal_cooldown = maxf(0.0, _decal_cooldown - delta)
 	_world_display.position = juice.shake_offset
+	var zoom_gate := 1.0 if (juice.shake_enabled and juice.shake_strength > 0.0) else 0.0
+	var zoom_amt := juice.zoom_offset * zoom_gate
+	_world_display.pivot_offset = _world_display.size * 0.5
+	if absf(zoom_amt) <= 0.0001:
+		_world_display.scale = Vector2.ONE
+	else:
+		_world_display.scale = Vector2.ONE * (1.0 + zoom_amt)
 	_screen_overlay.position = juice.shake_offset
 	juice.position = juice.shake_offset
 
@@ -920,9 +1017,20 @@ func _consume_sim_events() -> void:
 			"legend_retreated":
 				var c_idx := int(ev["cell_idx"])
 				var sp := world_to_screen(board_diorama.cell_center_iso(c_idx, false))
+				if _selected_tower_id == int(ev.get("tower_id", -1)):
+					_select_tower(-1)
 				juice.spawn_popup(sp + Vector2(0, -34), "RETREATED -> DISCARD" if Loc.lang == "EN" else "RÚT LUI -> BÀI BỎ", Color("#FCA5A5"), 1.05, 30.0, 1.0)
 				_push_log("[color=#FCA5A5]%s retreated to Discard Pile![/color]" % String(ev["def_id"]))
 				need_hand_rebuild = true
+			"legend_recalled":
+				if _selected_tower_id == int(ev.get("tower_id", -1)):
+					_select_tower(-1)
+				need_hand_rebuild = true
+			"hand_mulliganed":
+				need_hand_rebuild = true
+			"tower_targeting_changed":
+				if _selected_tower_id == int(ev.get("tower_id", -1)):
+					_refresh_legend_action_pill()
 			"overclock_triggered":
 				var oc_cells: PackedInt32Array = ev["cells"]
 				var mult := float(ev["multiplier"])
@@ -930,30 +1038,38 @@ func _consume_sim_events() -> void:
 				var center_sum := Vector2.ZERO
 				for ci in oc_cells:
 					center_sum += board_diorama.cell_center_iso(int(ci), true)
+				var oc_screen_pos := get_viewport_rect().size * 0.5
 				if oc_cells.size() > 0:
-					var avg_s := world_to_screen(center_sum / float(oc_cells.size()))
-					juice.spawn_popup(avg_s + Vector2(0, -64), "OVERCLOCK x%.1f!" % mult, ShiftwardTheme.COL_AMBER_LIGHT, 1.55, 48.0, 1.35)
-				juice.trigger_hit_stop(0.045)
-				juice.add_trauma(0.62)
+					oc_screen_pos = world_to_screen(center_sum / float(oc_cells.size()))
+				AudioManager.duck_bgm(0.55, -7.5)
+				juice.feedback(JuiceController.FeedbackTier.LARGE, oc_screen_pos, Color(1.0, 0.85, 0.30))
+				juice.record_overclock_streak(oc_screen_pos + Vector2(0, -64), mult)
 				AudioManager.play_overclock_chime(maxi(0, oc_cells.size() - 3))
 				_push_log("[color=#FFF2C2][b]FAULTLINE OVERCLOCK x%.1f![/b][/color]" % mult)
 			"enemy_damaged":
 				var dmg := int(round(float(ev["damage"])))
 				var is_oc := bool(ev["is_overclock"])
-				var wp := board_diorama.grid_to_iso(float(ev["fx"]), float(ev["fy"]), 10.0)
+				var is_dot := bool(ev.get("is_dot", false))
+				var efx := float(ev["fx"])
+				var efy := float(ev["fy"])
+				if not is_dot and (is_oc or _decal_cooldown <= 0.0):
+					board_diorama.notify_impact_decal(efx, efy, String(ev.get("tag", "KINETIC")))
+					if not is_oc:
+						_decal_cooldown = 0.06
+				var wp := board_diorama.grid_to_iso(efx, efy, 10.0)
 				if is_oc or dmg >= 16:
 					juice.spawn_popup(world_to_screen(wp), str(dmg) + ("!" if is_oc else ""), ShiftwardTheme.COL_AMBER_LIGHT if is_oc else Color("#FFB366"), 1.2 if is_oc else 0.85, 28.0, 0.62)
 			"enemy_killed":
 				var wp := board_diorama.grid_to_iso(float(ev["fx"]), float(ev["fy"]), 4.0)
 				var sp := world_to_screen(wp)
-				var is_boss := bool(ev["is_boss"])
+				var is_boss := bool(ev.get("is_boss", false)) or str(ev.get("def_id", "")) == "anchor_brute"
 				board_diorama.spawn_physical_burst(wp, 3.0, COL_AMBER if is_boss else COL_DANGER, 22 if is_boss else 9, 44.0, 48.0, 0, 0.60)
 				board_diorama.spawn_fire_light(wp, 72.0 if is_boss else 36.0, 3.0 if is_boss else 1.2, 0.65)
 				if is_boss:
 					board_diorama.spawn_wind_eye(wp, 110.0, 1.35, 1.1)
 					board_diorama.spawn_pixel_ring(wp, COL_AMBER, 68.0, 0.65)
-					juice.trigger_hit_stop(0.08)
-					juice.add_trauma(0.75)
+					juice.feedback(JuiceController.FeedbackTier.LARGE, sp, COL_AMBER)
+					AudioManager.duck_bgm(0.75, -8.5)
 					juice.spawn_popup(sp + Vector2(0, -48), "ANCHOR BRUTE SHATTERED!", ShiftwardTheme.COL_AMBER_LIGHT, 1.5, 48.0, 1.5)
 				if bool(ev.get("gained_shift", false)):
 					juice.spawn_popup(Vector2(120, 540), "+1 SHIFT CHARGE!", COL_TEAL, 1.15, 30.0, 1.1)
@@ -969,9 +1085,15 @@ func _consume_sim_events() -> void:
 				need_hand_rebuild = true
 			"boss_slam_telegraph":
 				var r := int(ev["row"])
-				juice.add_trauma(0.35)
+				var dur := float(ev.get("duration", 2.0))
+				board_diorama.notify_boss_slam_telegraph(r, dur)
+				AudioManager.duck_bgm(0.65, -8.0)
+				var row_screen_pos := world_to_screen(board_diorama.grid_to_iso(3.0, float(r) + 0.5, 2.0))
+				juice.feedback(JuiceController.FeedbackTier.MEDIUM, row_screen_pos, Color(0.95, 0.25, 0.25))
 				AudioManager.play_sfx("wave_start_drum", "SFX_Tactile", 1.0, 0.72)
-				_push_log("[color=#E63946][b][!] ANCHOR BRUTE SLAMMING ROW %d![/b][/color]" % r)
+				var warn_msg := Loc.tf("boss_telegraph_warn", [r])
+				juice.spawn_popup(Vector2(get_viewport_rect().size.x * 0.5, 134.0), warn_msg, COL_DANGER, 1.15, 22.0, 1.65)
+				_push_log("[color=#E63946][b][!] %s[/b][/color]" % warn_msg)
 			"boss_row_locked":
 				var r := int(ev["row"])
 				var rp := board_diorama.grid_to_iso(3.0, float(r) + 0.5, 2.0)
@@ -1050,6 +1172,8 @@ func _input(event: InputEvent) -> void:
 			elif not overlays.visible:
 				if _selected_card_uid != -1 or _dragging_card_uid != -1:
 					_cancel_card_selection()
+				elif _selected_tower_id != -1:
+					_select_tower(-1)
 				else:
 					open_pause_menu()
 				return
@@ -1072,9 +1196,12 @@ func _input(event: InputEvent) -> void:
 		_handle_board_hover(event.position)
 
 	elif event is InputEventMouseButton:
-		var dock_y := get_viewport_rect().size.y - 190.0
+		var vp_sz := get_viewport_rect().size
+		var dock_y := vp_sz.y - 190.0
+		var in_board_playfield: bool = (event.position.y >= 48.0 and event.position.y < dock_y and event.position.x >= 232.0 and event.position.x <= vp_sz.x - 232.0)
 		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 			_cancel_card_selection()
+			_select_tower(-1)
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if not event.pressed and _dragging_card_uid != -1:
 				_try_execute_active_card_at(event.position, _dragging_card_uid)
@@ -1085,8 +1212,17 @@ func _input(event: InputEvent) -> void:
 				_try_execute_active_card_at(event.position, _selected_card_uid)
 				_selected_card_uid = -1
 				_clear_board_preview()
-			elif event.pressed and _selected_card_uid == -1 and event.position.y < dock_y:
+			elif event.pressed and _selected_card_uid == -1 and in_board_playfield:
 				_handle_board_hover(event.position)
+				var hit := board_diorama.screen_to_hit(screen_to_world(event.position))
+				if String(hit["type"]) == "CELL":
+					var tid := sim.board.tower_ids[int(hit["cell_idx"])]
+					if tid != -1 and sim.towers.has(tid):
+						_select_tower(tid)
+					else:
+						_select_tower(-1)
+				else:
+					_select_tower(-1)
 
 
 func _handle_board_hover(mouse_screen_pos: Vector2) -> void:
@@ -1354,12 +1490,22 @@ func _refresh_all_hud() -> void:
 			hp_val, (" | %d Arm" % int(edef["armor"])) if float(edef["armor"]) > 0.0 else ""
 		])
 	_lbl_wave_roster.text = "\n".join(lines)
+	if _lbl_next_wave != null:
+		_lbl_next_wave.text = _format_next_wave_preview()
 
 	_lbl_energy.text = Loc.tf("energy_fmt", [sim.deck.energy, sim.deck.max_energy])
 	_lbl_shifts.text = Loc.tf("shifts_fmt", [sim.deck.shift_charges, sim.deck.max_shift_charges])
 	_lbl_piles.text = Loc.tf("piles_fmt", [sim.deck.draw_pile.size(), sim.deck.discard_pile.size(), sim.deck.master_deck.size()])
 	_btn_undo.text = Loc.t("btn_undo")
 	_btn_undo.disabled = (sim.phase != SimEngine.Phase.WAVE_PREP or sim._undo_stack.is_empty())
+	if _btn_mulligan != null:
+		_btn_mulligan.text = Loc.t("btn_mulligan_used") if sim.deck.mulligan_used_this_wave else Loc.t("btn_mulligan")
+		_btn_mulligan.disabled = (sim.phase != SimEngine.Phase.WAVE_PREP or sim.deck.mulligan_used_this_wave or sim.deck.hand.is_empty())
+
+	if _selected_tower_id != -1 and not sim.towers.has(_selected_tower_id):
+		_select_tower(-1)
+	elif _selected_tower_id != -1:
+		_refresh_legend_action_pill()
 
 	if sim.phase == SimEngine.Phase.WAVE_PREP:
 		_btn_start_wave.disabled = false
@@ -1484,7 +1630,7 @@ func _inspect_cell(cell_idx: int) -> void:
 
 func _push_log(bbcode_line: String) -> void:
 	_combat_log_lines.append(bbcode_line)
-	if _combat_log_lines.size() > 6:
+	if _combat_log_lines.size() > 5:
 		_combat_log_lines.pop_front()
 	_lbl_log.text = Loc.t("combat_log_hdr") + "\n" + "\n".join(_combat_log_lines)
 
@@ -1519,7 +1665,54 @@ func _cycle_slowmo_mode() -> void:
 
 func _toggle_shake() -> void:
 	juice.shake_enabled = not juice.shake_enabled
-	_btn_shake.text = "Shk:ON" if juice.shake_enabled else "Shk:OFF"
+	if juice.shake_enabled and juice.shake_strength <= 0.05:
+		juice.shake_strength = 1.0
+	_update_shake_hud_button()
+	_sync_overlay_setting_labels()
+
+
+func _cycle_shake_strength() -> void:
+	if juice.shake_strength > 0.75:
+		juice.shake_strength = 0.5
+		juice.shake_enabled = true
+	elif juice.shake_strength > 0.1:
+		juice.shake_strength = 0.0
+		juice.shake_enabled = false
+	else:
+		juice.shake_strength = 1.0
+		juice.shake_enabled = true
+	_update_shake_hud_button()
+	_sync_overlay_setting_labels()
+
+
+func _update_shake_hud_button() -> void:
+	if _btn_shake == null:
+		return
+	if not juice.shake_enabled or juice.shake_strength <= 0.05:
+		_btn_shake.text = "Shk:OFF"
+	elif juice.shake_strength <= 0.75:
+		_btn_shake.text = "Shk:50%"
+	else:
+		_btn_shake.text = "Shk:ON"
+
+
+func _toggle_reduce_flashing() -> void:
+	var next_val := not juice.reduce_flashing
+	juice.reduce_flashing = next_val
+	if board_diorama != null:
+		board_diorama.reduce_flashing = next_val
+	_sync_overlay_setting_labels()
+
+
+func _on_bgm_volume_changed(val: float) -> void:
+	AudioManager.set_bus_volume_slider("BGM_Bus", val)
+	_sync_overlay_setting_labels()
+
+
+func _on_sfx_volume_changed(val: float) -> void:
+	AudioManager.set_bus_volume_slider("SFX_Tactile", val)
+	AudioManager.set_bus_volume_slider("SFX_Combat", val)
+	AudioManager.set_bus_volume_slider("SFX_Combo", val)
 	_sync_overlay_setting_labels()
 
 
@@ -1538,10 +1731,147 @@ func _sync_overlay_setting_labels() -> void:
 	overlays.setting_shake_label = "Screen Shake: " + ("ON" if juice.shake_enabled else "OFF")
 	overlays.setting_mute_label = "Audio SFX: " + ("OFF" if AudioManager.muted else "ON")
 	overlays.setting_xray_label = "SLICES: 2.15x ON (V)" if (board_diorama != null and board_diorama.xray_slices_enabled) else "PREVIEW 2.15x SLICES (V)"
+	overlays.setting_bgm_slider = AudioManager.bgm_slider
+	overlays.setting_sfx_slider = AudioManager.sfx_slider
+	overlays.setting_shake_strength = juice.shake_strength if juice.shake_enabled else 0.0
+	overlays.setting_reduce_flash = juice.reduce_flashing
+	overlays.sync_pause_settings_controls()
+
+
+func select_tower_for_ui(tid: int) -> void:
+	_select_tower(tid)
+
+
+func _select_tower(tid: int) -> void:
+	var valid := (tid != -1 and sim != null and sim.towers.has(tid))
+	var next_tid := tid if valid else -1
+	var changed := (next_tid != _selected_tower_id)
+	_selected_tower_id = next_tid
+	if board_diorama != null:
+		board_diorama.selected_tower_id = next_tid
+	if changed and next_tid != -1:
+		AudioManager.play_sfx("card_draw", "SFX_Tactile", -5.0, 1.35)
+		_inspect_cell(int(sim.towers[next_tid]["cell_idx"]))
+	_refresh_legend_action_pill()
+
+
+func _refresh_legend_action_pill() -> void:
+	if _legend_action_pill == null:
+		return
+	if _selected_tower_id == -1 or sim == null or not sim.towers.has(_selected_tower_id):
+		_legend_action_pill.visible = false
+		return
+	var t: Dictionary = sim.towers[_selected_tower_id]
+	var ldef: Dictionary = sim.legend_defs.get(String(t["def_id"]), {})
+	var slot_s := Loc.t("slot_path") if String(ldef.get("deploy_slot", "HIGH")) == "PATH" else Loc.t("slot_high")
+	_lbl_legend_pill_hdr.text = "%s · Lv.%d [%s]" % [String(t["name"]), int(t["level"]), slot_s]
+
+	var mode := String(t.get("targeting_mode", "FIRST"))
+	_btn_legend_targeting.text = Loc.tf("btn_targeting", [Loc.targeting_mode_label(mode)])
+
+	var is_garrison := int(t.get("card_inst", {}).get("uid", -1)) < 0
+	if is_garrison:
+		_btn_legend_recall.disabled = true
+		_btn_legend_recall.text = Loc.t("btn_recall_garrison")
+		_btn_legend_recall.tooltip_text = Loc.t("tip_recall_garrison")
+	elif sim.phase == SimEngine.Phase.WAVE_PREP:
+		_btn_legend_recall.disabled = false
+		_btn_legend_recall.tooltip_text = ""
+		var refund_e := mini(1, maxi(0, int(t.get("deploy_cost", 1))))
+		_btn_legend_recall.text = Loc.tf("btn_recall_prep", [refund_e])
+	else:
+		_btn_legend_recall.disabled = false
+		_btn_legend_recall.tooltip_text = ""
+		_btn_legend_recall.text = Loc.t("btn_recall_combat")
+
+	_legend_action_pill.visible = true
+
+
+func _on_legend_targeting_pressed() -> void:
+	if _selected_tower_id == -1 or not sim.towers.has(_selected_tower_id):
+		_select_tower(-1)
+		return
+	var t_name := String(sim.towers[_selected_tower_id]["name"])
+	var c_idx := int(sim.towers[_selected_tower_id]["cell_idx"])
+	var new_mode := sim.cycle_tower_targeting(_selected_tower_id)
+	if new_mode == "":
+		return
+	AudioManager.play_sfx("card_draw", "SFX_Tactile", -4.0, 1.35)
+	_refresh_legend_action_pill()
+	var msg := Loc.tf("toast_targeting_changed", [t_name, Loc.targeting_mode_label(new_mode)])
+	var sp := world_to_screen(board_diorama.cell_center_iso(c_idx, true))
+	juice.spawn_popup(sp + Vector2(0, -40), msg, COL_TEAL, 0.95, 22.0, 0.9)
+	_push_log("[color=#2EE6D6]%s[/color]" % msg)
+	_consume_sim_events()
+
+
+func _on_legend_recall_pressed() -> void:
+	if _selected_tower_id == -1 or not sim.towers.has(_selected_tower_id):
+		_select_tower(-1)
+		return
+	var t: Dictionary = sim.towers[_selected_tower_id]
+	var t_name := String(t["name"])
+	var c_idx := int(t["cell_idx"])
+	var tag := String(t["tag"])
+	var res := sim.recall_legend(_selected_tower_id)
+	if not bool(res.get("ok", false)):
+		return
+	_select_tower(-1)
+	var sp := world_to_screen(board_diorama.cell_center_iso(c_idx, true))
+	juice.feedback(JuiceController.FeedbackTier.SMALL, sp, ShiftwardTheme.element_color(tag))
+	AudioManager.play_sfx("card_draw", "SFX_Tactile", -1.5, 0.92)
+	var e_ref := int(res.get("energy_refund", 0))
+	var g_ref := int(res.get("gold_refund", 0))
+	var refund_str := Loc.tf("toast_recalled_e", [e_ref]) if g_ref <= 0 else Loc.tf("toast_recalled_g", [g_ref])
+	var dest_str := Loc.t("toast_recalled_hand") if bool(res.get("returned_to_hand", false)) else Loc.t("toast_recalled_discard")
+	var msg := Loc.tf("toast_recalled", [t_name, refund_str, dest_str])
+	juice.spawn_popup(sp + Vector2(0, -34), msg, COL_AMBER, 1.05, 26.0, 1.1)
+	_push_log("[color=#FF9E2C]%s[/color]" % msg)
+	_consume_sim_events()
+
+
+func _on_mulligan_pressed() -> void:
+	if sim == null or sim.phase != SimEngine.Phase.WAVE_PREP:
+		return
+	var res := sim.mulligan_prep_hand()
+	if not bool(res.get("ok", false)):
+		return
+	_cancel_card_selection()
+	AudioManager.play_sfx("card_draw", "SFX_Tactile", -1.0, 1.08)
+	var drawn := int(res.get("drawn", 0))
+	var msg := Loc.tf("toast_mulligan", [drawn])
+	juice.spawn_popup(Vector2(210.0, get_viewport_rect().size.y - 210.0), msg, COL_TEAL, 1.05, 24.0, 1.1)
+	_push_log("[color=#2EE6D6]%s[/color]" % msg)
+	_consume_sim_events()
+
+
+func _format_next_wave_preview() -> String:
+	var pv := sim.get_next_wave_preview()
+	if bool(pv.get("final_wave", false)):
+		if _lbl_next_wave != null:
+			_lbl_next_wave.add_theme_color_override("font_color", Color("#FCA5A5"))
+		return Loc.t("next_wave_final")
+	var has_boss := bool(pv.get("has_boss", false))
+	if _lbl_next_wave != null:
+		_lbl_next_wave.add_theme_color_override("font_color", Color("#FCA5A5") if has_boss else Color("#94E8DF"))
+	var counts: Dictionary = pv.get("counts", {})
+	var parts: Array[String] = []
+	for eid_key in counts.keys():
+		var eid := String(eid_key)
+		var fallback := String(sim.enemy_defs.get(eid, {}).get("name", eid))
+		parts.append("%d× %s" % [int(counts[eid_key]), Loc.enemy_short_name(eid, fallback)])
+	var summary := ", ".join(parts)
+	if has_boss:
+		summary += " [BOSS]"
+	return "%s · %s" % [Loc.tf("next_wave_hdr", [int(pv.get("wave", 0))]), summary]
 
 
 func _on_undo_pressed() -> void:
 	if sim.undo_prep_action():
+		if _selected_tower_id != -1 and not sim.towers.has(_selected_tower_id):
+			_select_tower(-1)
+		else:
+			_refresh_legend_action_pill()
 		AudioManager.play_sfx("card_draw", "SFX_Tactile", -1.5, 0.85)
 		_push_log("[color=#94A3B8]Undid last Prep move.[/color]")
 		_rebuild_hand_widgets()
@@ -1610,17 +1940,13 @@ func _on_language_changed(_new_lang: String) -> void:
 		_lbl_controls.text = Loc.t("controls_bbcode")
 	_set_default_inspector()
 	_rebuild_hand_widgets()
+	_refresh_legend_action_pill()
+	_sync_overlay_setting_labels()
 	_refresh_all_hud()
 	# Rebuild currently visible modal in the new language!
 	match overlays.current_screen:
-		OverlaysUI.ScreenId.TITLE:
-			overlays.show_title_screen()
-		OverlaysUI.ScreenId.PAUSE:
-			overlays.show_pause_menu()
-		OverlaysUI.ScreenId.HOW_TO_PLAY:
-			overlays.show_how_to_play(overlays._return_screen_after_help)
-		OverlaysUI.ScreenId.BINDER:
-			overlays.show_binder(binder, sim.legend_defs, sim.card_defs)
+		OverlaysUI.ScreenId.TITLE, OverlaysUI.ScreenId.PAUSE, OverlaysUI.ScreenId.HOW_TO_PLAY, OverlaysUI.ScreenId.BINDER:
+			overlays.refresh_locale()
 		OverlaysUI.ScreenId.DRAFT:
 			overlays.show_booster_offer(sim.wave_index, sim.current_booster_pack, sim.card_defs, sim.legend_defs)
 		OverlaysUI.ScreenId.RELIC:

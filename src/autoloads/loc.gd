@@ -159,6 +159,54 @@ const STRINGS: Dictionary = {
 	"vec_pivot": { "EN": "2x2", "VI": "2x2" },
 	"vec_any": { "EN": "ANY", "VI": "TỰ DO" },
 	"cutin_sub": { "EN": "FAULTLINE OVERCLOCK ULTIMATE", "VI": "TUYỆT KỸ QUÁ TẢI ĐỨT GÃY" },
+
+	# --- Targeting & Recall ---
+	"tgt_first": { "EN": "First", "VI": "Đầu tiên" },
+	"tgt_strongest": { "EN": "Strongest", "VI": "Mạnh nhất" },
+	"tgt_weakest": { "EN": "Weakest", "VI": "Yếu nhất" },
+	"tgt_closest": { "EN": "Closest", "VI": "Gần nhất" },
+	"btn_targeting": { "EN": "Target: %s", "VI": "Mục tiêu: %s" },
+	"btn_recall_prep": { "EN": "Recall (+%dE)", "VI": "Thu hồi (+%dE)" },
+	"btn_recall_combat": { "EN": "Recall (+15G)", "VI": "Thu hồi (+15V)" },
+	"btn_recall_garrison": { "EN": "Garrison (Fixed)", "VI": "Đồn Trú (Cố định)" },
+	"tip_recall_garrison": {
+		"EN": "Starter garrison unit — slide its stone slab to reposition",
+		"VI": "Đơn vị đồn trú khởi đầu — hãy trượt khối đá để dịch chuyển",
+	},
+	"toast_recalled": { "EN": "%s recalled (%s · %s)", "VI": "Đã thu hồi %s (%s · %s)" },
+	"toast_recalled_e": { "EN": "+%dE", "VI": "+%dE" },
+	"toast_recalled_g": { "EN": "+%dG", "VI": "+%dV" },
+	"toast_recalled_hand": { "EN": "Hand", "VI": "Tay bài" },
+	"toast_recalled_discard": { "EN": "Discard", "VI": "Bài bỏ" },
+	"toast_targeting_changed": { "EN": "%s -> Target: %s", "VI": "%s -> Mục tiêu: %s" },
+
+	# --- Prep Mulligan ---
+	"btn_mulligan": { "EN": "Mulligan 1×", "VI": "Đổi Bài 1×" },
+	"btn_mulligan_used": { "EN": "Mulligan Used", "VI": "Đã Đổi Bài" },
+	"toast_mulligan": { "EN": "Redrew %d fresh cards!", "VI": "Đã xáo lại %d lá bài mới!" },
+
+	# --- Next-Wave Preview & Boss Telegraph ---
+	"next_wave_hdr": { "EN": "NEXT · W%d", "VI": "ĐỢT KẾ · W%d" },
+	"next_wave_final": { "EN": "FINAL WAVE · ALL OUT", "VI": "ĐỢT CUỐI · DỐC TOÀN LỰC" },
+	"boss_telegraph_warn": {
+		"EN": "WARNING! BOSS LOCKING ROW %d — SHIFT NOW!",
+		"VI": "CẢNH BÁO! BOSS SẮP KHÓA HÀNG %d — TRƯỢT NGAY!",
+	},
+	"enemy_crawler": { "EN": "Crawler", "VI": "Bọ Đá" },
+	"enemy_sprinter": { "EN": "Sprinter", "VI": "Tốc Hỏa" },
+	"enemy_golem": { "EN": "Golem", "VI": "Khôi Lỗi" },
+	"enemy_anchor_brute": { "EN": "Anchor Brute", "VI": "Trùm Mỏ Neo" },
+
+	# --- Pause / Settings Accessibility & Audio ---
+	"lbl_settings_hdr": { "EN": "AUDIO & ACCESSIBILITY", "VI": "ÂM THANH & HỖ TRỢ" },
+	"lbl_bgm_vol": { "EN": "Music Volume", "VI": "Nhạc Nền" },
+	"lbl_sfx_vol": { "EN": "SFX Volume", "VI": "Âm Thanh SFX" },
+	"lbl_shake_strength": { "EN": "Screen Shake", "VI": "Rung Màn Hình" },
+	"lbl_reduce_flash": { "EN": "Reduce Flashing", "VI": "Giảm Chớp Sáng" },
+	"opt_off": { "EN": "OFF", "VI": "Tắt" },
+	"opt_half": { "EN": "50%", "VI": "50%" },
+	"opt_full": { "EN": "100%", "VI": "100%" },
+	"opt_on": { "EN": "ON", "VI": "Bật" },
 }
 
 const SEAL_DESC: Dictionary = {
@@ -259,3 +307,18 @@ func element_name(tag: String) -> String:
 		"CORRODE": return "ĐỘC"
 		"AETHER": return "HUYỀN"
 	return tag
+
+
+func targeting_mode_label(mode: String) -> String:
+	match mode.to_upper():
+		"STRONGEST": return t("tgt_strongest")
+		"WEAKEST": return t("tgt_weakest")
+		"CLOSEST": return t("tgt_closest")
+		_: return t("tgt_first")
+
+
+func enemy_short_name(enemy_id: String, fallback: String = "") -> String:
+	var key := "enemy_" + enemy_id.to_lower()
+	if STRINGS.has(key):
+		return t(key)
+	return fallback if fallback != "" else enemy_id

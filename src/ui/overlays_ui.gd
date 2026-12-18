@@ -22,6 +22,10 @@ signal slowmo_cycle_requested()
 signal shake_toggle_requested()
 signal mute_toggle_requested()
 signal xray_toggle_requested()
+signal bgm_volume_changed(value: float)
+signal sfx_volume_changed(value: float)
+signal shake_strength_cycle_requested()
+signal reduce_flash_toggle_requested()
 
 enum ScreenId { NONE = 0, TITLE = 1, PAUSE = 2, HOW_TO_PLAY = 3, DRAFT = 4, RELIC = 5, END = 6, BINDER = 7, INSPECTOR = 8 }
 
@@ -58,11 +62,22 @@ var _last_binder_ref: BinderStore = null
 var _last_legend_defs: Dictionary = {}
 var _last_card_defs: Dictionary = {}
 
-# Live setting labels mirrored into Title / Pause menus
+# Live setting labels & values mirrored into Title / Pause menus
 var setting_slowmo_label: String = "Slow-Mo: 0.25x"
 var setting_shake_label: String = "Screen Shake: ON"
 var setting_mute_label: String = "Audio SFX: ON"
 var setting_xray_label: String = "Slices: 1.0x (V)"
+var setting_bgm_slider: float = 1.0
+var setting_sfx_slider: float = 1.0
+var setting_shake_strength: float = 1.0
+var setting_reduce_flash: bool = false
+
+var _pause_bgm_slider: HSlider = null
+var _pause_bgm_pct: Label = null
+var _pause_sfx_slider: HSlider = null
+var _pause_sfx_pct: Label = null
+var _pause_shake_btn: Button = null
+var _pause_flash_btn: Button = null
 
 
 static func _loc() -> Node:
@@ -119,8 +134,92 @@ func hide_overlay() -> void:
 
 
 func _clear_root() -> void:
+	_pause_bgm_slider = null
+	_pause_bgm_pct = null
+	_pause_sfx_slider = null
+	_pause_sfx_pct = null
+	_pause_shake_btn = null
+	_pause_flash_btn = null
 	for ch in _root_container.get_children():
 		ch.queue_free()
+
+
+func _make_styled_slider(min_v: float, max_v: float, step_v: float, init_v: float, fill_col: Color) -> HSlider:
+	var s := HSlider.new()
+	s.min_value = min_v
+	s.max_value = max_v
+	s.step = step_v
+	s.value = clampf(init_v, min_v, max_v)
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.custom_minimum_size = Vector2(140, 22)
+	s.focus_mode = Control.FOCUS_ALL
+
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color("#0D121D")
+	track.border_color = ShiftwardTheme.COL_SLATE_BORDER
+	track.set_border_width_all(1)
+	track.set_corner_radius_all(4)
+	track.content_margin_top = 4
+	track.content_margin_bottom = 4
+
+	var area := StyleBoxFlat.new()
+	area.bg_color = fill_col
+	area.set_corner_radius_all(4)
+	area.content_margin_top = 4
+	area.content_margin_bottom = 4
+
+	var area_hi := area.duplicate()
+	area_hi.bg_color = fill_col.lightened(0.18)
+
+	s.add_theme_stylebox_override("slider", track)
+	s.add_theme_stylebox_override("grabber_area", area)
+	s.add_theme_stylebox_override("grabber_area_highlight", area_hi)
+	return s
+
+
+func _shake_strength_text() -> String:
+	var opt := Loc.t("opt_full")
+	if setting_shake_strength <= 0.05:
+		opt = Loc.t("opt_off")
+	elif setting_shake_strength <= 0.75:
+		opt = Loc.t("opt_half")
+	return "%s: %s" % [Loc.t("lbl_shake_strength"), opt]
+
+
+func _reduce_flash_text() -> String:
+	return "%s: %s" % [Loc.t("lbl_reduce_flash"), Loc.t("opt_on") if setting_reduce_flash else Loc.t("opt_off")]
+
+
+func sync_pause_settings_controls() -> void:
+	var am := _audio()
+	if am != null:
+		setting_bgm_slider = clampf(float(am.bgm_slider), 0.0, 1.0)
+		setting_sfx_slider = clampf(float(am.sfx_slider), 0.0, 1.0)
+	if _pause_bgm_slider != null:
+		_pause_bgm_slider.set_value_no_signal(setting_bgm_slider)
+	if _pause_bgm_pct != null:
+		_pause_bgm_pct.text = "%d%%" % int(round(setting_bgm_slider * 100.0))
+	if _pause_sfx_slider != null:
+		_pause_sfx_slider.set_value_no_signal(setting_sfx_slider)
+	if _pause_sfx_pct != null:
+		_pause_sfx_pct.text = "%d%%" % int(round(setting_sfx_slider * 100.0))
+	if _pause_shake_btn != null:
+		_pause_shake_btn.text = _shake_strength_text()
+	if _pause_flash_btn != null:
+		_pause_flash_btn.text = _reduce_flash_text()
+
+
+func refresh_locale() -> void:
+	match current_screen:
+		ScreenId.TITLE:
+			show_title_screen()
+		ScreenId.PAUSE:
+			show_pause_menu()
+		ScreenId.HOW_TO_PLAY:
+			show_how_to_play(_return_screen_after_help)
+		ScreenId.BINDER:
+			if _last_binder_ref != null:
+				show_binder(_last_binder_ref, _last_legend_defs, _last_card_defs)
 
 
 func _make_cta(text: String, bg: Color, border: Color, txt_col: Color = Color("#0E1117"), min_sz: Vector2 = Vector2(200, 40)) -> Button:
@@ -743,67 +842,238 @@ func show_pause_menu() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_backdrop.color = Color(0.03, 0.04, 0.07, 0.82)
 
-	var vb := _create_centered_modal(Vector2(430, 470), ShiftwardTheme.COL_TEAL)
+	var am := _audio()
+	if am != null:
+		setting_bgm_slider = clampf(float(am.bgm_slider), 0.0, 1.0)
+		setting_sfx_slider = clampf(float(am.sfx_slider), 0.0, 1.0)
+
+	var vb := _create_centered_modal(Vector2(448, 0), ShiftwardTheme.COL_TEAL, 16)
+	vb.add_theme_constant_override("separation", 8)
 
 	var title := Label.new()
 	title.text = Loc.t("pause_title")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER)
-	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_font_size_override("font_size", 20)
 	title.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
 	vb.add_child(title)
 
-	var resume_btn := _make_cta(Loc.t("btn_resume"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(340, 44))
+	var resume_btn := _make_cta(Loc.t("btn_resume"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(400, 40))
 	resume_btn.name = "ResumeButton"
 	resume_btn.pressed.connect(func(): resume_requested.emit())
 	vb.add_child(resume_btn)
 
-	var binder_btn := _make_cta(Loc.t("btn_binder"), Color("#201438"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(340, 38))
+	var nav_row := HBoxContainer.new()
+	nav_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	nav_row.add_theme_constant_override("separation", 8)
+	var binder_btn := _make_cta(Loc.t("btn_binder"), Color("#201438"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(196, 34))
+	binder_btn.add_theme_font_size_override("font_size", 11)
+	binder_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	binder_btn.pressed.connect(func():
 		_return_screen_after_binder = ScreenId.PAUSE
 		open_binder_requested.emit()
 	)
-	vb.add_child(binder_btn)
-
-	var help_btn := _make_cta(Loc.t("btn_how_to_play"), Color("#162832"), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(340, 36))
+	var help_btn := _make_cta(Loc.t("btn_how_to_play"), Color("#162832"), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(196, 34))
+	help_btn.add_theme_font_size_override("font_size", 11)
+	help_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	help_btn.pressed.connect(func(): show_how_to_play(ScreenId.PAUSE))
-	vb.add_child(help_btn)
+	nav_row.add_child(binder_btn)
+	nav_row.add_child(help_btn)
+	vb.add_child(nav_row)
 
-	var lang_btn := _make_cta("NGÔN NGỮ: TIẾNG VIỆT (Đổi sang EN)" if Loc.lang == "VI" else "LANGUAGE: ENGLISH (Switch to VI)", Color("#1C132D"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(340, 34))
+	var util_row := HBoxContainer.new()
+	util_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	util_row.add_theme_constant_override("separation", 8)
+	var lang_btn := _make_cta("NGÔN: VI" if Loc.lang == "VI" else "LANG: EN", Color("#1C132D"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(128, 32))
+	lang_btn.add_theme_font_size_override("font_size", 11)
+	lang_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lang_btn.pressed.connect(func(): language_toggle_requested.emit())
-	vb.add_child(lang_btn)
-
-	var b_slow := _make_cta(setting_slowmo_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(340, 34))
+	var b_slow := _make_cta(setting_slowmo_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(128, 32))
+	b_slow.add_theme_font_size_override("font_size", 11)
+	b_slow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_slow.pressed.connect(func():
 		slowmo_cycle_requested.emit()
 		b_slow.text = setting_slowmo_label
 	)
-	vb.add_child(b_slow)
-
-	var b_shk := _make_cta(setting_shake_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(340, 34))
-	b_shk.pressed.connect(func():
-		shake_toggle_requested.emit()
-		b_shk.text = setting_shake_label
-	)
-	vb.add_child(b_shk)
-
-	var b_sfx := _make_cta(setting_mute_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(340, 34))
+	var b_sfx := _make_cta(setting_mute_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(128, 32))
+	b_sfx.add_theme_font_size_override("font_size", 11)
+	b_sfx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_sfx.pressed.connect(func():
 		mute_toggle_requested.emit()
 		b_sfx.text = setting_mute_label
 	)
-	vb.add_child(b_sfx)
+	util_row.add_child(lang_btn)
+	util_row.add_child(b_slow)
+	util_row.add_child(b_sfx)
+	vb.add_child(util_row)
+
+	# Compact Audio & Accessibility Panel
+	var set_panel := PanelContainer.new()
+	set_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#0D131F"), ShiftwardTheme.COL_SLATE_BORDER, 6, 10, true))
+	var svb := VBoxContainer.new()
+	svb.add_theme_constant_override("separation", 8)
+	set_panel.add_child(svb)
+
+	var set_hdr := Label.new()
+	set_hdr.text = Loc.t("lbl_settings_hdr")
+	set_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	set_hdr.add_theme_color_override("font_color", ShiftwardTheme.COL_TEAL)
+	set_hdr.add_theme_font_size_override("font_size", 10)
+	set_hdr.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
+	svb.add_child(set_hdr)
+
+	var bgm_row := HBoxContainer.new()
+	bgm_row.add_theme_constant_override("separation", 8)
+	var bgm_lbl := Label.new()
+	bgm_lbl.text = Loc.t("lbl_bgm_vol")
+	bgm_lbl.custom_minimum_size = Vector2(118, 0)
+	bgm_lbl.add_theme_color_override("font_color", Color("#E2E8F0"))
+	bgm_lbl.add_theme_font_size_override("font_size", 11)
+	_pause_bgm_slider = _make_styled_slider(0.0, 1.0, 0.05, setting_bgm_slider, ShiftwardTheme.COL_TEAL)
+	_pause_bgm_slider.name = "BgmVolumeSlider"
+	_pause_bgm_pct = Label.new()
+	_pause_bgm_pct.custom_minimum_size = Vector2(40, 0)
+	_pause_bgm_pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_pause_bgm_pct.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER_LIGHT)
+	_pause_bgm_pct.add_theme_font_size_override("font_size", 11)
+	_pause_bgm_slider.value_changed.connect(func(v: float):
+		setting_bgm_slider = v
+		if _pause_bgm_pct != null:
+			_pause_bgm_pct.text = "%d%%" % int(round(v * 100.0))
+		bgm_volume_changed.emit(v)
+	)
+	bgm_row.add_child(bgm_lbl)
+	bgm_row.add_child(_pause_bgm_slider)
+	bgm_row.add_child(_pause_bgm_pct)
+	svb.add_child(bgm_row)
+
+	var sfx_row := HBoxContainer.new()
+	sfx_row.add_theme_constant_override("separation", 8)
+	var sfx_lbl := Label.new()
+	sfx_lbl.text = Loc.t("lbl_sfx_vol")
+	sfx_lbl.custom_minimum_size = Vector2(118, 0)
+	sfx_lbl.add_theme_color_override("font_color", Color("#E2E8F0"))
+	sfx_lbl.add_theme_font_size_override("font_size", 11)
+	_pause_sfx_slider = _make_styled_slider(0.0, 1.0, 0.05, setting_sfx_slider, ShiftwardTheme.COL_AMBER)
+	_pause_sfx_slider.name = "SfxVolumeSlider"
+	_pause_sfx_pct = Label.new()
+	_pause_sfx_pct.custom_minimum_size = Vector2(40, 0)
+	_pause_sfx_pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_pause_sfx_pct.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER_LIGHT)
+	_pause_sfx_pct.add_theme_font_size_override("font_size", 11)
+	_pause_sfx_slider.value_changed.connect(func(v: float):
+		setting_sfx_slider = v
+		if _pause_sfx_pct != null:
+			_pause_sfx_pct.text = "%d%%" % int(round(v * 100.0))
+		sfx_volume_changed.emit(v)
+	)
+	sfx_row.add_child(sfx_lbl)
+	sfx_row.add_child(_pause_sfx_slider)
+	sfx_row.add_child(_pause_sfx_pct)
+	svb.add_child(sfx_row)
+
+	_pause_shake_btn = _make_cta(_shake_strength_text(), Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(380, 32))
+	_pause_shake_btn.name = "ShakeStrengthButton"
+	_pause_shake_btn.add_theme_font_size_override("font_size", 11)
+	_pause_shake_btn.pressed.connect(func():
+		shake_strength_cycle_requested.emit()
+		if _pause_shake_btn != null:
+			_pause_shake_btn.text = _shake_strength_text()
+	)
+	svb.add_child(_pause_shake_btn)
+
+	_pause_flash_btn = _make_cta(_reduce_flash_text(), Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(380, 32))
+	_pause_flash_btn.name = "ReduceFlashButton"
+	_pause_flash_btn.add_theme_font_size_override("font_size", 11)
+	_pause_flash_btn.pressed.connect(func():
+		reduce_flash_toggle_requested.emit()
+		if _pause_flash_btn != null:
+			_pause_flash_btn.text = _reduce_flash_text()
+	)
+	svb.add_child(_pause_flash_btn)
+	vb.add_child(set_panel)
 
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 12)
-	var rst_btn := _make_cta(Loc.t("btn_restart"), Color("#2B1A1E"), ShiftwardTheme.COL_DANGER, Color("#FCA5A5"), Vector2(164, 36))
+	row.add_theme_constant_override("separation", 10)
+	var rst_btn := _make_cta(Loc.t("btn_restart"), Color("#2B1A1E"), ShiftwardTheme.COL_DANGER, Color("#FCA5A5"), Vector2(194, 34))
+	rst_btn.add_theme_font_size_override("font_size", 11)
+	rst_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rst_btn.pressed.connect(func(): restart_requested.emit())
-	var ttl_btn := _make_cta(Loc.t("btn_title"), Color("#18202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#CBD5E1"), Vector2(164, 36))
+	var ttl_btn := _make_cta(Loc.t("btn_title"), Color("#18202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#CBD5E1"), Vector2(194, 34))
+	ttl_btn.add_theme_font_size_override("font_size", 11)
+	ttl_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ttl_btn.pressed.connect(func(): return_to_title_requested.emit())
 	row.add_child(rst_btn)
 	row.add_child(ttl_btn)
 	vb.add_child(row)
+
+	sync_pause_settings_controls()
+
+	# Strict modal focus trap (loops top <-> bottom and Tab/Shift+Tab inside pause_modal!)
+	var focus_order: Array[Control] = [
+		resume_btn, binder_btn, help_btn, lang_btn, b_slow, b_sfx,
+		_pause_bgm_slider, _pause_sfx_slider, _pause_shake_btn, _pause_flash_btn,
+		rst_btn, ttl_btn,
+	]
+	for i in range(focus_order.size()):
+		var cur := focus_order[i]
+		var prev_c := focus_order[(i - 1 + focus_order.size()) % focus_order.size()]
+		var next_c := focus_order[(i + 1) % focus_order.size()]
+		cur.focus_previous = cur.get_path_to(prev_c)
+		cur.focus_next = cur.get_path_to(next_c)
+
+	# Row-aware vertical/horizontal neighbors so arrow keys never escape the modal
+	resume_btn.focus_neighbor_top = resume_btn.get_path_to(rst_btn)
+	resume_btn.focus_neighbor_bottom = resume_btn.get_path_to(binder_btn)
+	resume_btn.focus_neighbor_left = resume_btn.get_path_to(resume_btn)
+	resume_btn.focus_neighbor_right = resume_btn.get_path_to(resume_btn)
+
+	binder_btn.focus_neighbor_top = binder_btn.get_path_to(resume_btn)
+	binder_btn.focus_neighbor_bottom = binder_btn.get_path_to(lang_btn)
+	binder_btn.focus_neighbor_left = binder_btn.get_path_to(help_btn)
+	binder_btn.focus_neighbor_right = binder_btn.get_path_to(help_btn)
+	help_btn.focus_neighbor_top = help_btn.get_path_to(resume_btn)
+	help_btn.focus_neighbor_bottom = help_btn.get_path_to(b_sfx)
+	help_btn.focus_neighbor_left = help_btn.get_path_to(binder_btn)
+	help_btn.focus_neighbor_right = help_btn.get_path_to(binder_btn)
+
+	lang_btn.focus_neighbor_top = lang_btn.get_path_to(binder_btn)
+	lang_btn.focus_neighbor_bottom = lang_btn.get_path_to(_pause_bgm_slider)
+	lang_btn.focus_neighbor_left = lang_btn.get_path_to(b_sfx)
+	lang_btn.focus_neighbor_right = lang_btn.get_path_to(b_slow)
+	b_slow.focus_neighbor_top = b_slow.get_path_to(binder_btn)
+	b_slow.focus_neighbor_bottom = b_slow.get_path_to(_pause_bgm_slider)
+	b_slow.focus_neighbor_left = b_slow.get_path_to(lang_btn)
+	b_slow.focus_neighbor_right = b_slow.get_path_to(b_sfx)
+	b_sfx.focus_neighbor_top = b_sfx.get_path_to(help_btn)
+	b_sfx.focus_neighbor_bottom = b_sfx.get_path_to(_pause_bgm_slider)
+	b_sfx.focus_neighbor_left = b_sfx.get_path_to(b_slow)
+	b_sfx.focus_neighbor_right = b_sfx.get_path_to(lang_btn)
+
+	_pause_bgm_slider.focus_neighbor_top = _pause_bgm_slider.get_path_to(lang_btn)
+	_pause_bgm_slider.focus_neighbor_bottom = _pause_bgm_slider.get_path_to(_pause_sfx_slider)
+	_pause_sfx_slider.focus_neighbor_top = _pause_sfx_slider.get_path_to(_pause_bgm_slider)
+	_pause_sfx_slider.focus_neighbor_bottom = _pause_sfx_slider.get_path_to(_pause_shake_btn)
+
+	_pause_shake_btn.focus_neighbor_top = _pause_shake_btn.get_path_to(_pause_sfx_slider)
+	_pause_shake_btn.focus_neighbor_bottom = _pause_shake_btn.get_path_to(_pause_flash_btn)
+	_pause_shake_btn.focus_neighbor_left = _pause_shake_btn.get_path_to(_pause_shake_btn)
+	_pause_shake_btn.focus_neighbor_right = _pause_shake_btn.get_path_to(_pause_shake_btn)
+
+	_pause_flash_btn.focus_neighbor_top = _pause_flash_btn.get_path_to(_pause_shake_btn)
+	_pause_flash_btn.focus_neighbor_bottom = _pause_flash_btn.get_path_to(rst_btn)
+	_pause_flash_btn.focus_neighbor_left = _pause_flash_btn.get_path_to(_pause_flash_btn)
+	_pause_flash_btn.focus_neighbor_right = _pause_flash_btn.get_path_to(_pause_flash_btn)
+
+	rst_btn.focus_neighbor_top = rst_btn.get_path_to(_pause_flash_btn)
+	rst_btn.focus_neighbor_bottom = rst_btn.get_path_to(resume_btn)
+	rst_btn.focus_neighbor_left = rst_btn.get_path_to(ttl_btn)
+	rst_btn.focus_neighbor_right = rst_btn.get_path_to(ttl_btn)
+	ttl_btn.focus_neighbor_top = ttl_btn.get_path_to(_pause_flash_btn)
+	ttl_btn.focus_neighbor_bottom = ttl_btn.get_path_to(resume_btn)
+	ttl_btn.focus_neighbor_left = ttl_btn.get_path_to(rst_btn)
+	ttl_btn.focus_neighbor_right = ttl_btn.get_path_to(rst_btn)
 
 	resume_btn.grab_focus.call_deferred()
 
