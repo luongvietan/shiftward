@@ -61,6 +61,7 @@ var _drag_triggered: bool = false
 var _hover_tilt: Vector2 = Vector2.ZERO
 
 var _art_view: TextureRect
+var _frame_view: TextureRect
 var _holo_mat: ShaderMaterial
 var _using_holo_gbuffer: bool = false
 var _fallback_foil: ColorRect
@@ -87,7 +88,7 @@ func _ready() -> void:
 	mouse_entered.connect(_on_mouse_enter)
 	mouse_exited.connect(_on_mouse_exit)
 
-	# 1. Full-Slab Collector Holo TCG Card Viewport (banana-relight-card POM + GGX)
+	# 1. Layer 1 (Bottom): Pure Frameless Character Art with 3D POM + GGX + 5-Tier Holo Shader!
 	_art_view = TextureRect.new()
 	_art_view.name = "HoloPortrait"
 	_art_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -95,6 +96,17 @@ func _ready() -> void:
 	_art_view.stretch_mode = TextureRect.STRETCH_SCALE
 	_art_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	add_child(_art_view)
+
+	# 2. Layer 2 (Top): Razor-Sharp Independent Vector-Coded Static Frame Overlay (ZERO shader effects!)
+	_frame_view = TextureRect.new()
+	_frame_view.name = "StaticCardFrame"
+	_frame_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_frame_view.stretch_mode = TextureRect.STRETCH_SCALE
+	_frame_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_frame_view.material = null
+	_frame_view.visible = false
+	add_child(_frame_view)
 
 	# 2. Fallback foil sheen for classic Spells/Runes (C05..C10)
 	_fallback_foil = ColorRect.new()
@@ -127,10 +139,14 @@ func _layout_art_rect() -> void:
 	if _art_view == null:
 		return
 	if _using_holo_gbuffer:
-		# Full-slab edge-to-edge collector card (rounded corners clipped cleanly in shader!)
+		# Layer 1: Frameless Holo character art; Layer 2: Crisp static frame stamped cleanly on top!
 		_art_view.position = Vector2.ZERO
 		_art_view.size = size
 		_art_view.stretch_mode = TextureRect.STRETCH_SCALE
+		if _frame_view != null:
+			_frame_view.position = Vector2.ZERO
+			_frame_view.size = size
+			_frame_view.stretch_mode = TextureRect.STRETCH_SCALE
 	else:
 		var pad := maxf(3.0, size.x * 0.025)
 		var top_y := size.y * 0.165
@@ -212,10 +228,16 @@ func _bind_art_material() -> void:
 		_holo_mat.set_shader_parameter("debug_mode", debug_mode)
 		_holo_mat.set_shader_parameter("reveal_amount", 1.0)
 		_art_view.material = _holo_mat
+		if _frame_view != null:
+			var ftex := ArtRegistry.get_legend_frame(card_id)
+			_frame_view.texture = ftex
+			_frame_view.visible = (ftex != null) and not show_card_back
 		_fallback_foil.visible = false
 	else:
 		_using_holo_gbuffer = false
 		_art_view.material = null
+		if _frame_view != null:
+			_frame_view.visible = false
 		_art_view.texture = ArtRegistry.get_card_art(card_def)
 		_art_view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		_art_view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -255,6 +277,8 @@ func _process(delta: float) -> void:
 
 	if _art_view != null:
 		_art_view.visible = not show_card_back
+	if _frame_view != null:
+		_frame_view.visible = _using_holo_gbuffer and (_frame_view.texture != null) and not show_card_back
 
 	if _using_holo_gbuffer and _holo_mat != null:
 		var tx := clampf(_hover_tilt.x + custom_light_offset.x, -1.25, 1.25)

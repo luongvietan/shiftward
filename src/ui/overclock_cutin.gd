@@ -16,6 +16,7 @@ var _sub_line: String = ""
 var _mult_text: String = "x3.0"
 
 var _portrait: TextureRect
+var _frame_overlay: TextureRect
 var _holo_mat: ShaderMaterial
 var _font_bold: Font
 var _font_reg: Font
@@ -37,6 +38,14 @@ func _ready() -> void:
 	_holo_mat.shader = RelightHoloShader
 	_portrait.material = _holo_mat
 	add_child(_portrait)
+
+	_frame_overlay = TextureRect.new()
+	_frame_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame_overlay.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_frame_overlay.stretch_mode = TextureRect.STRETCH_SCALE
+	_frame_overlay.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_frame_overlay.material = null
+	add_child(_frame_overlay)
 
 
 func trigger_cutin(payload: Dictionary) -> void:
@@ -68,8 +77,12 @@ func trigger_cutin(payload: Dictionary) -> void:
 		_holo_mat.set_shader_parameter("corner_radius", 0.036)
 		_holo_mat.set_shader_parameter("debug_mode", 0)
 		_holo_mat.set_shader_parameter("rim_color", Vector3(_accent.r, _accent.g, _accent.b))
+		var ftex := ArtRegistry.get_legend_frame(lid)
+		_frame_overlay.texture = ftex
+		_frame_overlay.visible = (ftex != null)
 	else:
 		_portrait.visible = false
+		_frame_overlay.visible = false
 
 	_active = true
 	_age = 0.0
@@ -104,6 +117,8 @@ func _update_layout_and_shader() -> void:
 	var slide_x := lerpf(-180.0, vp.x * 0.5 - 270.0, 1.0 - pow(1.0 - enter, 3.0))
 	_portrait.position = Vector2(slide_x, band_y + (band_h - ph) * 0.5)
 	_portrait.size = Vector2(pw, ph)
+	_frame_overlay.position = _portrait.position
+	_frame_overlay.size = _portrait.size
 
 	if _holo_mat != null:
 		# Dramatic 3D POM + GGX specular sweep across the full Holo TCG card!

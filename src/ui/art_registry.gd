@@ -71,6 +71,11 @@ static func has_legend_gbuffer(legend_id: String) -> bool:
 	return not get_legend_gbuffer(legend_id).is_empty()
 
 
+static func get_legend_frame(legend_id: String) -> Texture2D:
+	## Returns the independent 4x-supersampled transparent static TCG frame PNG (zero shader effects!).
+	return _load_tex_path("res://assets/art/legends/frames/%s_frame.png" % legend_id)
+
+
 static func clear_gbuffer_cache() -> void:
 	_gbuffer_cache.clear()
 
