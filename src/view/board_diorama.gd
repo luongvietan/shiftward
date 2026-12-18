@@ -56,7 +56,7 @@ const PIXEL_FONT_3X5: Dictionary = {
 	"A": ["010", "101", "111", "101", "101"],
 	"X": ["101", "101", "010", "101", "101"],
 	"I": ["111", "010", "010", "010", "111"],
-	"N": ["101", "111", "111", "111", "101"],
+	"N": ["111", "101", "101", "101", "101"],
 	"E": ["111", "100", "110", "100", "111"],
 	"R": ["110", "101", "110", "101", "101"],
 	"!": ["010", "010", "010", "000", "010"],
@@ -509,7 +509,7 @@ func notify_tower_recoil(tower_id: int) -> void:
 	_tower_muzzle_flashes[tower_id] = MUZZLE_FLASH_DURATION
 	if sim != null and sim.towers.has(tower_id):
 		var t: Dictionary = sim.towers[tower_id]
-		var p := cell_center_iso(int(t["cell_idx"]), String(t.get("deploy_slot", "HIGH")) != "PATH")
+		var p := cell_center_iso(int(t["cell_idx"]), String(t.get("deploy_slot", t.get("placement", "HIGH"))) != "PATH")
 		if String(t["tag"]) == "PYRO" or float(t["overclock_timer"]) > 0.0:
 			spawn_fire_light(p, 44.0, 0.85 if reduce_flashing else 1.65, 0.35)
 
@@ -553,19 +553,22 @@ func reset_visuals() -> void:
 
 func notify_overclock_cells(cells: PackedInt32Array) -> void:
 	var sum_p := Vector2.ZERO
+	var cell_light_int := 1.4 if reduce_flashing else 3.2
+	var avg_light_int := 1.7 if reduce_flashing else 3.6
+	var outer_ring_col := COL_AMBER if reduce_flashing else COL_OC_GOLD
 	for c in cells:
 		_oc_flash_cells[int(c)] = 1.35
 		var p := cell_center_iso(int(c), true)
 		sum_p += p
-		spawn_fire_light(p, 68.0, 3.2, 1.15)
+		spawn_fire_light(p, 68.0, cell_light_int, 1.15)
 		spawn_physical_burst(p, 4.0, COL_AMBER, 12, 46.0, 52.0, 2, 0.62)
 		spawn_pixel_ring(p, COL_AMBER, 44.0, 0.48)
 	if cells.size() > 0:
 		var avg := sum_p / float(cells.size())
 		# Massive counter-rotating wind eye + honey-gold Bayer firelight across the valley & stream!
 		spawn_wind_eye(avg, 118.0, 1.35, 1.25)
-		spawn_fire_light(avg, 96.0, 3.6, 1.35)
-		spawn_pixel_ring(avg, COL_OC_GOLD, 68.0, 0.62)
+		spawn_fire_light(avg, 96.0, avg_light_int, 1.35)
+		spawn_pixel_ring(avg, outer_ring_col, 68.0, 0.62)
 
 
 func notify_row_blast(row: int) -> void:
@@ -584,10 +587,7 @@ func tick_visuals(dt: float) -> void:
 	_time += dt
 	if sim != _last_sim_ref:
 		if _last_sim_ref != null:
-			_boss_telegraph_row = -1
-			_boss_telegraph_timer = 0.0
-			_impact_decals.clear()
-			_tower_muzzle_flashes.clear()
+			reset_visuals()
 		_last_sim_ref = sim
 		_last_phase = sim.phase if sim != null else -1
 	elif sim != null and sim.phase != _last_phase:
@@ -1610,12 +1610,12 @@ func _draw_boss_telegraph_overlay(canvas: CanvasItem) -> void:
 	var bx := floorf(badge_p.x)
 	var by := floorf(badge_p.y)
 
-	# Crisp "!" warning pill
+	# Crisp "!" warning pill (filled outer border + inset fill for GL Compatibility crispness)
 	var pill_r := Rect2(bx - 5.0, by - 5.0, 10.0, 9.0)
-	canvas.draw_rect(pill_r.grow(1.0), Color(0.05, 0.04, 0.06, 0.92))
-	canvas.draw_rect(pill_r, Color("#B51724"))
 	var rim_col := COL_DANGER if reduce_flashing else COL_DANGER.lerp(COL_OC_GOLD, pulse)
-	canvas.draw_rect(pill_r, rim_col, false, 1.0)
+	canvas.draw_rect(pill_r.grow(1.0), Color(0.05, 0.04, 0.06, 0.92))
+	canvas.draw_rect(pill_r, rim_col)
+	canvas.draw_rect(pill_r.grow(-1.0), Color("#B51724"))
 	_draw_pixel_text(canvas, "!", Vector2(bx - 1.0, by - 3.0), COL_OC_GOLD if not reduce_flashing else Color("#FFD7C2"))
 
 	# Shrinking horizontal countdown bar beneath the "!" pip
@@ -1692,9 +1692,16 @@ func _draw_impact_decals() -> void:
 					c + Vector2(-3.5, 0.0),
 				]), Color(0.88, 0.68, 1.0, 0.82 * a))
 			_:
-				# KINETIC / fallback: warm brass-ochre dust crater arcs
-				draw_arc(c, 5.8, 0.25, 2.75, 8, Color(0.82, 0.66, 0.36, 0.76 * a), 1.0)
-				draw_arc(c, 4.2, 3.40, 5.85, 8, Color(0.66, 0.52, 0.30, 0.68 * a), 1.0)
+				# KINETIC / fallback: 2:1 isometric warm brass-ochre dust crater arcs
+				var arc_a := PackedVector2Array()
+				var arc_b := PackedVector2Array()
+				for k in range(7):
+					var ang_a := lerpf(0.25, 2.75, float(k) / 6.0)
+					var ang_b := lerpf(3.40, 5.85, float(k) / 6.0)
+					arc_a.append(c + Vector2(cos(ang_a) * 6.4, sin(ang_a) * 3.2))
+					arc_b.append(c + Vector2(cos(ang_b) * 4.8, sin(ang_b) * 2.4))
+				draw_polyline(arc_a, Color(0.82, 0.66, 0.36, 0.76 * a), 1.0)
+				draw_polyline(arc_b, Color(0.66, 0.52, 0.30, 0.68 * a), 1.0)
 				draw_rect(Rect2(cx - 2.0, cy + 1.0, 1.5, 1.0), Color(0.85, 0.72, 0.46, 0.70 * a))
 				draw_rect(Rect2(cx + 2.0, cy - 1.0, 1.5, 1.0), Color(0.85, 0.72, 0.46, 0.70 * a))
 
@@ -1807,8 +1814,8 @@ func _draw_targeting_badge(canvas: CanvasItem, pos: Vector2, y_top: float, tid: 
 	var pill := Rect2(px - 2.0, py - 1.0, float(text_w) + 4.0, 7.0)
 	var elem_col := Color(String(t.get("color", "#2EE6D6")))
 	var bdr := COL_AMBER if tid == selected_tower_id else elem_col
-	canvas.draw_rect(pill, Color(0.04, 0.06, 0.10, 0.92))
-	canvas.draw_rect(pill, Color(bdr.r, bdr.g, bdr.b, 0.95), false, 1.0)
+	canvas.draw_rect(pill, Color(bdr.r, bdr.g, bdr.b, 0.95))
+	canvas.draw_rect(pill.grow(-1.0), Color(0.04, 0.06, 0.10, 0.96))
 	_draw_pixel_text(canvas, lbl, Vector2(px, py), COL_OC_GOLD if tid == selected_tower_id else Color("#E6F4F1"))
 
 

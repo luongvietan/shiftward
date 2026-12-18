@@ -205,8 +205,8 @@ void fragment() {
 		float g_seed = hash21(px + vec2(7.3, 13.7));
 		float g_twinkle = 0.5 + 0.5 * sin(t * (2.4 + g_seed * 2.6) + g_seed * 41.0);
 		float sunlit = 1.0 - cloud;
-		float glint_core = step(0.958, g_seed) * step(0.72, g_twinkle * in_crest) * sunlit;
-		float glint_soft = step(0.922, g_seed) * step(0.82, g_twinkle * in_crest) * sunlit * (1.0 - glint_core);
+		float glint_core = step(0.958, g_seed) * step(0.82, g_twinkle * in_crest) * sunlit;
+		float glint_soft = step(0.922, g_seed) * step(0.68, g_twinkle * in_crest) * sunlit * (1.0 - glint_core);
 		col = mix(col, vec3(0.84, 0.96, 0.98), foam_edge * 0.88);
 		col = mix(col, vec3(0.78, 0.97, 0.98), glint_soft * 0.62);
 		col = mix(col, vec3(0.99, 1.0, 0.95), glint_core * 0.96);
