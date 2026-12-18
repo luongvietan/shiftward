@@ -1,8 +1,10 @@
 extends Node
 ## AudioManager Autoload for SHIFTWARD Prototype v0.1.
 ## Implements procedural tactile SFX playback with:
-## - 4 dedicated buses (Master, BGM_Bus with LowPassFilter, SFX_Tactile, SFX_Combat, SFX_Combo)
-## - Voice limiting (max 4 combat voices per 50ms window)
+## - Dedicated buses: Master, BGM_Duck -> Master, BGM_Bus -> BGM_Duck (with LowPassFilter), SFX_Tactile, SFX_Combat, SFX_Combo
+## - Perceptual squared-gain 0..1 volume sliders via set_bus_volume_slider(bus_name, slider01)
+## - Smooth non-pumping BGM ducking on BGM_Duck (leaves BGM_Bus untouched!)
+## - Voice limiting (max 4 combat voices per 50ms window) + ±1.5 dB SFX_Combat volume jitter
 ## - +1 semitone escalating Overclock combo chimes
 ## - Tactical Slow-Mo low-pass filter sweep (20kHz -> 900Hz)
 ## - 100% copyright-clean procedural WAV assets (Zero-AI-Disclosure Steam compliant)
@@ -32,6 +34,9 @@ const BGM_PATH: String = "res://assets/audio/bgm/bgm_act1.wav"
 const MAX_POOL_SIZE: int = 24
 const COMBAT_VOICE_LIMIT: int = 4
 const COMBAT_WINDOW_MS: int = 50
+const DUCK_ATTACK_SEC: float = 0.025
+const DUCK_RELEASE_SEC: float = 0.380
+const COMBAT_VOL_JITTER_DB: float = 1.5
 
 var _streams: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
@@ -39,34 +44,44 @@ var _bgm_player: AudioStreamPlayer
 var _combat_timestamps: Array[int] = []
 var _lowpass_effect: AudioEffectLowPassFilter
 var _bgm_bus_idx: int = -1
+var _bgm_duck_bus_idx: int = -1
 var _slowmo_target_cutoff: float = 20000.0
 var _slowmo_current_cutoff: float = 20000.0
 
 var muted: bool = false
 var bgm_enabled: bool = true
 var master_volume_db: float = -2.0
+var sfx_slider: float = 1.0
+var bgm_slider: float = 1.0
 var combo_step: int = 0
 var _combo_reset_timer: float = 0.0
+var _duck_active: bool = false
+var _duck_hold_timer: float = 0.0
+var _duck_current_db: float = 0.0
+var _duck_target_db: float = 0.0
+var _duck_release_speed: float = 0.0
 
 
 func _ready() -> void:
+	_setup_audio_buses()
 	if DisplayServer.get_name() == "headless":
 		return
-	_setup_audio_buses()
 	_preload_streams()
 	_create_players()
 
 
 func _process(delta: float) -> void:
-	if DisplayServer.get_name() == "headless":
-		return
+	var dt := maxf(0.0, delta)
 	if _combo_reset_timer > 0.0:
-		_combo_reset_timer -= delta
+		_combo_reset_timer -= dt
 		if _combo_reset_timer <= 0.0:
 			combo_step = 0
+	_update_bgm_duck(dt)
+	if DisplayServer.get_name() == "headless":
+		return
 	if _lowpass_effect != null:
 		if absf(_slowmo_current_cutoff - _slowmo_target_cutoff) > 5.0:
-			_slowmo_current_cutoff = lerpf(_slowmo_current_cutoff, _slowmo_target_cutoff, minf(1.0, delta * 14.0))
+			_slowmo_current_cutoff = lerpf(_slowmo_current_cutoff, _slowmo_target_cutoff, 1.0 - exp(-14.0 * dt))
 			_lowpass_effect.cutoff_hz = _slowmo_current_cutoff
 
 
@@ -82,12 +97,13 @@ func _setup_audio_buses() -> void:
 		limiter.threshold_db = -3.0
 		AudioServer.add_bus_effect(0, limiter)
 
-	_ensure_bus("BGM_Bus", -9.0)
-	_ensure_bus("SFX_Tactile", -1.5)
-	_ensure_bus("SFX_Combat", -4.0)
-	_ensure_bus("SFX_Combo", 0.0)
+	# Create BGM_Duck BEFORE BGM_Bus so bus send DAG index order is strictly decreasing (BGM_Bus -> BGM_Duck -> Master)
+	_bgm_duck_bus_idx = _ensure_bus("BGM_Duck", 0.0, "Master")
+	_bgm_bus_idx = _ensure_bus("BGM_Bus", -9.0, "BGM_Duck")
+	_ensure_bus("SFX_Tactile", -1.5, "Master")
+	_ensure_bus("SFX_Combat", -4.0, "Master")
+	_ensure_bus("SFX_Combo", 0.0, "Master")
 
-	_bgm_bus_idx = AudioServer.get_bus_index("BGM_Bus")
 	if _bgm_bus_idx >= 0:
 		_lowpass_effect = null
 		for i in range(AudioServer.get_bus_effect_count(_bgm_bus_idx)):
@@ -102,15 +118,79 @@ func _setup_audio_buses() -> void:
 			AudioServer.add_bus_effect(_bgm_bus_idx, _lowpass_effect)
 
 
-func _ensure_bus(bus_name: String, vol_db: float) -> int:
+func _ensure_bus(bus_name: String, vol_db: float, send_bus: String = "Master") -> int:
 	var idx := AudioServer.get_bus_index(bus_name)
 	if idx == -1:
 		idx = AudioServer.bus_count
 		AudioServer.add_bus(idx)
 		AudioServer.set_bus_name(idx, bus_name)
-		AudioServer.set_bus_send(idx, "Master")
+		AudioServer.set_bus_send(idx, send_bus)
 		AudioServer.set_bus_volume_db(idx, vol_db)
+	else:
+		AudioServer.set_bus_send(idx, send_bus)
 	return idx
+
+
+func set_bus_volume_slider(bus_name: String, slider01: float) -> void:
+	var g := clampf(slider01, 0.0, 1.0)
+	if bus_name == "BGM_Bus":
+		bgm_slider = g
+	elif bus_name in ["SFX_Tactile", "SFX_Combat", "SFX_Combo"]:
+		sfx_slider = g
+	var bus_idx := AudioServer.get_bus_index(bus_name)
+	if bus_idx == -1:
+		return
+	if g <= 0.001:
+		AudioServer.set_bus_mute(bus_idx, true)
+		AudioServer.set_bus_volume_db(bus_idx, -80.0)
+	else:
+		AudioServer.set_bus_mute(bus_idx, false)
+		AudioServer.set_bus_volume_db(bus_idx, linear_to_db(g * g))
+
+
+func duck_bgm(duration_sec: float = 0.55, depth_db: float = -7.5) -> void:
+	if duration_sec <= 0.0:
+		return
+	var target := clampf(depth_db, -40.0, 0.0)
+	if target >= 0.0:
+		return
+	_duck_active = true
+	_duck_hold_timer = maxf(_duck_hold_timer, duration_sec)
+	_duck_target_db = minf(_duck_target_db, target)
+	_duck_release_speed = 0.0
+
+
+func _update_bgm_duck(dt: float) -> void:
+	var prev_db := _duck_current_db
+	if _duck_active:
+		if _duck_current_db > _duck_target_db:
+			var attack_speed := maxf(absf(_duck_target_db), 1.0) / DUCK_ATTACK_SEC
+			_duck_current_db = move_toward(_duck_current_db, _duck_target_db, attack_speed * dt)
+		else:
+			_duck_hold_timer = maxf(0.0, _duck_hold_timer - dt)
+			if _duck_hold_timer <= 0.0:
+				_duck_active = false
+				_duck_target_db = 0.0
+				_duck_release_speed = maxf(absf(_duck_current_db), 1.0) / DUCK_RELEASE_SEC
+	elif _duck_current_db < 0.0:
+		var release_speed := _duck_release_speed if _duck_release_speed > 0.0 else (7.5 / DUCK_RELEASE_SEC)
+		_duck_current_db = move_toward(_duck_current_db, 0.0, release_speed * dt)
+		if _duck_current_db >= -0.001:
+			_duck_current_db = 0.0
+			_duck_target_db = 0.0
+			_duck_release_speed = 0.0
+
+	if _bgm_duck_bus_idx >= 0 and not is_equal_approx(prev_db, _duck_current_db):
+		AudioServer.set_bus_volume_db(_bgm_duck_bus_idx, _duck_current_db)
+
+
+func _compute_sfx_volume_db(bus_name: String, base_vol_db: float, vol_jitter_db: float = -1.0) -> float:
+	var jitter_range := vol_jitter_db
+	if jitter_range < 0.0:
+		jitter_range = COMBAT_VOL_JITTER_DB if bus_name == "SFX_Combat" else 0.0
+	if jitter_range > 0.0:
+		return base_vol_db + randf_range(-jitter_range, jitter_range)
+	return base_vol_db
 
 
 func _preload_streams() -> void:
@@ -167,7 +247,7 @@ func set_tactical_slowmo(active: bool) -> void:
 	_slowmo_target_cutoff = 900.0 if active else 20000.0
 
 
-func play_sfx(sfx_id: String, bus_name: String = "SFX_Tactile", vol_db: float = 0.0, pitch_scale: float = 1.0, pitch_jitter: float = 0.04) -> void:
+func play_sfx(sfx_id: String, bus_name: String = "SFX_Tactile", vol_db: float = 0.0, pitch_scale: float = 1.0, pitch_jitter: float = 0.04, vol_jitter_db: float = -1.0) -> void:
 	if DisplayServer.get_name() == "headless" or muted:
 		return
 	if not _streams.has(sfx_id):
@@ -190,7 +270,7 @@ func play_sfx(sfx_id: String, bus_name: String = "SFX_Tactile", vol_db: float = 
 		return
 	player.stream = _streams[sfx_id]
 	player.bus = bus_name if AudioServer.get_bus_index(bus_name) >= 0 else "Master"
-	player.volume_db = vol_db
+	player.volume_db = _compute_sfx_volume_db(bus_name, vol_db, vol_jitter_db)
 	var jitter := randf_range(-pitch_jitter, pitch_jitter) if pitch_jitter > 0.0 else 0.0
 	player.pitch_scale = clampf(pitch_scale + jitter, 0.5, 2.4)
 	player.play()
