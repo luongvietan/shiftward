@@ -1,8 +1,9 @@
 class_name ArtRegistry
 extends RefCounted
-## Cached Texture2D Registry for SHIFTWARD v0.3 (100% Pure-2D Voxel Slice & Bayer Pixel Art).
-## Zero generative AI assets: all card icons & vignettes are compiled deterministically
-## from the same 3D voxel blueprints and 4x4 Bayer dithering pipeline as the live diorama.
+## Cached Texture2D Registry for SHIFTWARD v0.4 — Legends of the Faultline.
+## Serves:
+##  - 4-map calibrated Holo G-Buffers (`assets/art/legends/gbuffer/<ID>_{albedo,depth,normal,mask}.png`)
+##  - Classic Spell / Rune Bayer Pixel Art icons (`assets/voxels/icons/*.png`)
 
 const PATHS: Dictionary = {
 	"tower_T01": "res://assets/voxels/icons/icon_T01.png",
@@ -16,6 +17,7 @@ const PATHS: Dictionary = {
 }
 
 static var _cache: Dictionary = {}
+static var _gbuffer_cache: Dictionary = {} # legend_id -> { "albedo", "depth", "normal", "mask" }
 
 
 static func get_tex(key: String) -> Texture2D:
@@ -31,19 +33,68 @@ static func get_tex(key: String) -> Texture2D:
 	return null
 
 
+static func _load_tex_path(res_path: String) -> Texture2D:
+	if _cache.has(res_path):
+		return _cache[res_path] as Texture2D
+	if ResourceLoader.exists(res_path):
+		var tex := load(res_path) as Texture2D
+		if tex != null:
+			_cache[res_path] = tex
+			return tex
+	# Fallback runtime image load for freshly generated PNGs before editor reimport
+	if FileAccess.file_exists(res_path):
+		var img := Image.load_from_file(ProjectSettings.globalize_path(res_path))
+		if img != null and not img.is_empty():
+			var itex := ImageTexture.create_from_image(img)
+			_cache[res_path] = itex
+			return itex
+	return null
+
+
+static func get_legend_gbuffer(legend_id: String) -> Dictionary:
+	## Returns { "albedo", "depth", "normal", "mask" } Texture2Ds for a Legend ID (L01..L12).
+	if _gbuffer_cache.has(legend_id):
+		return _gbuffer_cache[legend_id] as Dictionary
+	var base := "res://assets/art/legends/gbuffer/%s" % legend_id
+	var alb := _load_tex_path(base + "_albedo.png")
+	var dep := _load_tex_path(base + "_depth.png")
+	var nrm := _load_tex_path(base + "_normal.png")
+	var msk := _load_tex_path(base + "_mask.png")
+	if alb != null and dep != null and nrm != null and msk != null:
+		var bundle := { "albedo": alb, "depth": dep, "normal": nrm, "mask": msk }
+		_gbuffer_cache[legend_id] = bundle
+		return bundle
+	return {}
+
+
+static func has_legend_gbuffer(legend_id: String) -> bool:
+	return not get_legend_gbuffer(legend_id).is_empty()
+
+
+static func clear_gbuffer_cache() -> void:
+	_gbuffer_cache.clear()
+
+
 static func get_card_art(card_def: Dictionary) -> Texture2D:
 	var cid := String(card_def.get("id", ""))
+	if cid.begins_with("L"):
+		var gb := get_legend_gbuffer(cid)
+		if gb.has("albedo"):
+			return gb["albedo"] as Texture2D
 	match cid:
-		"C01": return get_tex("tower_T01")
-		"C02": return get_tex("tower_T04")
-		"C03": return get_tex("tower_T07")
-		"C04": return get_tex("tower_T10")
+		"C01", "L01", "L09": return get_tex("tower_T01")
+		"C02", "L02", "L10": return get_tex("tower_T04")
+		"C03", "L03", "L12": return get_tex("tower_T07")
+		"C04", "L04", "L05": return get_tex("tower_T10")
 		"C05", "C09": return get_tex("card_magma")
 		"C06", "C08": return get_tex("card_surge")
 		"C07", "C10": return get_tex("card_overclock")
 		"C11", "C12": return get_tex("card_cryo")
-	return get_tex("card_surge")
+	return get_tex("card_overclock")
 
 
 static func is_card_art_sprite(card_def: Dictionary) -> bool:
+	var cid := String(card_def.get("id", ""))
+	if cid.begins_with("L") and has_legend_gbuffer(cid):
+		return false
 	return String(card_def.get("category", "")) == "TOWER"

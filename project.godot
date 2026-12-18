@@ -1,18 +1,19 @@
 ; Engine configuration file.
-; SHIFTWARD Prototype v0.1 — Godot 4.7.2 Stable (Forward+ / Compatibility WebGL)
+; SHIFTWARD v0.4 — Legends of the Faultline (Godot 4.7.2 Stable GL Compatibility + WebGL2)
 
 config_version=5
 
 [application]
 
 config/name="SHIFTWARD"
-config/description="Tectonic Sliding-Slab Roguelike Deckbuilder Tower Defense — 7-Day Playable Prototype"
-config/version="0.1.0-prototype"
+config/description="SHIFTWARD v0.4 — Legends of the Faultline: Holo 3D TCG x 2.5D ply2d Sliding-Slab Roguelike TD"
+config/version="0.4.0"
 run/main_scene="res://src/view/main_game.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [autoload]
 
+Loc="*res://src/autoloads/loc.gd"
 DataRegistry="*res://src/autoloads/data_registry.gd"
 AudioManager="*res://src/autoloads/audio_manager.gd"
 TelemetryLogger="*res://src/autoloads/telemetry_logger.gd"

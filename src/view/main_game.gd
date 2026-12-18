@@ -17,11 +17,13 @@ const COL_MUTED := ShiftwardTheme.COL_MUTED
 const COL_OC_GOLD := Color("#FFF2C2")
 
 var sim: SimEngine
+var binder: BinderStore
 var _world_viewport: SubViewport
 var _world_display: TextureRect
 var board_diorama: BoardDiorama
 var _screen_overlay: _ScreenTacticalOverlay
 var juice: JuiceController
+var cutin_banner: OverclockCutIn
 var overlays: OverlaysUI
 var _hud_root: Control
 var _vignette_rect: ColorRect
@@ -33,6 +35,8 @@ var _lbl_gold: Label
 var _lbl_wave: Label
 var _lbl_relics: Label
 var _lbl_status_pill: Label
+var _btn_lang: Button
+var _btn_binder_hud: Button
 var _btn_xray_slices: Button
 var _btn_speed_1: Button
 var _btn_speed_2: Button
@@ -42,6 +46,7 @@ var _btn_slowmo_mode: Button
 var _btn_shake: Button
 var _btn_mute: Button
 var _btn_skip_tut: Button
+var _btn_menu_hud: Button
 
 var _boss_bar_panel: PanelContainer
 var _boss_bar_lbl: Label
@@ -49,6 +54,8 @@ var _boss_bar_pb: ProgressBar
 
 var _lbl_wave_title: Label
 var _lbl_wave_roster: RichTextLabel
+var _lbl_rules: RichTextLabel
+var _lbl_controls: RichTextLabel
 var _lbl_inspector: RichTextLabel
 var _lbl_log: RichTextLabel
 
@@ -99,7 +106,7 @@ class _ScreenTacticalOverlay extends Node2D:
 	var _font: Font
 
 	func _ready() -> void:
-		_font = ThemeDB.fallback_font
+		_font = ShiftwardTheme.get_font_bold()
 
 	func _draw() -> void:
 		if owner_ctrl == null or owner_ctrl.sim == null or owner_ctrl.board_diorama == null:
@@ -132,7 +139,8 @@ class _ScreenTacticalOverlay extends Node2D:
 		var cx := get_viewport_rect().size.x * 0.5
 		var vp_h := get_viewport_rect().size.y
 		if dio.xray_slices_enabled and not hide_for_title:
-			_draw_pill(Vector2(cx, vp_h - 210.0), "2.15x VERTICAL PIXEL SLICE X-RAY MODE  [PRESS V TO EXIT]", Color(0.06, 0.16, 0.20, 0.94), COL_TEAL, 12, COL_TEAL)
+			var xtxt := Loc.t("xray_banner") if Loc != null else "2.15x VERTICAL PIXEL SLICE X-RAY MODE  [PRESS V TO EXIT]"
+			_draw_pill(Vector2(cx, vp_h - 210.0), xtxt, Color(0.06, 0.16, 0.20, 0.94), COL_TEAL, 12, COL_TEAL)
 
 		if hide_for_title:
 			return
@@ -214,8 +222,11 @@ class _ScreenTacticalOverlay extends Node2D:
 func _ready() -> void:
 	theme = ShiftwardTheme.build_theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	binder = BinderStore.new()
 	_detect_cli_capture_mode()
 	_build_scene_hierarchy()
+	if Loc != null:
+		Loc.language_changed.connect(_on_language_changed)
 	_start_fresh_run(_run_seed, _capture_mode != "video")
 
 
@@ -314,7 +325,15 @@ func _build_scene_hierarchy() -> void:
 	_build_right_sidebar()
 	_build_bottom_dock()
 
-	# 6. Modal Screen Stack Layer (CanvasLayer 20 — strictly above JuiceController & HUD!)
+	# 5.5. 0.45s Holographic 3D Parallax Overclock Legend Cut-In Banner (CanvasLayer 15)
+	var cutin_layer := CanvasLayer.new()
+	cutin_layer.layer = 15
+	add_child(cutin_layer)
+	cutin_banner = OverclockCutIn.new()
+	cutin_banner.name = "OverclockCutInBanner"
+	cutin_layer.add_child(cutin_banner)
+
+	# 6. Modal Screen Stack Layer (CanvasLayer 20 — strictly above Cut-In, JuiceController & HUD!)
 	var overlay_layer := CanvasLayer.new()
 	overlay_layer.layer = 20
 	add_child(overlay_layer)
@@ -325,7 +344,11 @@ func _build_scene_hierarchy() -> void:
 	overlays.restart_requested.connect(_on_play_again)
 	overlays.return_to_title_requested.connect(_on_return_to_title)
 	overlays.draft_chosen.connect(_on_draft_chosen)
+	overlays.booster_picked.connect(_on_booster_picked)
 	overlays.relic_chosen.connect(_on_relic_chosen)
+	overlays.heirloom_engrave_requested.connect(_on_heirloom_engrave)
+	overlays.open_binder_requested.connect(_on_open_binder_from_overlay)
+	overlays.language_toggle_requested.connect(_on_toggle_language)
 	overlays.slowmo_cycle_requested.connect(_cycle_slowmo_mode)
 	overlays.shake_toggle_requested.connect(_toggle_shake)
 	overlays.mute_toggle_requested.connect(_toggle_mute)
@@ -429,6 +452,11 @@ func _build_top_bar() -> void:
 	hbox.add_child(spacer)
 
 	_lbl_status_pill = Label.new()
+	_lbl_status_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lbl_status_pill.size_flags_stretch_ratio = 4.0
+	_lbl_status_pill.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_status_pill.clip_text = true
+	_lbl_status_pill.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_lbl_status_pill.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER_LIGHT)
 	_lbl_status_pill.add_theme_font_size_override("font_size", 11)
 	hbox.add_child(_lbl_status_pill)
@@ -437,7 +465,7 @@ func _build_top_bar() -> void:
 	spacer2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.add_child(spacer2)
 
-	_btn_skip_tut = _make_hud_btn("Skip Hint", 60, COL_TEAL)
+	_btn_skip_tut = _make_hud_btn(Loc.t("btn_skip_hint"), 60, COL_TEAL)
 	_btn_skip_tut.pressed.connect(func():
 		_tut_step = 2
 		_tut_slowmo_nudge = false
@@ -446,14 +474,22 @@ func _build_top_bar() -> void:
 	)
 	hbox.add_child(_btn_skip_tut)
 
+	_btn_lang = _make_hud_btn("VI" if Loc.lang == "VI" else "EN", 32, ShiftwardTheme.COL_AETHER)
+	_btn_lang.pressed.connect(_on_toggle_language)
+	hbox.add_child(_btn_lang)
+
+	_btn_binder_hud = _make_hud_btn(Loc.t("btn_binder_short"), 54, ShiftwardTheme.COL_AETHER)
+	_btn_binder_hud.pressed.connect(_open_binder_from_hud)
+	hbox.add_child(_btn_binder_hud)
+
 	# Iconic @BeyondTheBoxCN 2.15x Vertical Slice X-Ray Mode toggle!
-	_btn_xray_slices = _make_hud_btn("Slices:1x", 66, COL_TEAL)
+	_btn_xray_slices = _make_hud_btn("Slices:1x", 64, COL_TEAL)
 	_btn_xray_slices.pressed.connect(_toggle_xray_slices)
 	hbox.add_child(_btn_xray_slices)
 
-	_btn_speed_1 = _make_hud_btn("1x", 26)
-	_btn_speed_2 = _make_hud_btn("2x", 26)
-	_btn_speed_3 = _make_hud_btn("3x", 26)
+	_btn_speed_1 = _make_hud_btn("1x", 24)
+	_btn_speed_2 = _make_hud_btn("2x", 24)
+	_btn_speed_3 = _make_hud_btn("3x", 24)
 	_btn_speed_1.pressed.connect(func(): _set_speed(1.0))
 	_btn_speed_2.pressed.connect(func(): _set_speed(2.0))
 	_btn_speed_3.pressed.connect(func(): _set_speed(3.0))
@@ -461,25 +497,25 @@ func _build_top_bar() -> void:
 	hbox.add_child(_btn_speed_2)
 	hbox.add_child(_btn_speed_3)
 
-	_btn_pause = _make_hud_btn("||", 26)
+	_btn_pause = _make_hud_btn("||", 24)
 	_btn_pause.pressed.connect(_toggle_pause)
 	hbox.add_child(_btn_pause)
 
-	_btn_slowmo_mode = _make_hud_btn("Slow:.25x", 64, COL_TEAL)
+	_btn_slowmo_mode = _make_hud_btn("Slow:.25x", 60, COL_TEAL)
 	_btn_slowmo_mode.pressed.connect(_cycle_slowmo_mode)
 	hbox.add_child(_btn_slowmo_mode)
 
-	_btn_shake = _make_hud_btn("Shk:ON", 50)
+	_btn_shake = _make_hud_btn("Shk:ON", 46)
 	_btn_shake.pressed.connect(_toggle_shake)
 	hbox.add_child(_btn_shake)
 
-	_btn_mute = _make_hud_btn("SFX:ON", 50)
+	_btn_mute = _make_hud_btn("SFX:ON", 46)
 	_btn_mute.pressed.connect(_toggle_mute)
 	hbox.add_child(_btn_mute)
 
-	var btn_menu := _make_hud_btn("Menu", 42, COL_AMBER)
-	btn_menu.pressed.connect(open_pause_menu)
-	hbox.add_child(btn_menu)
+	_btn_menu_hud = _make_hud_btn(Loc.t("btn_menu"), 40, COL_AMBER)
+	_btn_menu_hud.pressed.connect(open_pause_menu)
+	hbox.add_child(_btn_menu_hud)
 
 
 func _build_boss_hp_banner() -> void:
@@ -550,36 +586,26 @@ func _build_left_sidebar() -> void:
 
 	var p_rules := PanelContainer.new()
 	p_rules.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.10, 0.14, 0.88), Color("#264954"), 6, 9, true))
-	var rr := RichTextLabel.new()
-	rr.bbcode_enabled = true
-	rr.fit_content = true
-	rr.scroll_active = false
-	rr.custom_minimum_size = Vector2(198, 124)
-	rr.add_theme_font_size_override("normal_font_size", 10)
-	rr.text = (
-		"[color=#2EE6D6][b]TECTONIC RULES[/b][/color]\n"
-		+ "• [color=#FF9E2C][b]BUILD/MERGE[/b][/color]: Drop card on Slab (same merges Lv1->3).\n"
-		+ "• [color=#2EE6D6][b]SHIFT[/b][/color]: Drop ANY card on teal [b]Rail <>[/b] or [b]2x2 Pivot[/b].\n"
-		+ "• [color=#2EE6D6][b]CONDUIT[/b][/color]: 2 adj. diff tags = [b]+15% DMG[/b] + bonus.\n"
-		+ "• [color=#FF9E2C][b]OVERCLOCK x3[/b][/color]: Shift into [b]3 diff tags[/b] -> [b]x3 DMG + Shred![/b]"
-	)
-	p_rules.add_child(rr)
+	_lbl_rules = RichTextLabel.new()
+	_lbl_rules.bbcode_enabled = true
+	_lbl_rules.fit_content = true
+	_lbl_rules.scroll_active = false
+	_lbl_rules.custom_minimum_size = Vector2(198, 134)
+	_lbl_rules.add_theme_font_size_override("normal_font_size", 10)
+	_lbl_rules.text = Loc.t("rules_bbcode")
+	p_rules.add_child(_lbl_rules)
 	vbox.add_child(p_rules)
 
 	var p_ctrl := PanelContainer.new()
 	p_ctrl.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.08, 0.11, 0.86), Color("#242E40"), 6, 8))
-	var rc := RichTextLabel.new()
-	rc.bbcode_enabled = true
-	rc.fit_content = true
-	rc.scroll_active = false
-	rc.custom_minimum_size = Vector2(198, 46)
-	rc.add_theme_font_size_override("normal_font_size", 10)
-	rc.text = (
-		"[color=#94A3B8][b]CONTROLS[/b][/color]\n"
-		+ "• [b]V[/b]: 2.15x Pixel Slice X-Ray\n"
-		+ "• [b]Space[/b]: Pause | [b]1-3[/b]: Spd | [b]Z[/b]: Undo"
-	)
-	p_ctrl.add_child(rc)
+	_lbl_controls = RichTextLabel.new()
+	_lbl_controls.bbcode_enabled = true
+	_lbl_controls.fit_content = true
+	_lbl_controls.scroll_active = false
+	_lbl_controls.custom_minimum_size = Vector2(198, 44)
+	_lbl_controls.add_theme_font_size_override("normal_font_size", 10)
+	_lbl_controls.text = Loc.t("controls_bbcode")
+	p_ctrl.add_child(_lbl_controls)
 	vbox.add_child(p_ctrl)
 
 
@@ -734,7 +760,7 @@ func _on_return_to_title() -> void:
 func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 	_run_seed = seed_val
 	sim = SimEngine.new()
-	sim.init_with_data(DataRegistry.get_bundle(), seed_val)
+	sim.init_with_data(DataRegistry.get_bundle(), seed_val, binder)
 	board_diorama.sim = sim
 	board_diorama.xray_slices_enabled = false
 
@@ -884,6 +910,19 @@ func _consume_sim_events() -> void:
 					_btn_skip_tut.visible = false
 					_sync_tutorial_highlights()
 				need_hand_rebuild = true
+			"overclock_cutin":
+				if cutin_banner != null:
+					cutin_banner.trigger_cutin(ev)
+			"vanguard_dragged_foes":
+				var cnt := int(ev.get("count", 1))
+				juice.spawn_popup(Vector2(get_viewport_rect().size.x * 0.5, 190.0), "VANGUARD DRAGGED %d FOES!" % cnt if Loc.lang == "EN" else "KÉO THEO %d QUÁI!" % cnt, COL_TEAL, 1.25, 32.0, 1.0)
+				_push_log("[color=#3CE8B5]Vanguard dragged %d pinned foes![/color]" % cnt)
+			"legend_retreated":
+				var c_idx := int(ev["cell_idx"])
+				var sp := world_to_screen(board_diorama.cell_center_iso(c_idx, false))
+				juice.spawn_popup(sp + Vector2(0, -34), "RETREATED -> DISCARD" if Loc.lang == "EN" else "RÚT LUI -> BÀI BỎ", Color("#FCA5A5"), 1.05, 30.0, 1.0)
+				_push_log("[color=#FCA5A5]%s retreated to Discard Pile![/color]" % String(ev["def_id"]))
+				need_hand_rebuild = true
 			"overclock_triggered":
 				var oc_cells: PackedInt32Array = ev["cells"]
 				var mult := float(ev["multiplier"])
@@ -951,7 +990,7 @@ func _consume_sim_events() -> void:
 			"wave_cleared":
 				AudioManager.play_sfx("victory_chord", "SFX_Tactile", -1.0, 1.05)
 				_cancel_card_selection()
-				overlays.show_draft_offer(int(ev["wave"]), sim.current_draft_choices, sim.card_defs)
+				overlays.show_booster_offer(int(ev["wave"]), sim.current_booster_pack, sim.card_defs, sim.legend_defs)
 				_set_hud_modal_locked(true)
 			"relic_offer_ready":
 				overlays.show_relic_offer(sim.current_relic_choices, sim.relic_defs)
@@ -966,14 +1005,14 @@ func _consume_sim_events() -> void:
 					_end_screen_shown = true
 					AudioManager.play_sfx("victory_chord", "SFX_Tactile", 1.5)
 					TelemetryLogger.record_run_end(sim.telemetry)
-					overlays.show_end_screen(true, sim.telemetry)
+					overlays.show_end_screen(true, sim.telemetry, sim.victory_mvp_candidates, sim.heirloom_engraved)
 					_set_hud_modal_locked(true)
 			"run_defeat":
 				if not _end_screen_shown:
 					_end_screen_shown = true
 					AudioManager.play_sfx("core_hit_gong", "SFX_Tactile", 1.5, 0.72)
 					TelemetryLogger.record_run_end(sim.telemetry)
-					overlays.show_end_screen(false, sim.telemetry)
+					overlays.show_end_screen(false, sim.telemetry, [], false)
 					_set_hud_modal_locked(true)
 
 	if need_hand_rebuild:
@@ -989,9 +1028,21 @@ func _input(event: InputEvent) -> void:
 		if event.keycode == KEY_V:
 			_toggle_xray_slices()
 			return
+		if event.keycode == KEY_B:
+			if overlays.current_screen == OverlaysUI.ScreenId.BINDER or overlays.current_screen == OverlaysUI.ScreenId.INSPECTOR:
+				overlays._close_binder_return()
+			elif not overlays.visible:
+				_open_binder_from_hud()
+			return
 		if event.keycode == KEY_ESCAPE:
 			if overlays.current_screen == OverlaysUI.ScreenId.PAUSE:
 				_close_pause_menu()
+				return
+			elif overlays.current_screen == OverlaysUI.ScreenId.BINDER:
+				overlays._close_binder_return()
+				return
+			elif overlays.current_screen == OverlaysUI.ScreenId.INSPECTOR:
+				overlays.show_binder(binder, sim.legend_defs, sim.card_defs)
 				return
 			elif overlays.current_screen == OverlaysUI.ScreenId.HOW_TO_PLAY:
 				overlays.show_title_screen() if overlays._return_screen_after_help == OverlaysUI.ScreenId.TITLE else overlays.show_pause_menu()
@@ -1161,9 +1212,11 @@ func _rebuild_hand_widgets() -> void:
 
 	for c in sim.deck.hand:
 		var uid := int(c["uid"])
-		var cdef: Dictionary = sim.card_defs[String(c["id"])]
+		var cid := String(c["id"])
+		var cdef: Dictionary = sim.card_defs[cid]
+		var ldef: Dictionary = sim.legend_defs.get(cid, {})
 		var w := CardWidget.new()
-		w.setup(uid, cdef)
+		w.setup(uid, cdef, c, ldef)
 		w.card_pressed.connect(_on_card_pressed)
 		w.card_drag_started.connect(_on_card_drag_started)
 		w.card_hovered.connect(_on_card_hovered)
@@ -1183,11 +1236,11 @@ func _update_hand_layout(delta: float) -> void:
 
 	for i in range(n):
 		var w := _card_widgets[i]
-		var cdef := w.card_def
-		w.playable_build = sim.deck.energy >= int(cdef.get("energy_cost", 1))
+		var cinst := _get_hand_card_inst(w.card_uid)
+		w.playable_build = sim.deck.energy >= sim.deck.get_effective_cost(cinst)
 		w.playable_shift = sim.deck.shift_charges > 0
 		w.is_selected = (w.card_uid == _selected_card_uid or w.card_uid == _dragging_card_uid)
-		w.tutorial_pulse = (_tut_step == 0 and w.card_id == "C01") or (_tut_step == 1 and _tut_slowmo_nudge and i == 0)
+		w.tutorial_pulse = (_tut_step == 0 and w.card_id == "L01") or (_tut_step == 1 and _tut_slowmo_nudge and i == 0)
 
 		var target_morph := 1.0 if (w.is_selected and _drag_in_shift_zone) else 0.0
 		w.shift_morph = lerpf(w.shift_morph, target_morph, minf(1.0, delta * 14.0))
@@ -1242,29 +1295,29 @@ func _on_card_hovered(card_uid: int, is_hov: bool) -> void:
 # ==============================================================================
 
 func _refresh_all_hud() -> void:
-	_lbl_hp.text = "HP %d/%d" % [sim.core_hp, SimEngine.MAX_CORE_HP]
-	_lbl_gold.text = "Gold %d" % sim.gold
-	_lbl_wave.text = "Wave %d/%d" % [sim.wave_index, SimEngine.MAX_WAVES]
+	_lbl_hp.text = Loc.tf("hp_fmt", [sim.core_hp, SimEngine.MAX_CORE_HP])
+	_lbl_gold.text = Loc.tf("gold_fmt", [sim.gold])
+	_lbl_wave.text = Loc.tf("wave_fmt", [sim.wave_index, SimEngine.MAX_WAVES])
 
 	if sim.relics.is_empty():
-		_lbl_relics.text = "Relics: None (W3)"
+		_lbl_relics.text = Loc.t("relics_none")
 	else:
 		var rnames: Array[String] = []
 		for rid in sim.relics:
 			rnames.append(String(sim.relic_defs[rid]["name"]))
-		_lbl_relics.text = "Relics: " + ", ".join(rnames)
+		_lbl_relics.text = Loc.tf("relics_fmt", [", ".join(rnames)])
 
 	if _tut_step == 0:
-		_lbl_status_pill.text = "HINT 1/2: Drop EMBER BALLISTA on (3,4) -> Start Wave!"
+		_lbl_status_pill.text = Loc.t("hint_1")
 	elif _tut_step == 1 and _tut_slowmo_nudge:
-		_lbl_status_pill.text = "HINT 2/2: Drag card to Row 4 Left Rail (OVERCLOCK x3!)"
+		_lbl_status_pill.text = Loc.t("hint_2")
 	elif _paused:
-		_lbl_status_pill.text = "PAUSED (Space to resume)"
+		_lbl_status_pill.text = Loc.t("status_paused")
 	elif sim.phase == SimEngine.Phase.WAVE_PREP:
-		_lbl_status_pill.text = "PREP — Build, Merge, Shift | V = 2.15x Slices"
+		_lbl_status_pill.text = Loc.t("status_prep")
 	else:
 		var alive := sim._count_alive_enemies() + sim._spawn_queue.size()
-		_lbl_status_pill.text = "COMBAT — %d Hostiles | Overclocks: %d" % [alive, int(sim.telemetry["overclock_triggers"])]
+		_lbl_status_pill.text = Loc.tf("status_combat_fmt", [alive, int(sim.telemetry["overclock_triggers"])])
 
 	var boss_alive: Dictionary = {}
 	for e in sim.enemies:
@@ -1302,20 +1355,21 @@ func _refresh_all_hud() -> void:
 		])
 	_lbl_wave_roster.text = "\n".join(lines)
 
-	_lbl_energy.text = "Energy: %d / %d" % [sim.deck.energy, sim.deck.max_energy]
-	_lbl_shifts.text = "Shifts: %d / %d" % [sim.deck.shift_charges, sim.deck.max_shift_charges]
-	_lbl_piles.text = "Draw: %d  |  Discard: %d  |  Deck: %d" % [sim.deck.draw_pile.size(), sim.deck.discard_pile.size(), sim.deck.master_deck.size()]
+	_lbl_energy.text = Loc.tf("energy_fmt", [sim.deck.energy, sim.deck.max_energy])
+	_lbl_shifts.text = Loc.tf("shifts_fmt", [sim.deck.shift_charges, sim.deck.max_shift_charges])
+	_lbl_piles.text = Loc.tf("piles_fmt", [sim.deck.draw_pile.size(), sim.deck.discard_pile.size(), sim.deck.master_deck.size()])
+	_btn_undo.text = Loc.t("btn_undo")
 	_btn_undo.disabled = (sim.phase != SimEngine.Phase.WAVE_PREP or sim._undo_stack.is_empty())
 
 	if sim.phase == SimEngine.Phase.WAVE_PREP:
 		_btn_start_wave.disabled = false
-		_btn_start_wave.text = "START\nWAVE %d" % sim.wave_index
+		_btn_start_wave.text = Loc.tf("start_wave_fmt", [sim.wave_index])
 		_wave_pb.value = 0.0
 		_wave_pb.max_value = float(_wave_total_enemies)
 	else:
 		_btn_start_wave.disabled = true
 		var rem := sim._count_alive_enemies() + sim._spawn_queue.size()
-		_btn_start_wave.text = "COMBAT\n%d / %d" % [maxi(0, _wave_total_enemies - rem), _wave_total_enemies]
+		_btn_start_wave.text = Loc.tf("combat_prog_fmt", [maxi(0, _wave_total_enemies - rem), _wave_total_enemies])
 		_wave_pb.max_value = float(_wave_total_enemies)
 		_wave_pb.value = float(maxi(0, _wave_total_enemies - rem))
 
@@ -1336,32 +1390,53 @@ func _sync_tutorial_highlights() -> void:
 
 
 func _set_default_inspector() -> void:
-	_lbl_inspector.text = (
-		"[color=#FF9E2C][b]TACTICAL INSPECTOR[/b][/color]\n"
-		+ "Hover any [b]Card[/b], [b]Tower[/b], or [b]Slab[/b] for stats.\n"
-		+ "Press [color=#2EE6D6][b]V[/b][/color] anytime for [b]2.15x Pixel Slice X-Ray[/b]!\n\n"
-		+ OverlaysUI.KEYWORD_GLOSSARY["Overclock"] + "\n\n"
-		+ OverlaysUI.KEYWORD_GLOSSARY["Conduit"]
-	)
+	var g := OverlaysUI.get_glossary()
+	var hdr := "[color=#FF9E2C][b]KÍNH SOI CHIẾN THUẬT[/b][/color]\nDi chuột lên [b]Thẻ Huyền Thoại[/b], [b]Nhân Vật[/b] hoặc [b]Ô Đá[/b].\nNhấn [color=#2EE6D6][b]V[/b][/color] (X-Ray 2.15x) • [color=#E0AAFF][b]B[/b][/color] (Bộ Sưu Tập 360°)\n\n" if Loc.lang == "VI" else "[color=#FF9E2C][b]TACTICAL INSPECTOR[/b][/color]\nHover any [b]Legend Card[/b], [b]Unit[/b], or [b]Slab[/b] for stats.\nPress [color=#2EE6D6][b]V[/b][/color] (2.15x X-Ray) • [color=#E0AAFF][b]B[/b][/color] (360° Binder)\n\n"
+	_lbl_inspector.text = hdr + String(g["Overclock"]) + "\n\n" + String(g["PATH"])
+
+
+func _get_hand_card_inst(card_uid: int) -> Dictionary:
+	for c in sim.deck.hand:
+		if int(c["uid"]) == card_uid:
+			return c
+	return {}
 
 
 func _inspect_card(card_uid: int) -> void:
-	var cdef := _get_hand_card_def(card_uid)
-	if cdef.is_empty():
+	var cinst := _get_hand_card_inst(card_uid)
+	if cinst.is_empty():
 		return
-	var kw := OverlaysUI.extract_keywords_bbcode(String(cdef.get("build_desc", "")) + " " + String(cdef.get("shift_desc", "")) + " Overclock Conduit Heated")
+	var cid := String(cinst["id"])
+	var cdef: Dictionary = sim.card_defs[cid]
+	var ldef: Dictionary = sim.legend_defs.get(cid, {})
+	var eff_cost := sim.deck.get_effective_cost(cinst)
+	var seal := String(cinst.get("seal_id", ""))
+	var fin := int(cinst.get("finish_tier", 0))
+	var seal_line := ("\n[color=#3CE8B5]• Ấn: %s[/color]" % Loc.seal_label(seal)) if seal != "" else ""
+	var stat_line := ""
+	if not ldef.is_empty():
+		var slot_s := Loc.t("slot_path") if String(ldef.get("deploy_slot", "HIGH")) == "PATH" else Loc.t("slot_high")
+		stat_line = "[color=#FFE5A3][%s] %s · ATK %d / DEF %d%s[/color]  (%s)%s\n" % [
+			slot_s, Loc.element_name(String(ldef["tag"])),
+			int(ldef["atk"]) + int(cinst.get("bonus_atk", 0)),
+			int(ldef["def"]) + int(cinst.get("bonus_def", 0)),
+			(" · BLK %d" % int(ldef["block"])) if int(ldef["block"]) > 0 else "",
+			Loc.t("finish_%d" % clampi(fin, 0, 4)),
+			seal_line,
+		]
+	var kw := OverlaysUI.extract_keywords_bbcode(String(cdef.get("build_desc", "")) + " " + String(cdef.get("shift_desc", "")) + " " + String(ldef.get("deploy_slot", "")) + " Overclock Conduit")
 	var sv := String(cdef.get("shift_vector", "ROW_SLIDE"))
-	var sv_lbl := "PIVOT 2x2" if sv == "PIVOT_2X2" else ("ROW / 2x2" if sv == "ANY" else "SLIDE ROW")
+	var sv_lbl := Loc.t("vec_pivot") if sv == "PIVOT_2X2" else (Loc.t("vec_any") if sv == "ANY" else Loc.t("vec_row"))
 	_lbl_inspector.text = (
-		"[color=#FF9E2C][b]%s[/b][/color]  ([color=#FF9E2C]%dE[/color])\n"
-		+ "[color=#FF9E2C][b]BUILD / CAST:[/b][/color]\n%s\n\n"
-		+ "[color=#2EE6D6][b]SHIFT MODE (%s):[/b][/color]\n%s\n\n"
-		+ "[color=#8D9BB0]-- KEYWORDS --[/color]\n%s"
+		"[color=#FF9E2C][b]%s[/b][/color]  ([color=#FF9E2C]%dE[/color])\n%s"
+		+ "[color=#FF9E2C][b]%s:[/b][/color] %s\n\n"
+		+ "[color=#2EE6D6][b]%s (%s):[/b][/color] %s\n\n"
+		+ "%s"
 	) % [
-		String(cdef["name"]), int(cdef["energy_cost"]),
-		String(cdef.get("build_desc", "")),
-		sv_lbl, String(cdef.get("shift_desc", "")),
-		kw
+		Loc.card_name(cdef), eff_cost, stat_line,
+		Loc.t("mode_deploy"), Loc.card_build_desc(cdef),
+		Loc.t("mode_shift"), sv_lbl, Loc.card_shift_desc(cdef),
+		kw,
 	]
 
 
@@ -1403,7 +1478,7 @@ func _inspect_cell(cell_idx: int) -> void:
 			"[color=#2EE6D6][b]%s (%d, %d)[/b][/color]\n"
 			+ "• Slab Rune: [b]%s[/b]\n"
 			+ "• Row %d Thermal State: [b]%s[/b]\n\n"
-			+ OverlaysUI.KEYWORD_GLOSSARY["Heated"]
+			+ String(OverlaysUI.get_glossary()["Heated"])
 		) % [kname, c.x, c.y, rname, c.y, hname]
 
 
@@ -1411,7 +1486,7 @@ func _push_log(bbcode_line: String) -> void:
 	_combat_log_lines.append(bbcode_line)
 	if _combat_log_lines.size() > 6:
 		_combat_log_lines.pop_front()
-	_lbl_log.text = "[color=#94A3B8][b]COMBAT LOG[/b][/color]\n" + "\n".join(_combat_log_lines)
+	_lbl_log.text = Loc.t("combat_log_hdr") + "\n" + "\n".join(_combat_log_lines)
 
 
 func _toggle_xray_slices() -> void:
@@ -1488,6 +1563,72 @@ func _on_draft_chosen(card_id: String) -> void:
 	_rebuild_hand_widgets()
 
 
+func _on_booster_picked(pack_index: int) -> void:
+	overlays.hide_overlay()
+	_set_hud_modal_locked(false)
+	sim.pick_booster_card(pack_index)
+	_consume_sim_events()
+	_rebuild_hand_widgets()
+
+
+func _on_heirloom_engrave(legend_id: String) -> void:
+	var res := sim.engrave_victory_heirloom(legend_id)
+	if not res.is_empty():
+		AudioManager.play_sfx("victory_chord", "SFX_Tactile", 1.0, 1.18)
+		overlays.show_end_screen(true, sim.telemetry, sim.victory_mvp_candidates, true)
+
+
+func _open_binder_from_hud() -> void:
+	if overlays.visible:
+		return
+	_paused = true
+	overlays.show_binder(binder, sim.legend_defs, sim.card_defs, OverlaysUI.ScreenId.NONE)
+	_set_hud_modal_locked(true)
+
+
+func _on_open_binder_from_overlay() -> void:
+	overlays.show_binder(binder, sim.legend_defs, sim.card_defs)
+	_set_hud_modal_locked(true)
+
+
+func _on_toggle_language() -> void:
+	Loc.toggle_language()
+
+
+func _on_language_changed(_new_lang: String) -> void:
+	if _btn_lang != null:
+		_btn_lang.text = "VI" if Loc.lang == "VI" else "EN"
+	if _btn_skip_tut != null:
+		_btn_skip_tut.text = Loc.t("btn_skip_hint")
+	if _btn_binder_hud != null:
+		_btn_binder_hud.text = Loc.t("btn_binder_short")
+	if _btn_menu_hud != null:
+		_btn_menu_hud.text = Loc.t("btn_menu")
+	if _lbl_rules != null:
+		_lbl_rules.text = Loc.t("rules_bbcode")
+	if _lbl_controls != null:
+		_lbl_controls.text = Loc.t("controls_bbcode")
+	_set_default_inspector()
+	_rebuild_hand_widgets()
+	_refresh_all_hud()
+	# Rebuild currently visible modal in the new language!
+	match overlays.current_screen:
+		OverlaysUI.ScreenId.TITLE:
+			overlays.show_title_screen()
+		OverlaysUI.ScreenId.PAUSE:
+			overlays.show_pause_menu()
+		OverlaysUI.ScreenId.HOW_TO_PLAY:
+			overlays.show_how_to_play(overlays._return_screen_after_help)
+		OverlaysUI.ScreenId.BINDER:
+			overlays.show_binder(binder, sim.legend_defs, sim.card_defs)
+		OverlaysUI.ScreenId.DRAFT:
+			overlays.show_booster_offer(sim.wave_index, sim.current_booster_pack, sim.card_defs, sim.legend_defs)
+		OverlaysUI.ScreenId.RELIC:
+			overlays.show_relic_offer(sim.current_relic_choices, sim.relic_defs)
+		OverlaysUI.ScreenId.END:
+			overlays.show_end_screen(bool(sim.telemetry.get("victory", false)), sim.telemetry, sim.victory_mvp_candidates, sim.heirloom_engraved)
+
+
 func _on_relic_chosen(relic_id: String) -> void:
 	overlays.hide_overlay()
 	_set_hud_modal_locked(false)
@@ -1524,9 +1665,14 @@ func _tick_capture_driver(delta: float) -> void:
 			1:
 				if _capture_timer >= 0.40:
 					_save_viewport_png("shot_01_prep_board.png")
-					var uid_c01 := _find_hand_uid("C01")
-					_dragging_card_uid = uid_c01
-					_selected_card_uid = uid_c01
+					# Deploy Orrik [PATH] on (0,3) AND preview Ignisia [HIGH] on (3,4)!
+					var uid_l05 := _find_hand_uid("L05")
+					if uid_l05 != -1:
+						sim.play_card_build_or_cast(uid_l05, Board6x6.to_idx(0, 3))
+						_consume_sim_events()
+					var uid_l01 := _find_hand_uid("L01")
+					_dragging_card_uid = uid_l01
+					_selected_card_uid = uid_l01
 					var cp := world_to_screen(board_diorama.cell_center_iso(Board6x6.to_idx(3, 4), true))
 					_synthetic_mouse_pos = cp
 					_handle_board_hover(cp)
@@ -1535,8 +1681,8 @@ func _tick_capture_driver(delta: float) -> void:
 			2:
 				if _capture_timer >= 0.35:
 					_save_viewport_png("shot_02_build_preview.png")
-					var uid_c01 := _find_hand_uid("C01")
-					sim.play_card_build_or_cast(uid_c01, Board6x6.to_idx(3, 4))
+					var uid_l01 := _find_hand_uid("L01")
+					sim.play_card_build_or_cast(uid_l01, Board6x6.to_idx(3, 4))
 					_consume_sim_events()
 					_cancel_card_selection()
 					sim.start_wave_combat()
@@ -1559,20 +1705,27 @@ func _tick_capture_driver(delta: float) -> void:
 					sim.play_card_shift(uid_s, SlabShiftEngine.ShiftKind.ROW_SLIDE, 4, -1)
 					_cancel_card_selection()
 					_consume_sim_events()
-					for _t in range(6):
+					for _t in range(4):
 						sim.step(SimEngine.FIXED_DT)
 						_consume_sim_events()
 					_capture_stage = 4
 					_capture_timer = 0.0
 			4:
-				if _capture_timer >= 0.14:
-					_save_viewport_png("shot_04_overclock_explosion.png")
-					# Spawn Wave 5 Boss Anchor Brute & Ironclad Golem and march Boss clearly onto open lane for 2.15x Slice X-Ray!
+				if _capture_timer >= 0.16:
+					# Captures LIVE 0.45s Holographic 3D Parallax Overclock Legend Cut-In Banner!
+					_save_viewport_png("shot_04_overclock_cutin.png")
+					# Ensure live combat continues smoothly with Boss + Golem + Crawlers for X-Ray & Boss shots!
+					overlays.hide_overlay()
+					_set_hud_modal_locked(false)
+					sim.phase = SimEngine.Phase.WAVE_COMBAT
 					sim._spawn_enemy("anchor_brute")
 					sim._spawn_enemy("golem")
-					for _t in range(135):
+					sim._spawn_enemy("crawler")
+					for _t in range(95):
 						sim.step(SimEngine.FIXED_DT)
 						_consume_sim_events()
+					overlays.hide_overlay()
+					_set_hud_modal_locked(false)
 					board_diorama.xray_slices_enabled = true
 					_sync_overlay_setting_labels()
 					_capture_stage = 5
@@ -1587,23 +1740,47 @@ func _tick_capture_driver(delta: float) -> void:
 			6:
 				if _capture_timer >= 0.45:
 					_save_viewport_png("shot_06_boss_combat.png")
-					overlays.show_draft_offer(1, ["C01", "C06", "C09"], sim.card_defs)
+					var demo_pack: Array[Dictionary] = [
+						{ "id": "L06", "finish_tier": 3, "seal_id": "RESONANT", "serial_tag": "006/012", "bonus_atk": 24, "bonus_def": 18, "awaken_lv": 1, "battle_mark": "" },
+						{ "id": "L09", "finish_tier": 3, "seal_id": "BLOODFORGE", "serial_tag": "009/012", "bonus_atk": 20, "bonus_def": 16, "awaken_lv": 1, "battle_mark": "" },
+						{ "id": "L12", "finish_tier": 4, "seal_id": "BULWARK", "serial_tag": "012/012", "bonus_atk": 28, "bonus_def": 24, "awaken_lv": 1, "battle_mark": "WIN#01 · 18.4k DMG", "is_heirloom": true },
+					]
+					overlays.show_booster_offer(1, demo_pack, sim.card_defs, sim.legend_defs)
+					# Reveal 2 of 3 packs so screenshot showcases both Holo flip-reveal AND sealed pack!
+					for b in overlays.find_children("*", "Button", true, false):
+						var btn := b as Button
+						if btn != null and btn.text.find("MỞ HẾT") != -1:
+							btn.pressed.emit()
+							break
 					_set_hud_modal_locked(true)
 					_capture_stage = 7
 					_capture_timer = 0.0
 			7:
 				if _capture_timer >= 0.35:
-					_save_viewport_png("shot_07_draft_overlay.png")
-					sim.telemetry["victory"] = true
-					sim.telemetry["wave_reached"] = 5
-					sim.telemetry["core_hp_end"] = 11
-					sim.telemetry["kills_total"] = 74
-					overlays.show_end_screen(true, sim.telemetry)
+					_save_viewport_png("shot_07_booster_pack.png")
+					overlays.show_binder(binder, sim.legend_defs, sim.card_defs, OverlaysUI.ScreenId.TITLE)
 					_capture_stage = 8
 					_capture_timer = 0.0
 			8:
 				if _capture_timer >= 0.35:
-					_save_viewport_png("shot_08_victory_scorecard.png")
+					_save_viewport_png("shot_08_binder_grid.png")
+					overlays.show_collector_inspector("L06", binder, sim.legend_defs, sim.card_defs)
+					_capture_stage = 9
+					_capture_timer = 0.0
+			9:
+				if _capture_timer >= 0.42:
+					_save_viewport_png("shot_09_binder_inspector_360.png")
+					sim.telemetry["victory"] = true
+					sim.telemetry["wave_reached"] = 5
+					sim.telemetry["core_hp_end"] = 12
+					sim.telemetry["kills_total"] = 78
+					sim._build_victory_mvp_candidates()
+					overlays.show_end_screen(true, sim.telemetry, sim.victory_mvp_candidates, false)
+					_capture_stage = 10
+					_capture_timer = 0.0
+			10:
+				if _capture_timer >= 0.38:
+					_save_viewport_png("shot_10_victory_heirloom.png")
 					get_tree().quit(0)
 
 	elif _capture_mode == "video":
@@ -1611,9 +1788,14 @@ func _tick_capture_driver(delta: float) -> void:
 		DirAccess.make_dir_recursive_absolute(frames_dir)
 		var f := _capture_frame_idx
 		if f == 0:
-			var uid_c01 := _find_hand_uid("C01")
-			sim.play_card_build_or_cast(uid_c01, Board6x6.to_idx(3, 4))
-			_consume_sim_events()
+			var uid_l05 := _find_hand_uid("L05")
+			if uid_l05 != -1:
+				sim.play_card_build_or_cast(uid_l05, Board6x6.to_idx(0, 3))
+				_consume_sim_events()
+			var uid_l01 := _find_hand_uid("L01")
+			if uid_l01 != -1:
+				sim.play_card_build_or_cast(uid_l01, Board6x6.to_idx(3, 4))
+				_consume_sim_events()
 			sim.start_wave_combat()
 			_consume_sim_events()
 			for _t in range(110):
@@ -1626,13 +1808,12 @@ func _tick_capture_driver(delta: float) -> void:
 			var hp := world_to_screen(board_diorama.get_rail_handle_pos(4, -1))
 			_synthetic_mouse_pos = hp
 			_handle_board_hover(hp)
-		elif f == 82:
+		elif f == 76:
 			var uid_s := _find_row_shift_uid()
 			sim.play_card_shift(uid_s, SlabShiftEngine.ShiftKind.ROW_SLIDE, 4, -1)
 			_cancel_card_selection()
 			_consume_sim_events()
 		elif f == 145:
-			# Showcase Boss + Iconic 2.15x Vertical Slice X-Ray Reveal mid-combat!
 			sim._spawn_enemy("anchor_brute")
 			board_diorama.xray_slices_enabled = true
 			_sync_overlay_setting_labels()

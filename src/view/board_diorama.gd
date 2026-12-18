@@ -739,15 +739,18 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 	)
 	active_keys["landmark_core"] = true
 
-	# 4. Articulated 2-Part Towers (Fixed Octagonal Base + Independently Rotating Turret tracking enemies!)
+	# 4. 2.5D Sprite-Stacked Legends (ply2d voxel models!) — both [HIGH] Foundation & [PATH] Vanguard!
 	for tid in sim.towers.keys():
 		var t: Dictionary = sim.towers[tid]
 		var c_idx := int(t["cell_idx"])
 		var def_id := String(t["def_id"])
-		var pos := cell_center_iso(c_idx, true) + Vector2(0.0, 1.5)
+		var slot := String(t.get("deploy_slot", "HIGH"))
+		var is_path_vanguard := (slot == "PATH")
+		var pos := cell_center_iso(c_idx, not is_path_vanguard) + Vector2(0.0, 1.8)
 		var is_oc := float(t["overclock_timer"]) > 0.0
 		var drop := float(_tower_drop_anims.get(tid, 0.0))
 		var recoil := float(_tower_recoil_anims.get(tid, 0.0))
+		var h_flash := 1.0 if float(t.get("hit_flash", 0.0)) > 0.0 else 0.0
 		var drop_y := drop * drop * 14.0
 		var sx := 1.0 + recoil * 0.12 + (0.14 * sin(drop * PI) if drop > 0.0 else 0.0)
 		var sy := 1.0 - recoil * 0.10 - (0.11 * sin(drop * PI) if drop > 0.0 else 0.0)
@@ -759,51 +762,57 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 		var fm := sample_firelight_irradiance(pos)
 		var oc_val := (0.85 + 0.15 * sin(_time * 14.0)) if is_oc else 0.0
 
-		# Part A: Fixed Octagonal Tower Base Plinth
-		var k_base := "tower_%d_base" % int(tid)
-		var m_base := "tower_%s_base" % def_id
-		var vb := _get_or_create_voxel(k_base, m_base)
-		var base_screen := pos + Vector2(0.0, -drop_y)
-		vb.update_state(base_screen, phys_depth_z_index(pos.y, 1.0), 0.785, t_stretch, Vector2.ZERO, cloud, fm, oc_val * 0.45, 0.0, 0.0, squash)
-		active_keys[k_base] = true
-
-		# Part B: Articulated Rotating Turret (tracks live closest enemy, spins slowly on idle!)
-		var target_yaw := float(_tower_aim_yaws.get(tid, 0.55))
-		if def_id == "T04" or def_id == "T07":
-			# Tesla & Cryo spires rotate majestically on idle, faster during Overclock!
-			target_yaw += dt * (2.4 if is_oc else 0.85)
-		else:
-			# Ballista & Trebuchet physically aim at nearest live enemy!
-			var tc := Board6x6.from_idx(c_idx)
-			var best_d := 999.0
-			var found_e := false
-			for e in sim.enemies:
-				if not bool(e["alive"]):
-					continue
-				var ex := float(e["fx"]) - (float(tc.x) + 0.5)
-				var ey := float(e["fy"]) - (float(tc.y) + 0.5)
-				var d := ex * ex + ey * ey
-				if d < best_d:
-					best_d = d
-					var screen_dir := grid_to_iso(float(e["fx"]), float(e["fy"]), 0.0) - pos
-					target_yaw = atan2(screen_dir.y / 0.56, screen_dir.x)
-					found_e = true
-			if not found_e:
-				target_yaw = 0.58 + sin(_time * 0.9 + float(tid)) * 0.35
+		# Aim smoothly toward nearest enemy (ply2d models face +Y at yaw=0 -> subtract PI*0.5!)
+		var tc := Board6x6.from_idx(c_idx)
+		var best_d := 999.0
+		var found_e := false
+		var target_yaw := 0.18 + sin(_time * 1.15 + float(tid) * 1.7) * 0.24
+		for e in sim.enemies:
+			if not bool(e["alive"]):
+				continue
+			var ex := float(e["fx"]) - (float(tc.x) + 0.5)
+			var ey := float(e["fy"]) - (float(tc.y) + 0.5)
+			var d := ex * ex + ey * ey
+			if d < best_d and d <= 14.0:
+				best_d = d
+				var screen_dir := grid_to_iso(float(e["fx"]), float(e["fy"]), 0.0) - pos
+				target_yaw = atan2(screen_dir.y / 0.56, screen_dir.x) - PI * 0.5
+				found_e = true
 		var cur_yaw := float(_tower_aim_yaws.get(tid, target_yaw))
-		cur_yaw = lerp_angle(cur_yaw, target_yaw, minf(1.0, dt * 10.0))
+		cur_yaw = lerp_angle(cur_yaw, target_yaw, minf(1.0, dt * 9.0))
 		_tower_aim_yaws[tid] = cur_yaw
 
-		var k_tur := "tower_%d_turret" % int(tid)
-		var m_tur := "tower_%s_turret" % def_id
-		var vt := _get_or_create_voxel(k_tur, m_tur)
-		var base_h := float(vb.slice_sz - 1)
-		var tur_lift := base_h * t_stretch
-		var recoil_off := Vector2(-cos(cur_yaw), -sin(cur_yaw) * 0.56) * (recoil * 2.2)
-		var tur_screen := base_screen + Vector2(0.0, -tur_lift) + recoil_off
-		# Strictly physical depth z = base_h -> Turret ALWAYS renders cleanly above ground dust!
-		vt.update_state(tur_screen, phys_depth_z_index(pos.y, base_h + 1.0), cur_yaw, t_stretch, Vector2.ZERO, cloud, fm, oc_val, 0.0, 0.0, squash)
-		active_keys[k_tur] = true
+		var vox_id := String(t.get("voxel_id", "legend_" + def_id))
+		var use_legend_model := VoxelStackNode.has_model(vox_id)
+		if use_legend_model:
+			var k_leg := "legend_%d" % int(tid)
+			var vl := _get_or_create_voxel(k_leg, vox_id)
+			var lunge_dir := Vector2(cos(cur_yaw + PI * 0.5), sin(cur_yaw + PI * 0.5) * 0.56)
+			var lunge_off := lunge_dir * (recoil * (3.2 if is_path_vanguard else -1.8))
+			var leg_screen := pos + Vector2(0.0, -drop_y) + lunge_off
+			var z_base := 1.5 if not is_path_vanguard else 0.8
+			vl.update_state(leg_screen, phys_depth_z_index(pos.y, z_base), cur_yaw, t_stretch, Vector2.ZERO, cloud, fm, oc_val, 0.0, h_flash, squash)
+			active_keys[k_leg] = true
+		else:
+			# Fallback to legacy articulated elemental voxel tower until Expansion ply2d strip is registered
+			var fb_tid := "T01"
+			match String(t["tag"]):
+				"VOLT": fb_tid = "T04"
+				"CRYO": fb_tid = "T07"
+				"KINETIC": fb_tid = "T10"
+				"AETHER": fb_tid = "T07"
+				"CORRODE": fb_tid = "T01"
+			var k_base := "tower_%d_base" % int(tid)
+			var vb := _get_or_create_voxel(k_base, "tower_%s_base" % fb_tid)
+			var base_screen := pos + Vector2(0.0, -drop_y)
+			vb.update_state(base_screen, phys_depth_z_index(pos.y, 1.0), 0.785, t_stretch, Vector2.ZERO, cloud, fm, oc_val * 0.45, 0.0, h_flash, squash)
+			active_keys[k_base] = true
+			var k_tur := "tower_%d_turret" % int(tid)
+			var vt := _get_or_create_voxel(k_tur, "tower_%s_turret" % fb_tid)
+			var base_h := float(vb.slice_sz - 1)
+			var tur_screen := base_screen + Vector2(0.0, -base_h * t_stretch)
+			vt.update_state(tur_screen, phys_depth_z_index(pos.y, base_h + 1.0), cur_yaw + PI * 0.5, t_stretch, Vector2.ZERO, cloud, fm, oc_val, 0.0, h_flash, squash)
+			active_keys[k_tur] = true
 
 	# 5. Voxel Enemies & Mini-Boss Anchor Brute (facing live march heading!)
 	for e in sim.enemies:
@@ -1048,6 +1057,18 @@ func _draw_single_slab(x: int, y: int, idx: int, in_shift_preview: bool) -> void
 	draw_line(pt_e, pt_s, edge_col.darkened(0.22), 1.0)
 	draw_line(pt_s, pt_w, edge_col.darkened(0.14), 1.0)
 
+	# Highlight valid [PATH] Vanguard deployment tiles gently when dragging a [PATH] Legend!
+	if active_card_dragging and not active_card_is_shift_mode and String(active_card_def.get("deploy_slot", "")) == "PATH":
+		if kind == Board6x6.SlabKind.PATH and sim.board.fixed_flags[idx] == 0 and sim.board.tower_ids[idx] == -1:
+			var v_pts := PackedVector2Array([
+				c + Vector2(0.0, -hh * 0.44),
+				c + Vector2(hw * 0.44, 0.0),
+				c + Vector2(0.0, hh * 0.44),
+				c + Vector2(-hw * 0.44, 0.0),
+				c + Vector2(0.0, -hh * 0.44),
+			])
+			draw_polyline(v_pts, Color(0.18, 0.92, 0.86, 0.65), 1.0)
+
 	# Brass Build Socket Inlay on empty Foundation Slabs
 	if kind == Board6x6.SlabKind.FOUNDATION and sim.board.tower_ids[idx] == -1:
 		var inner_pts := PackedVector2Array([
@@ -1131,10 +1152,20 @@ func _draw_entity_ground_shadows_and_auras() -> void:
 	for tid in sim.towers.keys():
 		var t: Dictionary = sim.towers[tid]
 		var c_idx := int(t["cell_idx"])
-		var pos := cell_center_iso(c_idx, true)
+		var is_path_v := String(t.get("deploy_slot", "HIGH")) == "PATH"
+		var pos := cell_center_iso(c_idx, not is_path_v)
 		var level := int(t["level"])
 		var is_oc := float(t["overclock_timer"]) > 0.0
 		_draw_iso_shadow(pos + Vector2(0.0, 1.5), 9.0, 4.5, 0.55)
+
+		if is_path_v:
+			# Crisp Vanguard [PATH] Guard Ring showing melee block zone!
+			var vcol := Color(String(t["color"]))
+			var vpts := PackedVector2Array()
+			for k in range(21):
+				var a := float(k) / 20.0 * TAU
+				vpts.append(pos + Vector2(cos(a) * 10.5, sin(a) * 5.3))
+			draw_polyline(vpts, Color(vcol.r, vcol.g, vcol.b, 0.78), 1.2)
 
 		if hover_cell == c_idx:
 			var tdef: Dictionary = sim.tower_defs[String(t["def_id"])]
@@ -1241,17 +1272,33 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 			var sz := 3.0 if is_oc else 2.0
 			canvas.draw_rect(Rect2(floor(cur.x - sz * 0.5), floor(cur.y - sz * 0.5), sz, sz), COL_OC_GOLD if is_oc else col.lightened(0.3))
 
-	# 5. Crisp Pixel Level Gems & Enemy Mini HP Bars + Boss Row Telegraph
+	# 5. Crisp Pixel Awakening Gems, [PATH] Vanguard Shield HP & Block Pips, Enemy Mini HP Bars & Corrode Acid Dot!
 	for tid in sim.towers.keys():
 		var t: Dictionary = sim.towers[tid]
-		var pos := cell_center_iso(int(t["cell_idx"]), true)
+		var is_path_v := String(t.get("deploy_slot", "HIGH")) == "PATH"
+		var pos := cell_center_iso(int(t["cell_idx"]), not is_path_v)
 		var level := int(t["level"])
 		var is_oc := float(t["overclock_timer"]) > 0.0
-		var y_gem := pos.y - (26.0 if not xray_slices_enabled else 44.0)
+		var y_gem := pos.y - (28.0 if not xray_slices_enabled else 46.0)
 		for lv_i in range(level):
 			var gx := floorf(pos.x + (float(lv_i) - float(level - 1) * 0.5) * 4.0)
 			canvas.draw_rect(Rect2(gx - 1.5, y_gem - 1.5, 3.0, 3.0), Color("#0E1117"))
-			canvas.draw_rect(Rect2(gx - 1.0, y_gem - 1.0, 2.0, 2.0), COL_OC_GOLD if is_oc else COL_AMBER)
+			var gcol := Color("#FFE28A") if int(t.get("finish_tier", 0)) == 4 else (COL_OC_GOLD if is_oc else (Color("#E0AAFF") if level >= 3 else COL_AMBER))
+			canvas.draw_rect(Rect2(gx - 1.0, y_gem - 1.0, 2.0, 2.0), gcol)
+
+		if is_path_v:
+			# Vanguard Shield HP Bar + Block Pips (active pinned enemies vs block_cap)
+			var vh_w := 14.0
+			var vh_y := floorf(y_gem + 3.0)
+			var vh_r := clampf(float(t.get("hp", 100.0)) / maxf(1.0, float(t.get("max_hp", 100.0))), 0.0, 1.0)
+			canvas.draw_rect(Rect2(floor(pos.x - vh_w * 0.5) - 1.0, vh_y - 1.0, vh_w + 2.0, 4.0), Color(0.04, 0.06, 0.09, 0.92))
+			canvas.draw_rect(Rect2(floor(pos.x - vh_w * 0.5), vh_y, ceil(vh_w * vh_r), 2.0), Color("#3CE8B5") if vh_r > 0.35 else COL_AMBER)
+			var bcap := int(t.get("block_cap", 2))
+			var bcur := (t.get("blocked_enemy_ids", []) as Array).size()
+			for bi in range(bcap):
+				var bx := floorf(pos.x + (float(bi) - float(bcap - 1) * 0.5) * 4.0)
+				var bcol := COL_AMBER if bi < bcur else Color("#2B3B4E")
+				canvas.draw_rect(Rect2(bx - 1.0, vh_y + 3.0, 2.5, 2.0), bcol)
 
 	for e in sim.enemies:
 		if not bool(e["alive"]):
@@ -1264,6 +1311,9 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 		var hp_ratio := clampf(float(e["hp"]) / maxf(1.0, float(e["max_hp"])), 0.0, 1.0)
 		canvas.draw_rect(Rect2(floor(pos.x - hp_w * 0.5) - 1.0, hp_y - 1.0, hp_w + 2.0, hp_h + 2.0), Color(0.05, 0.06, 0.09, 0.92))
 		canvas.draw_rect(Rect2(floor(pos.x - hp_w * 0.5), hp_y, ceil(hp_w * hp_ratio), hp_h), COL_AMBER if is_boss else COL_DANGER)
+		# Emerald acid corrosion pip when Armor shredded below 0!
+		if float(e.get("armor", 0.0)) < 0.0:
+			canvas.draw_rect(Rect2(floor(pos.x + hp_w * 0.5) + 2.0, hp_y - 0.5, 2.5, 3.0), Color("#7AE582"))
 
 		if is_boss and float(e["slam_telegraph"]) > 0.0:
 			var t_row := int(e["slam_target_row"])

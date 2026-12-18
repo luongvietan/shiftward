@@ -1,7 +1,8 @@
 class_name SlabShiftEngine
 extends RefCounted
 ## Executes and previews ROW_SLIDE, COL_SLIDE, and PIVOT_2X2 transforms on Board6x6.
-## Enforces Anchor/Lock protection, Heated Axis anti-kiting, wrap-around enemy safety, and BFS invariants.
+## Enforces Anchor/Lock protection, Heated Axis anti-kiting, wrap-around enemy safety,
+## Vanguard blocked-enemy dragging, and BFS invariants.
 
 enum ShiftKind { ROW_SLIDE = 0, COL_SLIDE = 1, PIVOT_2X2 = 2 }
 
@@ -78,7 +79,6 @@ static func check_and_apply_on_board(
 		_:
 			return { "ok": false, "reason": "INVALID_SHIFT" }
 
-	# Snapshot affected cells before writing remapped positions
 	var old_kinds := {}
 	var old_runes := {}
 	var old_towers := {}
@@ -122,6 +122,8 @@ static func preview_shift(
 			"will_overclock": false,
 			"overclock_cells": PackedInt32Array(),
 			"overclock_mult": 1.0,
+			"overclock_center_tid": -1,
+			"overclock_has_aether": false,
 			"cell_remap": {},
 			"affected": PackedInt32Array(),
 		}
@@ -138,6 +140,8 @@ static func preview_shift(
 			"will_overclock": false,
 			"overclock_cells": PackedInt32Array(),
 			"overclock_mult": 1.0,
+			"overclock_center_tid": -1,
+			"overclock_has_aether": false,
 			"cell_remap": {},
 			"affected": PackedInt32Array(),
 		}
@@ -150,17 +154,22 @@ static func preview_shift(
 	for e in enemies:
 		if not bool(e["alive"]):
 			continue
-		var ex := clampi(int(floor(float(e["fx"]))), 0, Board6x6.SIZE - 1)
-		var ey := clampi(int(floor(float(e["fy"]))), 0, Board6x6.SIZE - 1)
+		var btid := int(e.get("blocked_by_tid", -1))
+		if btid != -1 and towers.has(btid):
+			# Blocked enemies drag cleanly with their Vanguard's slab!
+			var v_old := int(towers[btid]["cell_idx"])
+			var v_new := int(remap[v_old]) if remap.has(v_old) else v_old
+			enemy_cells.append(v_new)
+			continue
+		var ex := clampi(int(floorf(float(e["fx"]))), 0, Board6x6.SIZE - 1)
+		var ey := clampi(int(floorf(float(e["fy"]))), 0, Board6x6.SIZE - 1)
 		var e_idx := Board6x6.to_idx(ex, ey)
 		if remap.has(e_idx):
 			if wrapped.has(e_idx):
-				# Wrapped enemies will snap to the first walkable cell on the shifted line if available
 				var dest_idx: int = remap[e_idx]
 				if sim_board.is_walkable(dest_idx):
 					enemy_cells.append(dest_idx)
 				else:
-					# Look for any walkable cell in affected row/col
 					var found := -1
 					for a_idx in apply_res["affected"]:
 						if sim_board.is_walkable(a_idx):
@@ -182,6 +191,8 @@ static func preview_shift(
 			"will_overclock": false,
 			"overclock_cells": PackedInt32Array(),
 			"overclock_mult": 1.0,
+			"overclock_center_tid": -1,
+			"overclock_has_aether": false,
 			"cell_remap": remap,
 			"affected": apply_res["affected"],
 		}
@@ -212,6 +223,8 @@ static func preview_shift(
 		"overclock_tower_ids": oc["cluster_tower_ids"],
 		"overclock_triad_keys": oc["triad_keys"],
 		"overclock_mult": float(oc["multiplier"]),
+		"overclock_center_tid": int(oc["center_tower_id"]),
+		"overclock_has_aether": bool(oc["has_aether"]),
 		"cell_remap": remap,
 		"wrapped_old_cells": wrapped,
 		"affected": apply_res["affected"],

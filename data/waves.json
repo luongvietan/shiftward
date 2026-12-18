@@ -22,7 +22,7 @@
     {
       "wave": 3,
       "title": "Iron Vanguard",
-      "hp_mult": 1.85,
+      "hp_mult": 2.35,
       "intent_summary": "10 Crawlers + 5 Armored Golems + 6 Sprinters — Overclock x3 Breaks Armor!",
       "groups": [
         { "enemy_id": "crawler", "count": 6, "interval": 0.78, "delay": 0.3 },
@@ -34,8 +34,8 @@
     {
       "wave": 4,
       "title": "Faultline Siege",
-      "hp_mult": 2.75,
-      "intent_summary": "14 Sprinters + 8 Heavy Golems + 12 Crawlers — Static Towers Will Crack!",
+      "hp_mult": 4.10,
+      "intent_summary": "14 Sprinters + 8 Heavy Golems + 12 Crawlers — Static Legends Will Crack!",
       "groups": [
         { "enemy_id": "sprinter", "count": 14, "interval": 0.42, "delay": 0.3 },
         { "enemy_id": "golem", "count": 8, "interval": 1.25, "delay": 2.6 },
@@ -45,7 +45,7 @@
     {
       "wave": 5,
       "title": "BOSS: Anchor Brute",
-      "hp_mult": 3.45,
+      "hp_mult": 5.40,
       "intent_summary": "14 Crawlers + 10 Sprinters + 5 Golems + ANCHOR BRUTE (Locks 1 Row @ 50% HP!)",
       "groups": [
         { "enemy_id": "crawler", "count": 8, "interval": 0.52, "delay": 0.3 },

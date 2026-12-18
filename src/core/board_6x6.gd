@@ -1,6 +1,7 @@
 class_name Board6x6
 extends RefCounted
 ## 6x6 Tectonic Slab Bastion grid model (zero Godot Node dependencies).
+## v0.4: Supports [HIGH] Foundation Legends AND [PATH] Vanguard Legends with ZERO BFS path blocking!
 
 const SIZE: int = 6
 const CELL_COUNT: int = 36
@@ -15,7 +16,7 @@ const ANCHOR_CELL: Vector2i = Vector2i(2, 2)
 # Flat arrays of size 36 indexed by idx = y * 6 + x
 var kinds: PackedInt32Array = PackedInt32Array()
 var runes: PackedInt32Array = PackedInt32Array()
-var tower_ids: PackedInt32Array = PackedInt32Array()
+var tower_ids: PackedInt32Array = PackedInt32Array() # Holds both [HIGH] Legends on FOUNDATION and [PATH] Vanguards on PATH!
 var fixed_flags: PackedByteArray = PackedByteArray()
 var temp_lock_timers: PackedFloat32Array = PackedFloat32Array()
 
@@ -58,32 +59,18 @@ func reset_default_layout() -> void:
 	col_heat_timer.resize(SIZE)
 	pivot_heat.clear()
 
-	# Carefully engineered 6x6 Bastion layout:
+	# 13 Foundations + 22 Paths + 1 Anchor = 36 cells.
 	# Row 2 holds Spawn (0,2), Anchor Pillar (2,2), Goal (5,2) -> permanently fixed axis.
-	# Rows 0, 1, 3, 4, 5 slide freely!
-	# Pre-placed Arc Pylon (VOLT) @ (1,3) & Frost Spire (CRYO) @ (2,4); empty Foundation @ (3,4).
-	# Building Ember Ballista @ (3,4) then sliding Row 4 LEFT (-1) creates an instant L-Triad Overclock!
-	# P = PATH, F = FOUNDATION, A = ANCHOR_PILLAR
+	# Pre-placed L02 VOLTAIR (VOLT) @ (1,3) & L03 GLACIELLE (CRYO) @ (2,4); empty Foundation @ (3,4).
+	# Deploying L01 IGNISIA @ (3,4) then sliding Row 4 LEFT (-1) creates an instant L-Triad Overclock!
 	var layout := [
-		"FFPPPF", # y=0 (3F, 3P)
-		"PPPFFP", # y=1 (2F, 4P)
-		"SPAPFG", # y=2 (Spawn=(0,2), Anchor=(2,2), F=(4,2), Goal=(5,2))
-		"PFPPFP", # y=3 (2F: (1,3)[V], (4,3); 4P)
-		"PPFFFP", # y=4 (3F: (2,4)[C], (3,4)[build!], (4,4); 3P)
-		"PPPPPP", # y=5 (6P bottom bypass — guarantees Row 4 Left/Right slides remain walkable!)
-	]
-	# Add 2 Foundations on Row 5 edges? Wait: (0,5) and (5,5) must stay PATH so Row 4 Left still connects (0,4)->(0,5)->...->(5,5)->(5,4)->(5,3)->(5,2)!
-	# Wait: putting F at (2,0) gives even more strategic variety — let's verify all 36 cells:
-	# Total Foundations = 3 + 2 + 1 + 2 + 3 = 11 -> let's make Row 0 = "FFPFFP" (4F), Row 1 = "PPFFFP" (3F) = 13 Foundations!
-	layout = [
 		"FFPFFP", # y=0 (4F, 2P)
 		"PPFFFP", # y=1 (3F, 3P)
-		"SPAPFG", # y=2 (Spawn=(0,2), Anchor=(2,2), F=(4,2), Goal=(5,2) -> 1F, 1A, 4P)
+		"SPAPFG", # y=2 (Spawn=(0,2), Anchor=(2,2), F=(4,2), Goal=(5,2))
 		"PFPPFP", # y=3 (2F: (1,3)[V], (4,3); 4P)
 		"PPFFFP", # y=4 (3F: (2,4)[C], (3,4), (4,4); 3P)
-		"PPPPPF", # y=5? Wait if (5,5)=F then (4,5)->(4,4) blocked; keep (5,5)=P and put F at (3,5)? No, keep Row 5 = "PPPPPP" or "PPPFPP"? Let's keep Row 5 = "PPPPPP" so south wrap is ultra-reliable!
+		"PPPPPP", # y=5 (6P south corridor)
 	]
-	layout[5] = "PPPPPP" # 13 Foundations + 22 Paths + 1 Anchor = 36 cells!
 
 	for y in range(SIZE):
 		var row_str: String = layout[y]
@@ -129,6 +116,7 @@ func clone_board() -> Board6x6:
 
 
 func is_walkable(idx: int) -> bool:
+	## CRITICAL INVARIANT: [PATH] Vanguard Legends stand on PATH slabs and NEVER block BFS walkability!
 	return kinds[idx] == SlabKind.PATH
 
 
@@ -138,6 +126,10 @@ func can_shift_cell(idx: int) -> bool:
 
 func can_build_foundation(idx: int) -> bool:
 	return kinds[idx] == SlabKind.FOUNDATION and tower_ids[idx] == -1 and temp_lock_timers[idx] <= 0.0
+
+
+func can_deploy_path_vanguard(idx: int) -> bool:
+	return kinds[idx] == SlabKind.PATH and fixed_flags[idx] == 0 and tower_ids[idx] == -1 and temp_lock_timers[idx] <= 0.0
 
 
 func tick_timers(dt: float) -> void:

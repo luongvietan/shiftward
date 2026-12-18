@@ -1,8 +1,7 @@
 class_name ShiftwardTheme
 extends RefCounted
-## Centralized Godot 4 Theme builder for SHIFTWARD v0.2 (per awesome-gamedev-agent-skills/godot-ui-control).
-## Defines unified Obsidian-Brass surfaces, high-contrast WCAG AA typography (>=4.5:1),
-## and DISTINCT focus vs hover styles for full keyboard/gamepad accessibility.
+## Centralized Godot 4 Theme builder for SHIFTWARD v0.4.
+## Uses bundled Be Vietnam Pro TTF fonts for full crisp Vietnamese + English rendering on Desktop & WebGL2!
 
 const COL_VOID := Color("#0A0D13")
 const COL_SURFACE := Color("#121722")
@@ -16,17 +15,63 @@ const COL_DANGER := Color("#E63946")
 const COL_SLATE_BORDER := Color("#2F3B52")
 const COL_TEXT := Color("#F1F5F9")
 const COL_MUTED := Color("#94A3B8")
+const COL_AETHER := Color("#9D4EDD")
+const COL_CORRODE := Color("#7AE582")
+
+const FONT_REGULAR_PATH := "res://assets/fonts/BeVietnamPro-Regular.ttf"
+const FONT_BOLD_PATH := "res://assets/fonts/BeVietnamPro-Bold.ttf"
+
+static var _font_reg: Font = null
+static var _font_bold: Font = null
+
+
+static func get_font_regular() -> Font:
+	if _font_reg == null:
+		if ResourceLoader.exists(FONT_REGULAR_PATH):
+			_font_reg = load(FONT_REGULAR_PATH) as Font
+		if _font_reg == null:
+			_font_reg = ThemeDB.fallback_font
+	return _font_reg
+
+
+static func get_font_bold() -> Font:
+	if _font_bold == null:
+		if ResourceLoader.exists(FONT_BOLD_PATH):
+			_font_bold = load(FONT_BOLD_PATH) as Font
+		if _font_bold == null:
+			_font_bold = get_font_regular()
+	return _font_bold
+
+
+static func element_color(tag: String) -> Color:
+	match tag:
+		"PYRO": return Color("#FF5A1F")
+		"VOLT": return Color("#00F0FF")
+		"CRYO": return Color("#6EC1FF")
+		"KINETIC": return Color("#F4C430")
+		"CORRODE": return Color("#7AE582")
+		"AETHER": return Color("#9D4EDD")
+	return COL_TEAL
 
 
 static func build_theme() -> Theme:
 	var t := Theme.new()
+	var f_reg := get_font_regular()
+	var f_bold := get_font_bold()
+	t.default_font = f_reg
 	t.default_font_size = 13
 
-	# 1. PanelContainer — recessed dark obsidian with crisp architectural bevel
+	# Bold font overrides for RichTextLabel [b] tags & Buttons!
+	t.set_font("normal_font", "RichTextLabel", f_reg)
+	t.set_font("bold_font", "RichTextLabel", f_bold)
+	t.set_font("font", "Button", f_bold)
+	t.set_font("font", "Label", f_reg)
+
+	# 1. PanelContainer
 	var panel_sb := make_obsidian_panel(COL_SURFACE, COL_SLATE_BORDER, 6, 10)
 	t.set_stylebox("panel", "PanelContainer", panel_sb)
 
-	# 2. Button — tactile forged basalt + distinct TEAL focus ring vs AMBER hover!
+	# 2. Button
 	var btn_normal := StyleBoxFlat.new()
 	btn_normal.bg_color = Color("#182030")
 	btn_normal.border_color = Color("#3A4863")
@@ -63,13 +108,13 @@ static func build_theme() -> Theme:
 	t.set_color("font_focus_color", "Button", COL_TEAL)
 	t.set_color("font_pressed_color", "Button", COL_AMBER)
 	t.set_color("font_disabled_color", "Button", Color("#566378"))
-	t.set_font_size("font_size", "Button", 13)
+	t.set_font_size("font_size", "Button", 12)
 
 	# 3. Label & RichTextLabel defaults
 	t.set_color("font_color", "Label", COL_TEXT)
 	t.set_color("default_color", "RichTextLabel", COL_TEXT)
 
-	# 4. ProgressBar (Wave progress & Boss HP)
+	# 4. ProgressBar
 	var pb_bg := StyleBoxFlat.new()
 	pb_bg.bg_color = Color("#0D1119")
 	pb_bg.border_color = COL_SLATE_BORDER

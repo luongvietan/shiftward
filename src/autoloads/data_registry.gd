@@ -1,7 +1,10 @@
 extends Node
-## Autoload DataRegistry: loads & caches all JSON gameplay data (works in Engine + Headless).
+## Autoload DataRegistry: loads & caches all JSON gameplay data (Legends v0.4 + Classic Spells/Runes).
 
-var towers: Dictionary = {}
+var legends: Dictionary = {}
+var towers: Dictionary = {} # Compatibility alias populated from legends (+ legacy towers if any)
+var seals: Dictionary = {}
+var elements: Dictionary = {}
 var cards: Dictionary = {}
 var enemies: Dictionary = {}
 var relics: Dictionary = {}
@@ -14,10 +17,13 @@ func _ready() -> void:
 
 
 func get_bundle() -> Dictionary:
-	if towers.is_empty():
+	if legends.is_empty():
 		return reload_all()
 	return {
+		"legends": legends,
 		"towers": towers,
+		"seals": seals,
+		"elements": elements,
 		"cards": cards,
 		"enemies": enemies,
 		"relics": relics,
@@ -28,7 +34,10 @@ func get_bundle() -> Dictionary:
 
 func reload_all() -> Dictionary:
 	var bundle := load_bundle_static()
+	legends = bundle["legends"]
 	towers = bundle["towers"]
+	seals = bundle["seals"]
+	elements = bundle["elements"]
 	cards = bundle["cards"]
 	enemies = bundle["enemies"]
 	relics = bundle["relics"]
@@ -38,15 +47,24 @@ func reload_all() -> Dictionary:
 
 
 static func load_bundle_static() -> Dictionary:
-	var t_json := _read_json("res://data/towers.json")
+	var l_json := _read_json("res://data/legends.json")
 	var c_json := _read_json("res://data/cards.json")
 	var e_json := _read_json("res://data/enemies.json")
 	var w_json := _read_json("res://data/waves.json")
 	var r_json := _read_json("res://data/relics.json")
 
+	var l_map := {}
 	var t_map := {}
-	for t in t_json.get("towers", []):
-		t_map[String(t["id"])] = t
+	for lg in l_json.get("legends", []):
+		var lid := String(lg["id"])
+		l_map[lid] = lg
+		t_map[lid] = lg
+
+	# Keep legacy T01/T04/T07/T10 aliases mapped cleanly to L01..L04 for backward safety
+	if l_map.has("L01"): t_map["T01"] = l_map["L01"]
+	if l_map.has("L02"): t_map["T04"] = l_map["L02"]
+	if l_map.has("L03"): t_map["T07"] = l_map["L03"]
+	if l_map.has("L04"): t_map["T10"] = l_map["L04"]
 
 	var c_map := {}
 	for c in c_json.get("cards", []):
@@ -61,7 +79,10 @@ static func load_bundle_static() -> Dictionary:
 		r_map[String(r["id"])] = r
 
 	return {
+		"legends": l_map,
 		"towers": t_map,
+		"seals": l_json.get("seals", {}),
+		"elements": l_json.get("elements", {}),
 		"cards": c_map,
 		"enemies": e_map,
 		"relics": r_map,

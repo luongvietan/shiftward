@@ -1,195 +1,54 @@
 {
   "project": "SHIFTWARD",
-  "version": "0.2.0",
-  "art_direction": "Hand-painted stylized dark-fantasy 2.5D isometric tabletop diorama: volcanic basalt obsidian (#0E1117, #1A1F29), weathered antique brass (#C89B3C), molten amber (#FF9E2C), luminous arcane teal (#2EE6D6), warm top-left key light, crisp dark silhouettes.",
-  "steam_content_survey_note": "Pre-Generated AI Content applies to the 16 raster visual assets generated via Nano Banana 3 and deterministically post-processed (alpha matte, despill, RGB edge bleed, anchor crop). Audio (18 SFX + 1 BGM) and all 6 GLSL shaders remain 100% deterministic/procedural.",
+  "version": "0.4.0",
+  "codename": "Legends of the Faultline",
+  "art_direction": "Hybrid Dual-Tier Aesthetic: (1) High-contrast Arknights E2 / Onmyoji ink-brush dark-fantasy collectible TCG Holo 3D POM + GGX relit character cards across 5 finish tiers (PBR, SAR Etch, Cosmos, SSR Prism, 24K Gold Heirloom); (2) Crisp 426x240 x3 nearest-neighbor Pure-2D Voxel Sprite-Stacked Highland Meadow Diorama with 12 articulated ply2d chibi Legends, 100K wildflower meadow, 5-layer mountain stream, stepped cloud shadows, Bayer firelight, and 2.15x X-Ray Slice Mode.",
+  "steam_content_survey_note": "Pre-Generated AI Content disclosure (Steam Store transparency): The 12 Legend 2:3 character portrait references, their 2x2 G-Buffer estimation passes, and their 2x2 chibi orthographic turnaround reference sheets were generated using Nano Banana 3 (image-generator) and deterministically processed through open-source BlacksoilShi/banana-relight-card (Sobel alignment, normal calibration, foreground dilation, cliff beveling) and danielwh2/ply2d (multi-view voxel hull carving & 4-face orthographic color projection). Zero live runtime AI generation. All 9 GLSL shaders (relight_holo_card, voxel_slice_lit, highland_meadow, etc.), 18 procedural SFX + 1 BGM, Highland Meadow terrain/props/enemies, and 100% of GDScript code are deterministic/procedural. Fonts: Be Vietnam Pro (SIL Open Font License 1.1).",
   "updated_at": "2026-12-18",
-  "assets": [
+  "third_party_pipelines_and_fonts": [
     {
-      "id": "ASSET-001",
-      "path": "assets/art/bg/bg_citadel_arena.png",
-      "category": "Environment",
-      "size": "1280x720",
-      "format": "PNG RGB",
-      "alpha": false,
-      "source": { "kind": "ai_pre_generated", "tool": "Nano Banana 3 (image-generator)", "post_process": "tools/process_nano_assets.py (aspect-cover Lanczos resize)" },
-      "technical_checks_passed": true,
-      "status": "approved"
+      "name": "BlacksoilShi/banana-relight-card",
+      "role": "2x2 G-Buffer Sobel alignment, OpenGL normal calibration, depth beveling & <relight-card> POM+GGX math reference ported to Godot 4.7.2 GL Compatibility",
+      "url": "https://github.com/BlacksoilShi/banana-relight-card"
     },
     {
-      "id": "ASSET-002",
-      "path": "assets/art/bg/key_art_title.png",
-      "category": "UI / Key Art",
-      "size": "1280x720",
-      "format": "PNG RGB",
-      "alpha": false,
-      "source": { "kind": "ai_pre_generated", "tool": "Nano Banana 3 (image-generator)", "post_process": "tools/process_nano_assets.py (aspect-cover Lanczos resize)" },
-      "technical_checks_passed": true,
-      "status": "approved"
+      "name": "danielwh2/ply2d",
+      "role": "4-view orthographic chibi voxel carving (views_to_slices.py) bridged via tools/ply2d_to_shiftward.py to VoxelStackNode horizontal slice strips",
+      "url": "https://github.com/danielwh2/ply2d"
     },
     {
-      "id": "ASSET-003",
-      "path": "assets/art/sprites/tower_pyro_ballista.png",
-      "category": "Sprite / Tower (T01 PYRO)",
-      "size": "256x256",
-      "pivot": "bottom-center",
-      "format": "PNG RGBA",
-      "alpha": true,
-      "source": { "kind": "ai_pre_generated", "tool": "Nano Banana 3 (image-generator)", "post_process": "BFS exterior chroma-key + despill + 4-pass RGB edge bleed + bottom-center anchor" },
-      "technical_checks_passed": true,
-      "status": "approved"
-    },
-    {
-      "id": "ASSET-004",
-      "path": "assets/art/sprites/tower_volt_pylon.png",
-      "category": "Sprite / Tower (T04 VOLT)",
-      "size": "256x256",
-      "pivot": "bottom-center",
-      "format": "PNG RGBA",
-      "alpha": true,
-      "source": { "kind": "ai_pre_generated", "tool": "Nano Banana 3 (image-generator)", "post_process": "BFS exterior chroma-key + despill + 4-pass RGB edge bleed + bottom-center anchor" },
-      "technical_checks_passed": true,
-      "status": "approved"
-    },
-    {
-      "id": "ASSET-005",
-      "path": "assets/art/sprites/tower_cryo_spire.png",
-      "category": "Sprite / Tower (T07 CRYO)",
-      "size": "256x256",
-      "pivot": "bottom-center",
-      "format": "PNG RGBA",
-      "alpha": true,
-      "source": { "kind": "ai_pre_generated", "tool": "Nano Banana 3 (image-generator)", "post_process": "BFS exterior chroma-key + despill + 4-pass RGB edge bleed + bottom-center anchor" },
-      "technical_checks_passed": true,
-      "status": "approved"
-    },
-    {
-      "id": "ASSET-006",
-      "path": "assets/art/sprites/tower_kinetic_trebuchet.png",
-      "category": "Sprite / Tower (T10 KINETIC)",
-      "size": "256x256",
-      "pivot": "bottom-center",
-      "format": "PNG RGBA",
-      "alpha": true,
-      "source": { "kind": "ai_pre_generated", "tool": "Nano Banana 3 (image-generator)", "post_process": "BFS exterior chroma-key + despill + 4-pass RGB edge bleed + bottom-center anchor" },
-      "technical_checks_passed": true,
-      "status": "approved"
-    },
-    {
-      "id": "ASSET-007",
-      "path": "assets/art/sprites/enemy_crawler.png",
-      "category": "Sprite / Enemy (Basalt Crawler)",
-      "size": "256x256",
-      "pivot": "bottom-center",
-      "format": "PNG RGBA",
-      "alpha": true,
-      "source": { "kind": "ai_pre_generated", "tool": "Nano Banana 3 (image-generator)", "post_process": "BFS exterior chroma-key + despill + 4-pass RGB edge bleed + bottom-center anchor" },
-      "technical_checks_passed": true,
-      "status": "approved"
-    },
-    {
-      "id": "ASSET-008",
-      "path": "assets/art/sprites/enemy_sprinter.png",
-      "category": "Sprite / Enemy (Cinder Sprinter)",
-      "size": "256x256",
-      "pivot": "bottom-center",
-      "format": "PNG RGBA",
-      "alpha": true,
-      "source": { "kind": "ai_pre_generated", "tool": "Nano Banana 3 (image-generator)", "post_process": "BFS exterior chroma-key + despill + 4-pass RGB edge bleed + bottom-center anchor" },
-      "technical_checks_passed": true,
-      "status": "approved"
-    },
-    {
-      "id": "ASSET-009",
-      "path": "assets/art/sprites/enemy_golem.png",
-      "category": "Sprite / Enemy (Ironclad Golem)",
-      "size": "256x256",
-      "pivot": "bottom-center",
-      "format": "PNG RGBA",
-      "alpha": true,
-      "source": { "kind": "ai_pre_generated", "tool": "Nano Banana 3 (image-generator)", "post_process": "BFS exterior chroma-key + despill + 4-pass RGB edge bleed + bottom-center anchor" },
-      "technical_checks_passed": true,
-      "status": "approved"
-    },
-    {
-      "id": "ASSET-010",
-      "path": "assets/art/sprites/enemy_boss_anchor_brute.png",
-      "category": "Sprite / Boss (Anchor Brute)",
-      "size": "256x256",
-      "pivot": "bottom-center",
-      "format": "PNG RGBA",
-      "alpha": true,
-      "source": { "kind": "ai_pre_generated", "tool": "Nano Banana 3 (image-generator)", "post_process": "BFS exterior chroma-key + despill + 4-pass RGB edge bleed + bottom-center anchor" },
-      "technical_checks_passed": true,
-      "status": "approved"
-    },
-    {
-      "id": "ASSET-011",
-      "path": "assets/art/sprites/landmark_core_citadel.png",
-      "category": "Sprite / Landmark (Bastion Core)",
-      "size": "256x256",
-      "pivot": "bottom-center",
-      "format": "PNG RGBA",
-      "alpha": true,
-      "source": { "kind": "ai_pre_generated", "tool": "Nano Banana 3 (image-generator)", "post_process": "BFS exterior chroma-key + despill + 4-pass RGB edge bleed + bottom-center anchor" },
-      "technical_checks_passed": true,
-      "status": "approved"
-    },
-    {
-      "id": "ASSET-012",
-      "path": "assets/art/sprites/landmark_anchor_pillar.png",
-      "category": "Sprite / Landmark (Tectonic Anchor)",
-      "size": "256x256",
-      "pivot": "bottom-center",
-      "format": "PNG RGBA",
-      "alpha": true,
-      "source": { "kind": "ai_pre_generated", "tool": "Nano Banana 3 (image-generator)", "post_process": "BFS exterior chroma-key + despill + 4-pass RGB edge bleed + bottom-center anchor" },
-      "technical_checks_passed": true,
-      "status": "approved"
-    },
-    {
-      "id": "ASSET-013",
-      "path": "assets/art/cards/card_magma_sweep.png",
-      "category": "Card Art (C05 / C09)",
-      "size": "256x144",
-      "format": "PNG RGB",
-      "alpha": false,
-      "source": { "kind": "ai_pre_generated", "tool": "Nano Banana 3 (image-generator)", "post_process": "aspect-cover Lanczos resize" },
-      "technical_checks_passed": true,
-      "status": "approved"
-    },
-    {
-      "id": "ASSET-014",
-      "path": "assets/art/cards/card_tectonic_surge.png",
-      "category": "Card Art (C06 / C08)",
-      "size": "256x144",
-      "format": "PNG RGB",
-      "alpha": false,
-      "source": { "kind": "ai_pre_generated", "tool": "Nano Banana 3 (image-generator)", "post_process": "aspect-cover Lanczos resize" },
-      "technical_checks_passed": true,
-      "status": "approved"
-    },
-    {
-      "id": "ASSET-015",
-      "path": "assets/art/cards/card_overclock_rune.png",
-      "category": "Card Art (C07 / C10)",
-      "size": "256x144",
-      "format": "PNG RGB",
-      "alpha": false,
-      "source": { "kind": "ai_pre_generated", "tool": "Nano Banana 3 (image-generator)", "post_process": "aspect-cover Lanczos resize" },
-      "technical_checks_passed": true,
-      "status": "approved"
-    },
-    {
-      "id": "ASSET-016",
-      "path": "assets/art/cards/card_cryo_flux.png",
-      "category": "Card Art (C11 / C12)",
-      "size": "256x144",
-      "format": "PNG RGB",
-      "alpha": false,
-      "source": { "kind": "ai_pre_generated", "tool": "Nano Banana 3 (image-generator)", "post_process": "aspect-cover Lanczos resize" },
-      "technical_checks_passed": true,
-      "status": "approved"
+      "name": "Be Vietnam Pro (Regular & Bold)",
+      "role": "Bilingual Vietnamese (VI) & English (EN) UI typography bundled in assets/fonts/",
+      "license": "SIL Open Font License 1.1"
     }
-  ]
+  ],
+  "legends_v04_assets": [
+    { "id": "L01", "name": "IGNISIA, Cinder Valkyrie", "element": "PYRO", "slot": "HIGH", "rarity": "R", "gbuffer": "assets/art/legends/gbuffer/L01_{albedo,depth,normal,mask}.png", "voxel_strip": "assets/voxels/legend_L01_{albedo,normal}.png", "source": "ai_pre_generated + banana-relight-card + ply2d", "status": "approved" },
+    { "id": "L02", "name": "VOLTAIR, Archon of the Spire", "element": "VOLT", "slot": "HIGH", "rarity": "R", "gbuffer": "assets/art/legends/gbuffer/L02_{albedo,depth,normal,mask}.png", "voxel_strip": "assets/voxels/legend_L02_{albedo,normal}.png", "source": "ai_pre_generated + banana-relight-card + ply2d", "status": "approved" },
+    { "id": "L03", "name": "GLACIELLE, Frostweaver Matron", "element": "CRYO", "slot": "HIGH", "rarity": "R", "gbuffer": "assets/art/legends/gbuffer/L03_{albedo,depth,normal,mask}.png", "voxel_strip": "assets/voxels/legend_L03_{albedo,normal}.png", "source": "ai_pre_generated + banana-relight-card + ply2d", "status": "approved" },
+    { "id": "L04", "name": "KRONOS-IX, The Siege Warden", "element": "KINETIC", "slot": "HIGH", "rarity": "SR", "gbuffer": "assets/art/legends/gbuffer/L04_{albedo,depth,normal,mask}.png", "voxel_strip": "assets/voxels/legend_L04_{albedo,normal}.png", "source": "ai_pre_generated + banana-relight-card + ply2d", "status": "approved" },
+    { "id": "L05", "name": "ORRIK, The Basalt Aegis", "element": "KINETIC", "slot": "PATH", "rarity": "SR", "gbuffer": "assets/art/legends/gbuffer/L05_{albedo,depth,normal,mask}.png", "voxel_strip": "assets/voxels/legend_L05_{albedo,normal}.png", "source": "ai_pre_generated + banana-relight-card + ply2d", "status": "approved" },
+    { "id": "L06", "name": "VESPERA, Obsidian Eclipse", "element": "AETHER", "slot": "HIGH", "rarity": "SSR", "gbuffer": "assets/art/legends/gbuffer/L06_{albedo,depth,normal,mask}.png", "voxel_strip": "assets/voxels/legend_L06_{albedo,normal}.png", "source": "ai_pre_generated + banana-relight-card + ply2d", "status": "approved" },
+    { "id": "L07", "name": "MALAKOR, Blight Alchemist", "element": "CORRODE", "slot": "HIGH", "rarity": "SR", "gbuffer": "assets/art/legends/gbuffer/L07_{albedo,depth,normal,mask}.png", "voxel_strip": "assets/voxels/legend_L07_{albedo,normal}.png", "source": "ai_pre_generated + banana-relight-card + ply2d", "status": "approved" },
+    { "id": "L08", "name": "SYLVARA, Thorn Sentinel", "element": "CORRODE", "slot": "PATH", "rarity": "R", "gbuffer": "assets/art/legends/gbuffer/L08_{albedo,depth,normal,mask}.png", "voxel_strip": "assets/voxels/legend_L08_{albedo,normal}.png", "source": "ai_pre_generated + banana-relight-card + ply2d", "status": "approved" },
+    { "id": "L09", "name": "PYROCLAST, Forge Titan", "element": "PYRO", "slot": "PATH", "rarity": "SSR", "gbuffer": "assets/art/legends/gbuffer/L09_{albedo,depth,normal,mask}.png", "voxel_strip": "assets/voxels/legend_L09_{albedo,normal}.png", "source": "ai_pre_generated + banana-relight-card + ply2d", "status": "approved" },
+    { "id": "L10", "name": "NYXARA, Tempest Blade", "element": "VOLT", "slot": "PATH", "rarity": "SR", "gbuffer": "assets/art/legends/gbuffer/L10_{albedo,depth,normal,mask}.png", "voxel_strip": "assets/voxels/legend_L10_{albedo,normal}.png", "source": "ai_pre_generated + banana-relight-card + ply2d", "status": "approved" },
+    { "id": "L11", "name": "AURELION, Prism Cantor", "element": "AETHER", "slot": "HIGH", "rarity": "SR", "gbuffer": "assets/art/legends/gbuffer/L11_{albedo,depth,normal,mask}.png", "voxel_strip": "assets/voxels/legend_L11_{albedo,normal}.png", "source": "ai_pre_generated + banana-relight-card + ply2d", "status": "approved" },
+    { "id": "L12", "name": "BOREAS, Glacier Knight", "element": "CRYO", "slot": "PATH", "rarity": "SSR", "gbuffer": "assets/art/legends/gbuffer/L12_{albedo,depth,normal,mask}.png", "voxel_strip": "assets/voxels/legend_L12_{albedo,normal}.png", "source": "ai_pre_generated + banana-relight-card + ply2d", "status": "approved" }
+  ],
+  "procedural_v03_assets": {
+    "voxel_diorama_models": "17 procedural pure-2D voxel stacks (enemies, boss, core citadel, anchor keystone, sakura trees, highland pines, windsocks, fallback towers) compiled via tools/build_voxel_assets.py",
+    "shaders": [
+      "src/shaders/relight_holo_card.gdshader",
+      "src/shaders/voxel_slice_lit.gdshader",
+      "src/shaders/highland_meadow.gdshader",
+      "src/shaders/card_tilt3d.gdshader",
+      "src/shaders/conduit_arc.gdshader",
+      "src/shaders/ghost_path_scroll.gdshader",
+      "src/shaders/hit_flash.gdshader",
+      "src/shaders/slab_heat.gdshader",
+      "src/shaders/tactical_vignette.gdshader"
+    ],
+    "audio": "18 procedural WAV SFX + 1 seamless BGM loop synthesized deterministically via tools/generate_audio.py"
+  }
 }

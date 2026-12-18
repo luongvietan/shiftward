@@ -46,13 +46,30 @@ static func get_model_meta(mname: String) -> Dictionary:
 	return _manifest.get(mname, {})
 
 
+static func has_model(mname: String) -> bool:
+	_ensure_manifest()
+	return _manifest.has(mname)
+
+
+static func reload_manifest() -> void:
+	_manifest.clear()
+	_ensure_manifest()
+
+
 static func _load_strip(cache: Dictionary, path: String) -> Texture2D:
 	if cache.has(path):
 		return cache[path] as Texture2D
 	if ResourceLoader.exists(path):
 		var tex := load(path) as Texture2D
-		cache[path] = tex
-		return tex
+		if tex != null:
+			cache[path] = tex
+			return tex
+	if FileAccess.file_exists(path):
+		var img := Image.load_from_file(ProjectSettings.globalize_path(path))
+		if img != null and not img.is_empty():
+			var itex := ImageTexture.create_from_image(img)
+			cache[path] = itex
+			return itex
 	return null
 
 

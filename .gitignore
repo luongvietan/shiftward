@@ -6,3 +6,7 @@ __pycache__/
 *.pyc
 media/_tmp_*
 media/frames/
+tools/external/
+assets/art/legends/gbuffer_qc/
+assets/art/legends/ply2d_work/
+

@@ -1,16 +1,23 @@
 class_name DeckController
 extends RefCounted
-## Data-driven deck, draw/hand/discard piles, Energy, Shift Charges, and Wave Reward drafting.
+## Data-driven deck, draw/hand/discard piles, Energy, Shift Charges, Booster Pack Finishes & Tectonic Seals (v0.4).
 
 const MAX_HAND_SIZE: int = 7
 const BASE_HAND_DRAW: int = 5
 const BASE_ENERGY_PER_WAVE: int = 3
 const BASE_SHIFT_CHARGES: int = 2
-const PASSIVE_ENERGY_INTERVAL: float = 11.0 # +1 Energy every 11s during active wave combat!
+const PASSIVE_ENERGY_INTERVAL: float = 11.0
+
+const ALL_SEALS: Array[String] = ["SWIFT", "VOLTAIC", "COOLING", "RESONANT", "BULWARK", "BLOODFORGE"]
+const CORE_LEGENDS: Array[String] = ["L01", "L02", "L03", "L04", "L05", "L06"]
+const EXPANSION_LEGENDS: Array[String] = ["L07", "L08", "L09", "L10", "L11", "L12"]
+const PATH_LEGENDS: Array[String] = ["L05", "L08", "L09", "L10", "L12"]
+const SPELL_CARDS: Array[String] = ["C05", "C06", "C07", "C08", "C09", "C10"]
 
 var rng: SeededRng
-var card_defs: Dictionary = {} # card_id -> Dictionary
-var master_deck: Array[Dictionary] = [] # [{uid, id}]
+var card_defs: Dictionary = {}
+var legend_defs: Dictionary = {}
+var master_deck: Array[Dictionary] = []
 var draw_pile: Array[Dictionary] = []
 var hand: Array[Dictionary] = []
 var discard_pile: Array[Dictionary] = []
@@ -24,9 +31,10 @@ var shifted_this_wave: bool = false
 var _next_uid: int = 1
 
 
-func setup(p_rng: SeededRng, p_card_defs: Dictionary, starter_ids: Array) -> void:
+func setup(p_rng: SeededRng, p_card_defs: Dictionary, starter_ids: Array, p_legend_defs: Dictionary = {}) -> void:
 	rng = p_rng
 	card_defs = p_card_defs
+	legend_defs = p_legend_defs
 	master_deck.clear()
 	draw_pile.clear()
 	hand.clear()
@@ -37,11 +45,84 @@ func setup(p_rng: SeededRng, p_card_defs: Dictionary, starter_ids: Array) -> voi
 	reset_piles_for_run()
 
 
-func add_card_to_master(card_id: String) -> Dictionary:
-	var inst := { "uid": _next_uid, "id": card_id }
+func _make_card_instance(
+	card_id: String,
+	finish_tier: int = 0,
+	seal_id: String = "",
+	bonus_atk: int = 0,
+	bonus_def: int = 0,
+	battle_mark: String = "",
+	serial_override: String = ""
+) -> Dictionary:
+	var ldef: Dictionary = legend_defs.get(card_id, {})
+	var serial := serial_override if serial_override != "" else String(ldef.get("serial", "RUNE"))
+	# Give SR/SSR starters an authentic base finish if not specified
+	var fin := finish_tier
+	if fin == 0 and not ldef.is_empty():
+		var rar := String(ldef.get("rarity", "R"))
+		if rar == "SSR":
+			fin = 3
+		elif rar == "SR":
+			fin = 1
+	var inst := {
+		"uid": _next_uid,
+		"id": card_id,
+		"finish_tier": fin,
+		"seal_id": seal_id,
+		"serial_tag": serial,
+		"bonus_atk": bonus_atk,
+		"bonus_def": bonus_def,
+		"awaken_lv": 1,
+		"battle_mark": battle_mark,
+	}
 	_next_uid += 1
+	return inst
+
+
+func add_card_to_master(
+	card_id: String,
+	finish_tier: int = 0,
+	seal_id: String = "",
+	bonus_atk: int = 0,
+	bonus_def: int = 0,
+	battle_mark: String = "",
+	serial_override: String = ""
+) -> Dictionary:
+	var inst := _make_card_instance(card_id, finish_tier, seal_id, bonus_atk, bonus_def, battle_mark, serial_override)
 	master_deck.append(inst)
 	return inst
+
+
+func add_instance_to_master(card_inst: Dictionary) -> Dictionary:
+	var inst := _make_card_instance(
+		String(card_inst.get("id", "L01")),
+		int(card_inst.get("finish_tier", 0)),
+		String(card_inst.get("seal_id", "")),
+		int(card_inst.get("bonus_atk", 0)),
+		int(card_inst.get("bonus_def", 0)),
+		String(card_inst.get("battle_mark", "")),
+		String(card_inst.get("serial_tag", ""))
+	)
+	master_deck.append(inst)
+	return inst
+
+
+func get_effective_cost(card_inst: Dictionary) -> int:
+	var cid := String(card_inst.get("id", ""))
+	var cdef: Dictionary = card_defs.get(cid, {})
+	var base_cost := int(cdef.get("energy_cost", 1))
+	if String(card_inst.get("seal_id", "")) == "SWIFT":
+		base_cost = maxi(0, base_cost - 1)
+	return base_cost
+
+
+func has_free_heat_shift(card_inst: Dictionary) -> bool:
+	if String(card_inst.get("seal_id", "")) == "COOLING":
+		return true
+	var cid := String(card_inst.get("id", ""))
+	var cdef: Dictionary = card_defs.get(cid, {})
+	var sb_type := String(cdef.get("shift_bonus", {}).get("type", ""))
+	return sb_type.begins_with("FREE_HEAT")
 
 
 func reset_piles_for_run() -> void:
@@ -49,12 +130,11 @@ func reset_piles_for_run() -> void:
 	hand.clear()
 	discard_pile.clear()
 	for c in master_deck:
-		draw_pile.append(c.duplicate())
+		draw_pile.append(c.duplicate(true))
 	rng.shuffle("deck", draw_pile)
 
 
 func start_wave_hand(has_tectonic_grease: bool, wave_num: int) -> Array[Dictionary]:
-	# Discard remaining hand from prior wave
 	while hand.size() > 0:
 		discard_pile.append(hand.pop_back())
 
@@ -65,10 +145,10 @@ func start_wave_hand(has_tectonic_grease: bool, wave_num: int) -> Array[Dictiona
 	passive_energy_timer = 0.0
 	shifted_this_wave = false
 
-	# Wave 1 deterministic opener: guarantee Ember Ballista (C01) & a Shift card in opening hand for 60s tutorial!
+	# Wave 1 deterministic opener: Ignisia (L01), Orrik [PATH] (L05), Tectonic Surge (C06), Voltair (L02), Faultline Spark (C05)!
 	if wave_num == 1:
 		var guaranteed: Array[Dictionary] = []
-		for want_id in ["C01", "C06", "C02", "C05", "C03"]:
+		for want_id: String in ["L01", "L05", "C06", "L02", "C05"]:
 			for i in range(draw_pile.size()):
 				if String(draw_pile[i]["id"]) == want_id:
 					guaranteed.append(draw_pile[i])
@@ -77,7 +157,9 @@ func start_wave_hand(has_tectonic_grease: bool, wave_num: int) -> Array[Dictiona
 		for c in guaranteed:
 			hand.append(c)
 		while hand.size() < BASE_HAND_DRAW:
-			draw_one()
+			var extra := draw_one()
+			if extra.is_empty():
+				break
 		return hand.duplicate()
 
 	var drawn: Array[Dictionary] = []
@@ -142,28 +224,129 @@ func tick_combat_regen(dt: float) -> Dictionary:
 	return { "gained_energy": gained_energy, "drew_card": drew_card }
 
 
+func _roll_finish_tier(card_id: String, wave_num: int) -> int:
+	var ldef: Dictionary = legend_defs.get(card_id, {})
+	var rar := String(ldef.get("rarity", "R"))
+	var roll := rng.randf("reward")
+	if rar == "SSR":
+		return 3 if roll < 0.72 else 2
+	if wave_num == 1:
+		if roll < 0.28: return 0
+		if roll < 0.65: return 1
+		if roll < 0.88: return 2
+		return 3
+	else:
+		if roll < 0.12: return 0
+		if roll < 0.42: return 1
+		if roll < 0.76: return 2
+		return 3
+
+
+func _roll_seal(card_id: String, wave_num: int) -> String:
+	var chance := 0.70 if wave_num == 1 else 0.88
+	if rng.randf("reward") > chance:
+		return ""
+	var ldef: Dictionary = legend_defs.get(card_id, {})
+	var slot := String(ldef.get("deploy_slot", "HIGH"))
+	if slot == "PATH" and rng.randf("reward") < 0.35:
+		return "BULWARK"
+	return ALL_SEALS[rng.randi_range("reward", 0, ALL_SEALS.size() - 1)]
+
+
+func generate_booster_pack(wave_num: int, binder_heirlooms: Array = []) -> Array[Dictionary]:
+	## Generates 3 distinct Holo Booster Pack cards with rolled Finish + Tectonic Seal (+ Heirloom chance!).
+	var pack: Array[Dictionary] = []
+	var picked_ids: Array[String] = []
+
+	# Slot 0: Heirloom from Binder (35% chance if player has engraved one) OR Showcase Core/SSR Legend!
+	if not binder_heirlooms.is_empty() and rng.randf("reward") < 0.40:
+		var h: Dictionary = binder_heirlooms[rng.randi_range("reward", 0, binder_heirlooms.size() - 1)]
+		var hid := String(h.get("id", "L06"))
+		if card_defs.has(hid):
+			var h_card := {
+				"id": hid,
+				"finish_tier": 4,
+				"seal_id": String(h.get("seal_id", "RESONANT")),
+				"serial_tag": String(h.get("serial_tag", "24K")),
+				"bonus_atk": int(h.get("bonus_atk", 25)),
+				"bonus_def": int(h.get("bonus_def", 20)),
+				"awaken_lv": 1,
+				"battle_mark": String(h.get("battle_mark", "HEIRLOOM 24K")),
+				"is_heirloom": true,
+			}
+			pack.append(h_card)
+			picked_ids.append(hid)
+
+	if pack.is_empty():
+		var slot0_pool: Array[String] = []
+		if wave_num == 1:
+			slot0_pool.append_array(["L06", "L04", "L01", "L02", "L03"])
+		else:
+			slot0_pool.append_array(CORE_LEGENDS)
+			slot0_pool.append_array(["L09", "L12"])
+		var p0 := slot0_pool[rng.randi_range("reward", 0, slot0_pool.size() - 1)]
+		picked_ids.append(p0)
+		pack.append(_build_booster_entry(p0, wave_num))
+
+	# Slot 1: Vanguard [PATH] or Expansion Legend (unlocks new Binder Legends L07..L12!)
+	var slot1_pool: Array[String] = []
+	slot1_pool.append_array(PATH_LEGENDS)
+	slot1_pool.append_array(EXPANSION_LEGENDS)
+	var p1 := _pick_unused(slot1_pool, picked_ids)
+	picked_ids.append(p1)
+	pack.append(_build_booster_entry(p1, wave_num))
+
+	# Slot 2: Expansion Legend (Wave 2+) or Classic Spell/Rune
+	var slot2_pool: Array[String] = []
+	if wave_num >= 2:
+		slot2_pool.append_array(EXPANSION_LEGENDS)
+		slot2_pool.append_array(SPELL_CARDS)
+	else:
+		slot2_pool.append_array(SPELL_CARDS)
+		slot2_pool.append_array(["L07", "L08", "L11"])
+	var p2 := _pick_unused(slot2_pool, picked_ids)
+	picked_ids.append(p2)
+	pack.append(_build_booster_entry(p2, wave_num))
+
+	return pack
+
+
+func _pick_unused(pool: Array[String], used: Array[String]) -> String:
+	var valid_pool: Array[String] = []
+	for cid in pool:
+		if card_defs.has(cid) and not used.has(cid):
+			valid_pool.append(cid)
+	if valid_pool.is_empty():
+		return "L01"
+	return valid_pool[rng.randi_range("reward", 0, valid_pool.size() - 1)]
+
+
+func _build_booster_entry(card_id: String, wave_num: int) -> Dictionary:
+	var ldef: Dictionary = legend_defs.get(card_id, {})
+	var fin := _roll_finish_tier(card_id, wave_num)
+	var seal := _roll_seal(card_id, wave_num)
+	var b_atk := fin * 8 if not ldef.is_empty() else 0
+	var b_def := fin * 6 if not ldef.is_empty() else 0
+	return {
+		"id": card_id,
+		"finish_tier": fin,
+		"seal_id": seal,
+		"serial_tag": String(ldef.get("serial", "RUNE")),
+		"bonus_atk": b_atk,
+		"bonus_def": b_def,
+		"awaken_lv": 1,
+		"battle_mark": "",
+		"is_heirloom": false,
+	}
+
+
 func generate_draft_choices(wave_num: int) -> Array[String]:
-	## Guarantee 1 Tower card + 1 Shift/Utility Spell + 1 Wildcard/Rare from all 12 cards!
-	var towers: Array[String] = ["C01", "C02", "C03", "C04"]
-	var utilities: Array[String] = ["C05", "C06", "C07", "C08", "C09", "C10", "C12"]
-	var rares: Array[String] = ["C11", "C07", "C08", "C04", "C10"]
-
-	var choices: Array[String] = []
-	choices.append(towers[rng.randi_range("reward", 0, towers.size() - 1)])
-
-	var u_pick := utilities[rng.randi_range("reward", 0, utilities.size() - 1)]
-	while choices.has(u_pick):
-		u_pick = utilities[rng.randi_range("reward", 0, utilities.size() - 1)]
-	choices.append(u_pick)
-
-	var pool := rares if wave_num >= 2 else (towers + utilities)
-	var w_pick := pool[rng.randi_range("reward", 0, pool.size() - 1)]
-	var guard := 0
-	while choices.has(w_pick) and guard < 20:
-		w_pick = pool[rng.randi_range("reward", 0, pool.size() - 1)]
-		guard += 1
-	choices.append(w_pick)
-	return choices
+	## Legacy helper returning card IDs from a generated booster pack.
+	var pack := generate_booster_pack(wave_num)
+	var ids: Array[String] = []
+	for item in pack:
+		ids.append(String(item["id"]))
+	return ids
 
 
 func serialize_state() -> Dictionary:
@@ -185,16 +368,16 @@ func serialize_state() -> Dictionary:
 func restore_state(d: Dictionary) -> void:
 	master_deck.clear()
 	for x in d["master_deck"]:
-		master_deck.append(x.duplicate())
+		master_deck.append(x.duplicate(true))
 	draw_pile.clear()
 	for x in d["draw_pile"]:
-		draw_pile.append(x.duplicate())
+		draw_pile.append(x.duplicate(true))
 	hand.clear()
 	for x in d["hand"]:
-		hand.append(x.duplicate())
+		hand.append(x.duplicate(true))
 	discard_pile.clear()
 	for x in d["discard_pile"]:
-		discard_pile.append(x.duplicate())
+		discard_pile.append(x.duplicate(true))
 	energy = int(d["energy"])
 	max_energy = int(d["max_energy"])
 	shift_charges = int(d["shift_charges"])

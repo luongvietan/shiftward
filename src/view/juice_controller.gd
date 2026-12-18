@@ -21,7 +21,7 @@ var _font: Font
 
 
 func _ready() -> void:
-	_font = ThemeDB.fallback_font
+	_font = ShiftwardTheme.get_font_bold()
 	z_index = 90
 
 
