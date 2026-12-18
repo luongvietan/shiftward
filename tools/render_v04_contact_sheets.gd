@@ -44,9 +44,9 @@ func _ready() -> void:
 		var col := i % 6
 		var row := i / 6
 		var cw := CardWidget.new()
-		cw.custom_minimum_size = Vector2(226, 336)
-		cw.size = Vector2(226, 336)
-		cw.position = Vector2(36 + col * 252, 74 + row * 392)
+		cw.custom_minimum_size = Vector2(236, 335)
+		cw.size = Vector2(236, 335)
+		cw.position = Vector2(32 + col * 252, 74 + row * 392)
 		cw.showcase_mode = true
 		cw.custom_light_offset = Vector2(-0.35 if (i % 2 == 0) else 0.35, -0.18)
 		var ldef: Dictionary = ldefs[lid]

@@ -31,7 +31,7 @@ func _ready() -> void:
 	_portrait = TextureRect.new()
 	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_portrait.stretch_mode = TextureRect.STRETCH_SCALE
 	_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_holo_mat = ShaderMaterial.new()
 	_holo_mat.shader = RelightHoloShader
@@ -61,10 +61,13 @@ func trigger_cutin(payload: Dictionary) -> void:
 		_holo_mat.set_shader_parameter("normal_tex", gb["normal"])
 		_holo_mat.set_shader_parameter("mask_tex", gb["mask"])
 		_holo_mat.set_shader_parameter("finish_tier", fin)
-		_holo_mat.set_shader_parameter("depth_scale", 0.055)
-		_holo_mat.set_shader_parameter("parallax_pop", 1.35)
-		_holo_mat.set_shader_parameter("hover_amount", 1.0)
-		_holo_mat.set_shader_parameter("accent_color", _accent)
+		_holo_mat.set_shader_parameter("depth_amp", 0.068)
+		_holo_mat.set_shader_parameter("normal_scale", 1.32)
+		_holo_mat.set_shader_parameter("foil_strength", 0.96)
+		_holo_mat.set_shader_parameter("aspect_ratio", CardWidget.CARD_ASPECT)
+		_holo_mat.set_shader_parameter("corner_radius", 0.036)
+		_holo_mat.set_shader_parameter("debug_mode", 0)
+		_holo_mat.set_shader_parameter("rim_color", Vector3(_accent.r, _accent.g, _accent.b))
 	else:
 		_portrait.visible = false
 
@@ -96,18 +99,19 @@ func _update_layout_and_shader() -> void:
 
 	var band_y := vp.y * 0.24
 	var band_h := 138.0
-	var pw := 124.0
-	var ph := 186.0
-	var slide_x := lerpf(-180.0, vp.x * 0.5 - 265.0, 1.0 - pow(1.0 - enter, 3.0))
+	var pw := 132.0
+	var ph := 187.0
+	var slide_x := lerpf(-180.0, vp.x * 0.5 - 270.0, 1.0 - pow(1.0 - enter, 3.0))
 	_portrait.position = Vector2(slide_x, band_y + (band_h - ph) * 0.5)
 	_portrait.size = Vector2(pw, ph)
 
 	if _holo_mat != null:
-		# Dramatic 3D POM + GGX specular sweep across the Legend's face & weapon!
-		_holo_mat.set_shader_parameter("tilt_x", lerpf(-0.95, 0.95, t))
-		_holo_mat.set_shader_parameter("tilt_y", sin(t * PI) * -0.35)
-		_holo_mat.set_shader_parameter("sim_time", _age * 4.0)
-		_holo_mat.set_shader_parameter("wave_pos", t * 1.25)
+		# Dramatic 3D POM + GGX specular sweep across the full Holo TCG card!
+		var tx := lerpf(-0.98, 0.98, t)
+		var ty := sin(t * PI) * -0.38
+		_holo_mat.set_shader_parameter("tilt", Vector2(tx, ty))
+		_holo_mat.set_shader_parameter("light_pos_xy", Vector2(0.42 + tx * 0.60, -0.45 - ty * 0.50))
+		_holo_mat.set_shader_parameter("wave_pos", t * 1.28)
 
 
 func _draw() -> void:

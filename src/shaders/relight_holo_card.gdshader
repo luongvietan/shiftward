@@ -1,37 +1,41 @@
 shader_type canvas_item;
 // SHIFTWARD v0.4 — Faithful Godot 4.7 GL Compatibility / WebGL2 Port of BlacksoilShi/banana-relight-card
-// Features:
-// - Constant-bound Steep Parallax Occlusion Mapping (12 linear + 4 binary refinement steps) from _depth & _mask
-// - 6-step clamped penumbra relief self-shadowing
+// Full-Slab Collector TCG Card Shader:
+// - Constant-bound Steep Parallax Occlusion Mapping (14 linear + 4 binary refinement steps) from _depth & _mask
+// - 6-step clamped penumbra relief self-shadowing across 4 depth planes (Sky -> Hero -> Gold Frame -> Break-Frame Weapons!)
 // - Color-preserving sRGB Cook-Torrance GGX specular with black-ink & porcelain-skin protection
-// - Spot-UV chromatic crystal dispersion + Fresnel rim light + awakening light sweep
+// - Spot-UV chromatic crystal dispersion + Fresnel rim light + awakening scanline sweep
+// - Anti-aliased rounded TCG card slab corners + dynamic metallic slab-edge shimmer
+// - Built-in banana-relight-card Inspection Modes: 0=Final 3D Holo, 1=Live 2D|3D Compare Split, 2=Clay Sculpt Proof
 // - All 5 Finish Tiers matching SHIFTWARD Awakening / Booster / Heirloom progression:
-//     0 = PBR    (Lv1 Base: crisp 3D sculptural relight + GGX metal)
+//     0 = PBR    (Lv1 Base: crisp 3D sculptural relight + GGX gold frame & armor)
 //     1 = ETCH   (SAR Japanese topographic silk micro-etch foil)
 //     2 = COSMOS (4-point starlight glitter + vintage bokeh foil orbs)
-//     3 = PRISM  (SSR 360-deg rainbow diffraction ribbons + deep POM pop)
+//     3 = PRISM  (SSR 360-deg rainbow diffraction ribbons + deep POM break-frame pop)
 //     4 = GOLD   (24K anisotropic brushed liquid gold for engraved Heirlooms!)
 
 uniform sampler2D depth_tex : filter_linear, repeat_disable;
 uniform sampler2D normal_tex : filter_linear, repeat_disable;
 uniform sampler2D mask_tex : filter_linear, repeat_disable;
 
-uniform vec2 tilt = vec2(0.0, 0.0);               // Normalized card tilt (-1.2 .. 1.2)
+uniform vec2 tilt = vec2(0.0, 0.0);               // Normalized card tilt (-1.25 .. 1.25)
 uniform vec2 light_pos_xy = vec2(0.42, -0.45);    // Dynamic spotlight XY in tangent space
 uniform vec3 light_color = vec3(1.0, 0.96, 0.88);
 uniform vec3 rim_color = vec3(0.45, 0.86, 1.0);
 
-uniform float depth_amp = 0.058;                  // POM amplitude (higher on SSR Prism!)
-uniform float normal_scale = 1.24;
-uniform float light_power = 1.12;
+uniform float depth_amp = 0.056;                  // POM amplitude (higher on SSR Prism & Collector Inspector!)
+uniform float normal_scale = 1.28;
+uniform float light_power = 1.14;
 uniform float ambient_floor = 0.44;
-uniform float metallic = 0.82;
+uniform float metallic = 0.86;
 uniform float shadow_str = 0.54;
 uniform float foil_strength = 0.78;
 uniform int finish_tier = 0;                      // 0=pbr, 1=etch, 2=cosmos, 3=prism, 4=gold
 uniform float reveal_amount = 1.0;                // 0 = flat 2D, 1 = full 3D relit holo
 uniform float wave_pos = -0.5;                    // Awakening scanline sweep (-0.4..1.5)
-uniform float aspect_ratio = 0.6667;              // Card portrait aspect (width / height)
+uniform float aspect_ratio = 0.7045;              // Physical card slab aspect (512 / 727)
+uniform float corner_radius = 0.036;              // Anti-aliased rounded TCG slab corner radius
+uniform int debug_mode = 0;                       // 0=Final 3D, 1=2D|3D Compare Split, 2=Clay Sculpt Relight
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -43,29 +47,37 @@ vec3 holo_spectrum(float t) {
 	return 0.5 + 0.5 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67)));
 }
 
-// Constant-bound Steep POM (12 linear + 4 binary refinement = WebGL2 60 FPS safe!)
+// Signed distance to a rounded card slab in aspect-corrected centered space
+float rounded_card_sdf(vec2 uv, float aspect, float r) {
+	vec2 p = vec2((uv.x - 0.5) * aspect, uv.y - 0.5);
+	vec2 b = vec2(0.5 * aspect - r, 0.5 - r);
+	vec2 q = abs(p) - b;
+	return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+
+// Constant-bound Steep POM (14 linear + 4 binary refinement = WebGL2 60 FPS safe!)
 vec2 parallax_occlusion(vec2 uv, vec3 view_dir, float amp_in, out float hit_depth) {
 	float edge_dist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-	float border_guard = smoothstep(0.0, 0.048, edge_dist);
+	float border_guard = smoothstep(0.0, 0.044, edge_dist);
 	float amp = amp_in * border_guard;
 	if (amp < 0.0005) {
 		hit_depth = texture(depth_tex, uv).r;
 		return uv;
 	}
 
-	// Note: Godot UV has +Y downward, tangent view_dir.y is +Y upward -> negate Y for UV shift
+	// Godot UV has +Y downward, tangent view_dir.y is +Y upward -> negate Y for UV shift
 	vec2 shift_dir = vec2(view_dir.x, -view_dir.y) / max(view_dir.z, 0.52);
 	vec2 max_shift = shift_dir * amp;
 	vec2 start_uv = uv + max_shift * 0.55;
 	vec2 end_uv = uv - max_shift * 0.45;
-	vec2 delta_uv = (end_uv - start_uv) / 12.0;
+	vec2 delta_uv = (end_uv - start_uv) / 14.0;
 
 	float cur_layer = 1.0;
-	float layer_step = 1.0 / 12.0;
+	float layer_step = 1.0 / 14.0;
 	vec2 cur_uv = start_uv;
 	float cur_h = texture(depth_tex, clamp(cur_uv, vec2(0.002), vec2(0.998))).r;
 
-	for (int i = 0; i < 12; i++) {
+	for (int i = 0; i < 14; i++) {
 		if (cur_layer <= cur_h) {
 			break;
 		}
@@ -190,9 +202,15 @@ float sar_micro_etch(vec2 uv, float depth, vec2 n_xy, float aspect, vec2 t_vec) 
 }
 
 void fragment() {
-	float rev = clamp(reveal_amount, 0.0, 1.0);
 	vec2 base_uv = UV;
-	// Boost POM slightly on SSR Prism (finish_tier == 3) for break-out 3D card feel!
+	// Anti-aliased rounded TCG slab corner clip
+	float slab_sdf = rounded_card_sdf(base_uv, aspect_ratio, corner_radius);
+	float slab_alpha = 1.0 - smoothstep(-0.004, 0.002, slab_sdf);
+	if (slab_alpha < 0.002) {
+		discard;
+	}
+
+	float rev = clamp(reveal_amount, 0.0, 1.0);
 	float eff_depth = depth_amp * (finish_tier == 3 ? 1.24 : 1.0) * rev;
 
 	// Off-axis tangent-space view vector (Godot UV y=0 top -> tangent +Y up)
@@ -219,6 +237,7 @@ void fragment() {
 	float atten = 1.0 / (1.0 + 0.22 * dist * dist);
 	float spot_beam = smoothstep(2.55, 0.15, dist) * 0.65 + 0.35;
 	float ndl = max(dot(N, L), 0.0);
+	float wrap_diff = clamp((dot(N, L) + 0.28) / 1.28, 0.0, 1.0);
 	float shadow = relief_shadow(pom_uv, hit_depth, L, eff_depth);
 
 	float luma = dot(albedo, vec3(0.299, 0.587, 0.114));
@@ -242,44 +261,56 @@ void fragment() {
 	float rim_align = clamp(dot(N, rim_dir) * 0.5 + 0.5, 0.0, 1.0);
 	float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
 
-	vec3 H = normalize(V + L);
+	// Mode 2: Clay Sculpt Proof (silver relighting proof straight from banana-relight-card!)
+	if (debug_mode == 2) {
+		float clay_metal = clamp(mask * (0.35 + 0.65 * bevel_mask) * metallic, 0.0, 1.0);
+		float clay_spec_b = ggx_specular(N, V, L, mix(0.42, 0.16, clay_metal));
+		float clay_spec_s = ggx_specular(N, V, L, 0.09) * 0.42;
+		vec3 clay_base = mix(vec3(0.36, 0.39, 0.45), vec3(0.76, 0.79, 0.85), mask);
+		vec3 clay = clay_base * (0.24 + wrap_diff * shadow * light_power * atten * 0.98)
+		          + vec3(1.0, 0.96, 0.90) * (clay_spec_b * 0.52 + clay_spec_s * 0.42) * ndl * shadow * atten
+		          + rim_color * fresnel * (0.30 + 0.70 * rim_align) * (0.35 + 0.65 * mask) * 0.38;
+		clay = clay / (clay + vec3(0.68));
+		COLOR = vec4(pow(clamp(clay, 0.0, 1.0), vec3(0.95)), alb_sample.a * COLOR.a * slab_alpha);
+	} else {
+		vec3 H = normalize(V + L);
 	float ndh = max(dot(N, H), 0.0);
 	float diag = dot(pom_uv, vec2(0.72, 0.69));
 	float normal_warp = dot(N.xy, vec2(0.72, -0.58));
 	float phase = diag * 1.55 + normal_warp * 0.80 + tilt.x * 1.48 - tilt.y * 1.18;
 
 	// Subtle breathing shimmer even at rest for SSR/Gold/Cosmos; blooms dramatically on mouse tilt!
-	float base_wake = (finish_tier >= 2) ? 0.22 : (finish_tier == 1 ? 0.14 : 0.06);
+	float base_wake = (finish_tier >= 2) ? 0.24 : (finish_tier == 1 ? 0.16 : 0.08);
 	float motion_shift = length(tilt) + length(light_pos_xy - vec2(0.42, -0.45)) * 0.48;
-	float angle_wake = max(base_wake, smoothstep(0.02, 0.48, motion_shift));
+	float angle_wake = max(base_wake, smoothstep(0.02, 0.46, motion_shift));
 
 	// 1. Color-preserving sRGB sculptural shading + figure-ground depth pop
 	float diff_curve = smoothstep(-0.32, 0.86, dot(N, L));
-	float shadow_mix = mix(1.0, shadow, mix(0.30, 0.82, mask));
-	float base_floor = clamp(ambient_floor + 0.28, 0.46, 0.84);
-	float light_gain = clamp(0.92 + 0.16 * light_power * atten * spot_beam, 0.92, 1.14);
-	float sculpt = mix(base_floor, light_gain, mix(0.54 + 0.46 * diff_curve, diff_curve, mask));
+	float shadow_mix = mix(1.0, shadow, mix(0.28, 0.82, mask));
+	float base_floor = clamp(ambient_floor + 0.30, 0.48, 0.86);
+	float light_gain = clamp(0.94 + 0.16 * light_power * atten * spot_beam, 0.94, 1.15);
+	float sculpt = mix(base_floor, light_gain, mix(0.56 + 0.44 * diff_curve, diff_curve, mask));
 
-	float depth_sep = mix(0.90, 1.05, smoothstep(0.08, 0.86, hit_depth));
-	float bg_calm = mix(0.93, 1.0, mask);
+	float depth_sep = mix(0.91, 1.05, smoothstep(0.08, 0.88, hit_depth));
+	float bg_calm = mix(0.94, 1.0, mask);
 	vec3 shadow_tint = mix(vec3(0.92, 0.94, 1.0), vec3(1.0), shadow_mix * (0.4 + 0.6 * diff_curve));
 
 	vec3 shaded = albedo * sculpt * shadow_mix * depth_sep * bg_calm * shadow_tint;
 
-	// 2. Bevel-gated chroma-tinted GGX metallic specular
+	// 2. Bevel-gated chroma-tinted GGX metallic specular (catches sculpted gold filigree + hero armor!)
 	float metal_mask = clamp(mask * (0.14 + 0.86 * bevel_mask) * (0.35 + 0.65 * smoothstep(0.14, 0.74, luma)) * metallic, 0.0, 1.0);
 	float roughness = mix(0.36, 0.12, metal_mask);
 	float spec_broad = ggx_specular(N, V, L, roughness) * metal_mask;
-	float spec_sharp = ggx_specular(N, V, L, 0.082) * metal_mask * bevel_mask * 0.58;
+	float spec_sharp = ggx_specular(N, V, L, 0.082) * metal_mask * bevel_mask * 0.62;
 	vec3 metal_tint = mix(light_color, albedo * 1.32 + vec3(0.10), 0.62);
-	vec3 spec_contrib = (spec_broad * 0.36 + spec_sharp * 0.44) * metal_tint * ndl * shadow * atten * light_power;
-	shaded += min(spec_contrib, vec3(0.46)) * ink_guard * hi_guard * spec_safety;
+	vec3 spec_contrib = (spec_broad * 0.38 + spec_sharp * 0.48) * metal_tint * ndl * shadow * atten * light_power;
+	shaded += min(spec_contrib, vec3(0.48)) * ink_guard * hi_guard * spec_safety;
 
 	// 3. Sculpted Fresnel Rim Light
 	shaded += rim_color * fresnel * mask * (0.22 + 0.78 * bevel_mask) * (0.28 + 0.72 * rim_align)
 	        * min(light_power, 1.65) * 0.28 * hi_guard * spec_safety;
 
-	// 4. Spot-UV Chromatic Crystal Dispersion on vivid glowing weapons/eyes/flames
+	// 4. Spot-UV Chromatic Crystal Dispersion on vivid glowing gems, eyes, flames & weapons
 	float spot_uv = smoothstep(0.44, 0.80, sat) * smoothstep(0.30, 0.86, luma) * mask * (1.0 - skin_guard);
 	if (spot_uv > 0.01) {
 		vec3 prism_glint = holo_spectrum(phase + 0.22);
@@ -290,52 +321,58 @@ void fragment() {
 	// 5. Collector Holographic Finish Tiers (0=PBR, 1=ETCH, 2=COSMOS, 3=PRISM, 4=24K GOLD!)
 	if (foil_strength > 0.001 && finish_tier > 0) {
 		vec3 foil_glow = vec3(0.0);
-		float bg_zone = 1.0 - mask * 0.80;
-		float beam1 = exp(-pow((diag - 0.50 + tilt.x * 0.44 - tilt.y * 0.32), 2.0) * 26.0);
-		float beam2 = exp(-pow((diag - 0.16 + tilt.x * 0.32 - tilt.y * 0.22), 2.0) * 38.0) * 0.55;
+		float bg_zone = 1.0 - mask * 0.78;
+		float beam1 = exp(-pow((diag - 0.50 + tilt.x * 0.44 - tilt.y * 0.32), 2.0) * 24.0);
+		float beam2 = exp(-pow((diag - 0.16 + tilt.x * 0.32 - tilt.y * 0.22), 2.0) * 36.0) * 0.55;
 
 		if (finish_tier == 1) {
 			// 1 = SAR Textured Etch (champagne-opal topographic silk relief!)
 			float ridge = sar_micro_etch(pom_uv, hit_depth, N.xy, aspect_ratio, tilt);
 			vec3 sar_col = mix(vec3(1.0, 0.96, 0.88), holo_spectrum(phase + ridge * 0.22), 0.52);
-			float sar_sweep = beam1 * 0.88 + beam2 * 0.58 + pow(ndh, 9.0) * 0.52;
-			float sar_zone = bg_zone * 0.72 + mask * (0.18 + 0.82 * bevel_mask) * 0.78;
-			foil_glow = sar_col * (0.20 + 0.80 * ridge) * sar_sweep * sar_zone * 0.68;
+			float sar_sweep = beam1 * 0.90 + beam2 * 0.58 + pow(ndh, 9.0) * 0.54;
+			float sar_zone = bg_zone * 0.72 + mask * (0.18 + 0.82 * bevel_mask) * 0.82;
+			foil_glow = sar_col * (0.22 + 0.78 * ridge) * sar_sweep * sar_zone * 0.70;
 		} else if (finish_tier == 2) {
 			// 2 = Vintage Cosmos Holo (4-point starlight + circular bokeh discs!)
 			vec3 opal = holo_spectrum(phase * 0.85 + 0.16);
 			float stars = cosmos_sparkle(pom_uv, tilt, mask * 0.65, aspect_ratio);
 			float orbs = cosmos_orbs(pom_uv, tilt, mask, aspect_ratio);
-			foil_glow = mix(vec3(1.0, 0.98, 0.92), opal, 0.48) * stars * 1.18
-			          + mix(opal, vec3(0.75, 0.94, 1.0), 0.32) * orbs * 0.56
-			          + opal * (beam1 * bg_zone * 0.28 + fresnel * mask * bevel_mask * 0.36);
+			foil_glow = mix(vec3(1.0, 0.98, 0.92), opal, 0.48) * stars * 1.22
+			          + mix(opal, vec3(0.75, 0.94, 1.0), 0.32) * orbs * 0.58
+			          + opal * (beam1 * bg_zone * 0.30 + fresnel * mask * bevel_mask * 0.38);
 		} else if (finish_tier == 3) {
-			// 3 = SSR Prism Diffraction (360-deg rainbow ribbons + crisp armor bevel glints!)
+			// 3 = SSR Prism Diffraction (360-deg rainbow ribbons + crisp gold filigree & armor glints!)
 			vec3 rainbow = holo_spectrum(phase + TIME * 0.08);
-			rainbow = mix(vec3(dot(rainbow, vec3(0.333))), rainbow, 1.24);
-			float bg_ribbon = bg_zone * (beam1 + beam2) * 0.66;
-			float hero_bevel = mask * bevel_mask * (pow(ndh, 10.0) * 1.05 + fresnel * 0.44) * (0.38 + 0.62 * metal_mask);
+			rainbow = mix(vec3(dot(rainbow, vec3(0.333))), rainbow, 1.26);
+			float bg_ribbon = bg_zone * (beam1 + beam2) * 0.68;
+			float hero_bevel = mask * bevel_mask * (pow(ndh, 9.5) * 1.08 + fresnel * 0.46) * (0.38 + 0.62 * metal_mask);
 			vec3 tint_mix = mix(vec3(1.0), albedo * 1.35 + vec3(0.20), 0.34);
-			foil_glow = rainbow * (bg_ribbon + hero_bevel * 0.78) * tint_mix;
+			foil_glow = rainbow * (bg_ribbon + hero_bevel * 0.80) * tint_mix;
 		} else if (finish_tier == 4) {
 			// 4 = 24K Gilded Heirloom Gold (anisotropic brushed liquid gold!)
 			float brushed = 0.90 + 0.10 * sin((pom_uv.x * 112.0 - pom_uv.y * 64.0) + N.x * 8.0);
 			vec3 gold = mix(vec3(1.0, 0.78, 0.24), vec3(1.0, 0.97, 0.78), pow(ndh, 5.0));
-			float gold_zone = bg_zone * 0.48 + mask * (0.24 + 0.76 * bevel_mask) * 0.92;
-			foil_glow = gold * ((beam1 * 0.64 + pow(ndh, 9.0) * 1.02) * brushed + fresnel * bevel_mask * 0.38) * gold_zone;
+			float gold_zone = bg_zone * 0.48 + mask * (0.24 + 0.76 * bevel_mask) * 0.94;
+			foil_glow = gold * ((beam1 * 0.68 + pow(ndh, 8.5) * 1.06) * brushed + fresnel * bevel_mask * 0.40) * gold_zone;
+			// Warm 24K heirloom gold bath on high-luma highlights
+			shaded = mix(shaded, shaded * vec3(1.12, 0.98, 0.72), 0.24);
 		}
 
-		shaded += foil_glow * foil_strength * (0.08 + 0.92 * angle_wake) * 0.66 * ink_guard * hi_guard * spec_safety;
+		shaded += foil_glow * foil_strength * (0.10 + 0.90 * angle_wake) * 0.68 * ink_guard * hi_guard * spec_safety;
 	}
 
-	// Narrow diagonal UV-varnish clear-coat glint while tilting
-	float clear_coat = exp(-pow((diag - 0.50 + tilt.x * 0.52 - tilt.y * 0.38) * 9.5, 2.0));
-	shaded += mix(vec3(1.0), holo_spectrum(tilt.x + base_uv.y), foil_strength * 0.24) * clear_coat * angle_wake * 0.12 * hi_guard;
+	// Narrow diagonal UV-varnish clear-coat glint + subtle metallic slab-edge rim catch
+	float clear_coat = exp(-pow((diag - 0.50 + tilt.x * 0.52 - tilt.y * 0.38) * 9.0, 2.0));
+	shaded += mix(vec3(1.0), holo_spectrum(tilt.x + base_uv.y), foil_strength * 0.26) * clear_coat * angle_wake * 0.14 * hi_guard;
 
-	// Saturation-preserving highlight roll-off shoulder above 0.84 (zero washed-out chalk!)
+	float edge_rim = smoothstep(-0.014, -0.002, slab_sdf) * (0.25 + 0.75 * angle_wake);
+	vec3 rim_spec = mix(vec3(0.95, 0.85, 0.62), holo_spectrum(phase), finish_tier >= 3 ? 0.65 : 0.25);
+	shaded += rim_spec * edge_rim * 0.28;
+
+	// Saturation-preserving highlight roll-off shoulder above 0.86 (zero washed-out chalk!)
 	shaded = max(vec3(0.0), shaded);
-	vec3 hi_peak = max(shaded - vec3(0.84), vec3(0.0));
-	shaded = min(shaded, vec3(0.84)) + hi_peak / (1.0 + hi_peak * 2.4);
+	vec3 hi_peak = max(shaded - vec3(0.86), vec3(0.0));
+	shaded = min(shaded, vec3(0.86)) + hi_peak / (1.0 + hi_peak * 2.4);
 
 	// 2D -> 3D Awakening Scanline Wave
 	vec3 flat_2d = texture(TEXTURE, base_uv).rgb;
@@ -345,7 +382,16 @@ void fragment() {
 	float scan_glow = (wave_pos > -0.35 && wave_pos < 1.45) ? exp(-pow((diag_coord - wave_pos) * 26.0, 2.0)) * rev : 0.0;
 
 	vec3 final_col = mix(flat_2d, shaded, local_rev);
-	final_col += mix(vec3(0.45, 0.92, 1.0), vec3(1.0, 0.88, 0.55), 0.45) * scan_glow * 0.88;
+	final_col += mix(vec3(0.45, 0.92, 1.0), vec3(1.0, 0.88, 0.55), 0.45) * scan_glow * 0.92;
 
-	COLOR = vec4(clamp(final_col, 0.0, 1.0), alb_sample.a * COLOR.a);
+	// Mode 1: Live 2D (left) | 3D Relit Holo (right) Split Compare with sweeping divider line!
+	if (debug_mode == 1) {
+		float split_x = clamp(0.5 + tilt.x * 0.28, 0.18, 0.82);
+		final_col = (base_uv.x < split_x) ? flat_2d : shaded;
+		float line_m = smoothstep(0.008, 0.001, abs(base_uv.x - split_x));
+		final_col = mix(final_col, vec3(0.95, 0.98, 1.0), line_m * 0.92);
+	}
+
+		COLOR = vec4(clamp(final_col, 0.0, 1.0), alb_sample.a * COLOR.a * slab_alpha);
+	}
 }

@@ -214,8 +214,8 @@ func show_title_screen() -> void:
 		var feat_row := HBoxContainer.new()
 		feat_row.add_theme_constant_override("separation", 12)
 		var vesp := CardWidget.new()
-		vesp.custom_minimum_size = Vector2(180, 266)
-		vesp.size = Vector2(180, 266)
+		vesp.custom_minimum_size = Vector2(186, 264)
+		vesp.size = Vector2(186, 264)
 		vesp.showcase_mode = true
 		vesp.setup(9906, dr.cards["L06"], { "id": "L06", "finish_tier": 3, "seal_id": "RESONANT", "serial_tag": "006/012" }, dr.legends.get("L06", {}))
 		feat_row.add_child(vesp)
@@ -392,8 +392,8 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 		slot_panel.add_child(cvb)
 
 		var cw := CardWidget.new()
-		cw.custom_minimum_size = Vector2(166, 232)
-		cw.size = Vector2(166, 232)
+		cw.custom_minimum_size = Vector2(166, 236)
+		cw.size = Vector2(166, 236)
 		cw.showcase_mode = true
 		cw.show_card_back = true # Sealed foil pack until player clicks to tear open!
 		cw.setup(8000 + i, cdef, entry, ldef)
@@ -552,8 +552,8 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 		cell.add_child(cvb)
 
 		var cw := CardWidget.new()
-		cw.custom_minimum_size = Vector2(132, 184)
-		cw.size = Vector2(132, 184)
+		cw.custom_minimum_size = Vector2(130, 184)
+		cw.size = Vector2(130, 184)
 		cw.showcase_mode = true
 		cw.show_card_back = not owned
 		var inst := heirloom.duplicate(true) if not heirloom.is_empty() else {
@@ -613,12 +613,12 @@ func show_collector_inspector(legend_id: String, binder: BinderStore, legend_def
 
 	var big_card := CardWidget.new()
 	big_card.name = "CollectorBigHoloCard"
-	big_card.custom_minimum_size = Vector2(300, 444)
-	big_card.size = Vector2(300, 444)
+	big_card.custom_minimum_size = Vector2(304, 431)
+	big_card.size = Vector2(304, 431)
 	big_card.showcase_mode = true
 	var start_fin := 4 if not heirloom.is_empty() else maxi(binder.get_best_finish(legend_id), 3 if String(ldef.get("rarity", "")) == "SSR" else 1)
 	var start_inst := heirloom.duplicate(true) if not heirloom.is_empty() else {
-		"id": legend_id, "finish_tier": start_fin, "seal_id": "RESONANT",
+		"id": legend_id, "finish_tier": start_fin, "seal_id": "",
 		"serial_tag": String(ldef.get("serial", "006/012")),
 		"bonus_atk": 0, "bonus_def": 0, "awaken_lv": 1, "battle_mark": "",
 	}
@@ -626,9 +626,24 @@ func show_collector_inspector(legend_id: String, binder: BinderStore, legend_def
 	big_card.reveal_wave = 0.0
 	left_col.add_child(big_card)
 
-	var flip_btn := _make_cta(Loc.t("btn_flip_card"), Color("#162832"), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(260, 34))
+	var ctrl_row := HBoxContainer.new()
+	ctrl_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	ctrl_row.add_theme_constant_override("separation", 8)
+	var flip_btn := _make_cta(Loc.t("btn_flip_card"), Color("#162832"), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(148, 32))
+	flip_btn.add_theme_font_size_override("font_size", 11)
 	flip_btn.pressed.connect(func(): big_card.show_card_back = not big_card.show_card_back)
-	left_col.add_child(flip_btn)
+	ctrl_row.add_child(flip_btn)
+
+	var mode_names := ["3D HOLO", "SO SÁNH 2D|3D", "CLAY SCULPT"] if Loc.lang == "VI" else ["3D HOLO", "2D | 3D SPLIT", "CLAY SCULPT"]
+	var mode_btn := _make_cta("XEM: " + mode_names[0] if Loc.lang == "VI" else "MODE: " + mode_names[0], Color("#1C132D"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(148, 32))
+	mode_btn.add_theme_font_size_override("font_size", 11)
+	mode_btn.pressed.connect(func():
+		var next_m := (big_card.debug_mode + 1) % 3
+		big_card.set_debug_mode_live(next_m)
+		mode_btn.text = ("XEM: " if Loc.lang == "VI" else "MODE: ") + mode_names[next_m]
+	)
+	ctrl_row.add_child(mode_btn)
+	left_col.add_child(ctrl_row)
 
 	# RIGHT: Finish Tier Switcher + Light Controls + Full Bilingual Combat & Lore Sheet
 	var right_col := VBoxContainer.new()
@@ -859,9 +874,9 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 		if gb.has("albedo"):
 			var tr := TextureRect.new()
 			tr.texture = gb["albedo"] as Texture2D
-			tr.custom_minimum_size = Vector2(216, 124)
+			tr.custom_minimum_size = Vector2(216, 134)
 			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			bvb.add_child(tr)
 
 		var desc := Label.new()
@@ -1011,8 +1026,8 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 				mbox.add_theme_constant_override("separation", 4)
 
 				var cw := CardWidget.new()
-				cw.custom_minimum_size = Vector2(114, 158)
-				cw.size = Vector2(114, 158)
+				cw.custom_minimum_size = Vector2(114, 162)
+				cw.size = Vector2(114, 162)
 				cw.showcase_mode = true
 				cw.setup(6600, cdef, { "id": lid, "finish_tier": 4, "seal_id": String(cand.get("seal_id", "RESONANT")), "serial_tag": String(ldef.get("serial", "001/012")), "battle_mark": "24K HEIRLOOM" }, ldef)
 				mbox.add_child(cw)
