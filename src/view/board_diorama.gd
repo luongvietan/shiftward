@@ -801,6 +801,17 @@ func notify_phase_dash(from_fx: float, from_fy: float, to_fx: float, to_fy: floa
 
 func reset_visuals() -> void:
 	selected_tower_id = -1
+	hover_cell = -1
+	hover_rail_row = -1
+	hover_rail_dir = 0
+	hover_pivot = Vector2i(-1, -1)
+	active_card_dragging = false
+	active_card_def = {}
+	active_card_is_shift_mode = false
+	shift_preview = {}
+	build_preview_ok = false
+	build_preview_merge = false
+	build_preview_reason = ""
 	_boss_telegraph_row = -1
 	_boss_telegraph_timer = 0.0
 	_boss_telegraph_max = 2.0
@@ -836,6 +847,9 @@ func reset_visuals() -> void:
 			node.scale = Vector2.ONE
 	if _meadow_mat != null:
 		_meadow_mat.set_shader_parameter("wave_mood", 0.0)
+	queue_redraw()
+	if _overlay_draw_node != null:
+		_overlay_draw_node.queue_redraw()
 
 
 func notify_overclock_cells(cells: PackedInt32Array) -> void:

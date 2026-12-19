@@ -32,11 +32,12 @@ var _vignette_rect: ColorRect
 var _vignette_mat: ShaderMaterial
 
 # HUD Controls
+var _top_bar: PanelContainer
+var _bottom_dock: PanelContainer
 var _lbl_hp: Label
 var _lbl_gold: Label
 var _lbl_wave: Label
 var _lbl_hazard_badge: Label
-var _lbl_relics: Label
 var _lbl_status_pill: Label
 var _btn_lang: Button
 var _btn_binder_hud: Button
@@ -45,9 +46,6 @@ var _btn_speed_1: Button
 var _btn_speed_2: Button
 var _btn_speed_3: Button
 var _btn_pause: Button
-var _btn_slowmo_mode: Button
-var _btn_shake: Button
-var _btn_mute: Button
 var _btn_skip_tut: Button
 var _btn_menu_hud: Button
 
@@ -55,15 +53,37 @@ var _boss_bar_panel: PanelContainer
 var _boss_bar_lbl: Label
 var _boss_bar_pb: ProgressBar
 
+var _left_hud_cluster: VBoxContainer
+var _wave_chip_panel: PanelContainer
+var _wave_chip_btn: Button
+var _wave_chip_title_lbl: Label
+var _wave_chip_sub_lbl: Label
+var _wave_chip_chevron: _ChevronIcon
+var _wave_roster_popover: PanelContainer
+var _wave_roster_pinned: bool = false
+var _wave_chip_hovered: bool = false
 var _lbl_wave_title: Label
 var _lbl_wave_roster: RichTextLabel
 var _lbl_next_wave: Label
 var _synergy_panel: PanelContainer
-var _lbl_synergy_hdr: Label
-var _lbl_synergy_body: RichTextLabel
+var _triad_pips_row: HBoxContainer
+var _lbl_triad_status: Label
 var _relic_icons_row: HBoxContainer
+var _lbl_relic_empty: Label
 var _btn_field_guide: Button
+
+var _inspector_popover: PanelContainer
 var _lbl_inspector: RichTextLabel
+var _inspector_kind: String = ""
+var _combat_log_drawer: VBoxContainer
+var _log_expanded_panel: PanelContainer
+var _log_expanded_hdr_lbl: Label
+var _log_ticker_panel: PanelContainer
+var _log_ticker_btn: Button
+var _log_ticker_lbl: Label
+var _log_ticker_chevron: _ChevronIcon
+var _log_bbcode_re: RegEx = null
+var _log_expanded: bool = false
 var _lbl_log: RichTextLabel
 var _legend_action_pill: PanelContainer
 var _lbl_legend_pill_hdr: Label
@@ -111,10 +131,11 @@ var _prefs_save_pending: bool = false
 var _prefs_save_due_usec: int = 0
 var _cam_zoom: float = 1.0
 var _cam_pan: Vector2 = Vector2.ZERO
+var _view_origin: Vector2 = Vector2.ZERO
+var _last_framing_sig: String = ""
 var _last_proc_tick_usec: int = 0
 var _hud_wave_sig: String = ""
 var _hud_synergy_sig: String = ""
-var _hud_relics_sig: String = ""
 
 # Wave 1 60s Interactive Tutorial
 var _tut_step: int = 0
@@ -128,6 +149,32 @@ var _capture_timer: float = 0.0
 var _capture_stage: int = 0
 var _capture_out_dir: String = ""
 var _synthetic_mouse_pos: Vector2 = Vector2(640, 320)
+
+
+class _ChevronIcon extends Control:
+	# 0 = right, 1 = down, 2 = up
+	var direction: int = 0:
+		set(v):
+			if direction != v:
+				direction = v
+				queue_redraw()
+	var color: Color = ShiftwardTheme.COL_GOLD_BRIGHT
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(10, 10)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		focus_mode = Control.FOCUS_NONE
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var pts := PackedVector2Array()
+		if direction == 1:
+			pts = PackedVector2Array([c + Vector2(-4.0, -2.5), c + Vector2(4.0, -2.5), c + Vector2(0.0, 3.0)])
+		elif direction == 2:
+			pts = PackedVector2Array([c + Vector2(-4.0, 2.5), c + Vector2(4.0, 2.5), c + Vector2(0.0, -3.0)])
+		else:
+			pts = PackedVector2Array([c + Vector2(-2.5, -4.0), c + Vector2(3.0, 0.0), c + Vector2(-2.5, 4.0)])
+		draw_colored_polygon(pts, color)
 
 
 # Native-resolution Crisp Tactical Screen Overlay (Labels, Callout Pills & Curved Bezier Arrow!)
@@ -174,7 +221,7 @@ class _ScreenTacticalOverlay extends Node2D:
 		if dio.xray_slices_enabled and not hide_for_title:
 			var loc_x := get_node_or_null("/root/Loc") if is_inside_tree() else null
 			var xtxt := String(loc_x.t("xray_banner")) if loc_x != null else "X-RAY LAYER VIEW (2.15×)  [PRESS V TO EXIT]"
-			_draw_pill(Vector2(cx, vp_h - 210.0), xtxt, Color(0.05, 0.11, 0.14, 0.95), Color("#A8F2E8"), 12, ShiftwardTheme.COL_BRASS)
+			_draw_pill(Vector2(cx, vp_h - 190.0), xtxt, Color(0.05, 0.11, 0.14, 0.95), Color("#A8F2E8"), 12, ShiftwardTheme.COL_BRASS)
 
 		if hide_for_title:
 			return
@@ -185,10 +232,10 @@ class _ScreenTacticalOverlay extends Node2D:
 		for e in sim_ref.enemies:
 			if bool(e["alive"]) and bool(e["is_boss"]) and float(e["slam_telegraph"]) > 0.0:
 				var slam_txt := String(loc_p.tf("boss_slam_pill", [int(e["slam_target_row"]), float(e["slam_telegraph"])])) if loc_p != null else ("ANCHOR BRUTE SLAMMING ROW %d (%.1fs)!" % [int(e["slam_target_row"]), float(e["slam_telegraph"])])
-				_draw_pill(Vector2(cx, 108.0), slam_txt, COL_DANGER, Color.WHITE, 13, COL_OC_GOLD)
+				_draw_pill(Vector2(cx, 102.0), slam_txt, COL_DANGER, Color.WHITE, 13, COL_OC_GOLD)
 
 		# 4. Shift & Build Preview Callout Pills
-		var banner_y := 78.0
+		var banner_y := 98.0 if (owner_ctrl._boss_bar_panel != null and owner_ctrl._boss_bar_panel.visible) else 66.0
 		if dio.active_card_is_shift_mode and not dio.shift_preview.is_empty():
 			var valid := bool(dio.shift_preview.get("valid", false))
 			if valid:
@@ -448,9 +495,11 @@ func _build_scene_hierarchy() -> void:
 
 	_build_top_bar()
 	_build_boss_hp_banner()
-	_build_left_sidebar()
-	_build_right_sidebar()
+	_build_left_hud_cluster()
+	_build_right_contextual_ui()
 	_build_bottom_dock()
+	if get_viewport() != null and not get_viewport().size_changed.is_connected(_on_viewport_size_changed):
+		get_viewport().size_changed.connect(_on_viewport_size_changed)
 
 	# 5.5. 0.45s Holographic 3D Parallax Overclock Legend Cut-In Banner (CanvasLayer 15)
 	var cutin_layer := CanvasLayer.new()
@@ -501,30 +550,65 @@ func _build_scene_hierarchy() -> void:
 	overlay_layer.add_child(overlays)
 
 
-func _get_world_display_transform() -> Dictionary:
+func _on_viewport_size_changed() -> void:
+	_update_world_camera_framing(true)
+
+
+func _update_world_camera_framing(force: bool = false) -> void:
+	if _world_viewport == null:
+		return
 	var vp := get_viewport_rect().size
 	if vp.x <= 1.0 or vp.y <= 1.0:
-		return { "scale": 3.0, "offset": Vector2.ZERO }
-	var s := maxf(vp.x / BoardDiorama.WORLD_W, vp.y / BoardDiorama.WORLD_H)
-	var drawn := Vector2(BoardDiorama.WORLD_W * s, BoardDiorama.WORLD_H * s)
+		return
+	var is_title := (board_diorama != null and board_diorama.title_showcase_mode)
+	var vw := BoardDiorama.WORLD_W
+	var vh := BoardDiorama.WORLD_H
+	var origin := Vector2.ZERO
+	if not is_title:
+		# Exact 4x integer nearest-neighbor upscale during gameplay on 1280x720, 1280x800 & 1536x720!
+		var target_s := 4.0
+		if vp.x / BoardDiorama.WORLD_W > target_s or vp.y / BoardDiorama.WORLD_H > target_s:
+			target_s = maxf(vp.x / BoardDiorama.WORLD_W, vp.y / BoardDiorama.WORLD_H)
+		vw = clampf(roundf(vp.x / target_s), 200.0, BoardDiorama.WORLD_W)
+		vh = clampf(roundf(vp.y / target_s), 120.0, BoardDiorama.WORLD_H)
+		var ox := clampf(roundf(213.0 - vw * 0.5), 0.0, maxf(0.0, BoardDiorama.WORLD_W - vw))
+		var oy := clampf(roundf(16.0 - (vh - 180.0) * 0.35), 0.0, maxf(0.0, BoardDiorama.WORLD_H - vh))
+		origin = Vector2(ox, oy)
+	var sig := "%d|%d|%d|%d|%d" % [int(is_title), int(vw), int(vh), int(origin.x), int(origin.y)]
+	if not force and sig == _last_framing_sig:
+		return
+	_last_framing_sig = sig
+	_view_origin = origin
+	_world_viewport.size = Vector2i(int(vw), int(vh))
+	_world_viewport.canvas_transform = Transform2D(0.0, -origin)
+
+
+func _get_world_display_transform() -> Dictionary:
+	var vp := get_viewport_rect().size
+	var vw := float(_world_viewport.size.x) if (_world_viewport != null and _world_viewport.size.x > 0) else BoardDiorama.WORLD_W
+	var vh := float(_world_viewport.size.y) if (_world_viewport != null and _world_viewport.size.y > 0) else BoardDiorama.WORLD_H
+	if vp.x <= 1.0 or vp.y <= 1.0:
+		return { "scale": 4.0, "offset": Vector2.ZERO, "origin": _view_origin }
+	var s := maxf(vp.x / vw, vp.y / vh)
+	var drawn := Vector2(vw * s, vh * s)
 	var off := (vp - drawn) * 0.5
-	return { "scale": s, "offset": off }
+	return { "scale": s, "offset": off, "origin": _view_origin }
 
 
 func world_to_screen(wpos: Vector2) -> Vector2:
 	var tr := _get_world_display_transform()
-	return wpos * float(tr["scale"]) + Vector2(tr["offset"])
+	return (wpos - Vector2(tr["origin"])) * float(tr["scale"]) + Vector2(tr["offset"])
 
 
 func screen_to_world(spos: Vector2) -> Vector2:
 	var tr := _get_world_display_transform()
-	return (spos - Vector2(tr["offset"])) / maxf(0.001, float(tr["scale"]))
+	return (spos - Vector2(tr["offset"])) / maxf(0.001, float(tr["scale"])) + Vector2(tr["origin"])
 
 
 func _make_hud_btn(label: String, min_w: float = 38.0, accent: Color = ShiftwardTheme.COL_SLATE_BORDER) -> Button:
 	var b := Button.new()
 	b.text = label
-	b.custom_minimum_size = Vector2(min_w, 30)
+	b.custom_minimum_size = Vector2(min_w, 28)
 	b.focus_mode = Control.FOCUS_ALL
 	var is_tiny := (min_w > 0.0 and min_w <= 34.0)
 	var styles := ShiftwardTheme.make_hud_button_styles(accent, is_tiny)
@@ -543,17 +627,14 @@ func _build_top_bar() -> void:
 	var bar := PanelContainer.new()
 	bar.name = "TopBar"
 	bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	bar.offset_bottom = 48.0
-	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.045, 0.055, 0.085, 0.95)
-	st.border_color = ShiftwardTheme.COL_BRASS
-	st.border_width_bottom = 2
-	st.set_content_margin_all(6)
-	bar.add_theme_stylebox_override("panel", st)
+	bar.offset_bottom = 42.0
+	bar.add_theme_stylebox_override("panel", ShiftwardTheme.make_architectural_bar_style(true, 10.0, 4.0, 5.0))
+	ShiftwardTheme.attach_double_brass_trim(bar, true)
 	_hud_root.add_child(bar)
+	_top_bar = bar
 
 	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 6)
+	hbox.add_theme_constant_override("separation", 8)
 	bar.add_child(hbox)
 
 	var brand := Label.new()
@@ -585,40 +666,32 @@ func _build_top_bar() -> void:
 	_lbl_hazard_badge.visible = false
 	hbox.add_child(_lbl_hazard_badge)
 
-	_lbl_relics = Label.new()
-	_lbl_relics.add_theme_color_override("font_color", COL_TEAL)
-	_lbl_relics.add_theme_font_size_override("font_size", 11)
-	hbox.add_child(_lbl_relics)
-
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer.size_flags_stretch_ratio = 0.15
-	hbox.add_child(spacer)
+	var center_box := HBoxContainer.new()
+	center_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	center_box.add_theme_constant_override("separation", 8)
+	hbox.add_child(center_box)
 
 	_lbl_status_pill = Label.new()
 	_lbl_status_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_lbl_status_pill.size_flags_stretch_ratio = 8.0
 	_lbl_status_pill.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl_status_pill.clip_text = true
 	_lbl_status_pill.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_lbl_status_pill.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER_LIGHT)
 	_lbl_status_pill.add_theme_font_size_override("font_size", 11)
-	hbox.add_child(_lbl_status_pill)
-
-	var spacer2 := Control.new()
-	spacer2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer2.size_flags_stretch_ratio = 0.15
-	hbox.add_child(spacer2)
+	center_box.add_child(_lbl_status_pill)
 
 	_btn_skip_tut = _make_hud_btn(Loc.t("btn_skip_hint"), 54, COL_TEAL)
-	_apply_compact_btn_margins(_btn_skip_tut, 5)
+	_btn_skip_tut.custom_minimum_size = Vector2(54, 24)
+	_btn_skip_tut.add_theme_font_size_override("font_size", 10)
+	_apply_compact_btn_margins(_btn_skip_tut, 6)
 	_btn_skip_tut.pressed.connect(func():
 		_tut_step = 2
 		_tut_slowmo_nudge = false
 		_btn_skip_tut.visible = false
 		_sync_tutorial_highlights()
 	)
-	hbox.add_child(_btn_skip_tut)
+	center_box.add_child(_btn_skip_tut)
 
 	_btn_lang = _make_hud_btn("VI" if Loc.lang == "VI" else "EN", 30, ShiftwardTheme.COL_AETHER)
 	_btn_lang.pressed.connect(_on_toggle_language)
@@ -627,13 +700,13 @@ func _build_top_bar() -> void:
 
 	_btn_binder_hud = _make_hud_btn(Loc.t("btn_binder_short"), 52, ShiftwardTheme.COL_AETHER)
 	_btn_binder_hud.pressed.connect(_open_binder_from_hud)
-	_apply_compact_btn_margins(_btn_binder_hud, 6)
+	_apply_compact_btn_margins(_btn_binder_hud, 7)
 	hbox.add_child(_btn_binder_hud)
 
 	# Clean X-Ray Layer View toggle (V)
 	_btn_xray_slices = _make_hud_btn(Loc.t("top_xray"), 50, COL_TEAL)
 	_btn_xray_slices.pressed.connect(_toggle_xray_slices)
-	_apply_compact_btn_margins(_btn_xray_slices, 6)
+	_apply_compact_btn_margins(_btn_xray_slices, 7)
 	hbox.add_child(_btn_xray_slices)
 
 	_btn_speed_1 = _make_hud_btn("1x", 26)
@@ -655,24 +728,9 @@ func _build_top_bar() -> void:
 	hbox.add_child(_btn_pause)
 	_refresh_speed_pause_visuals()
 
-	_btn_slowmo_mode = _make_hud_btn(Loc.t("top_slow"), 48, COL_TEAL)
-	_btn_slowmo_mode.pressed.connect(_cycle_slowmo_mode)
-	_apply_compact_btn_margins(_btn_slowmo_mode, 6)
-	hbox.add_child(_btn_slowmo_mode)
-
-	_btn_shake = _make_hud_btn(Loc.t("top_shake_on"), 46, COL_TEAL)
-	_btn_shake.pressed.connect(_toggle_shake)
-	_apply_compact_btn_margins(_btn_shake, 6)
-	hbox.add_child(_btn_shake)
-
-	_btn_mute = _make_hud_btn(Loc.t("top_sfx_on"), 40, COL_TEAL)
-	_btn_mute.pressed.connect(_toggle_mute)
-	_apply_compact_btn_margins(_btn_mute, 6)
-	hbox.add_child(_btn_mute)
-
-	_btn_menu_hud = _make_hud_btn(Loc.t("btn_menu"), 42, COL_AMBER)
+	_btn_menu_hud = _make_hud_btn(Loc.t("btn_menu"), 46, COL_AMBER)
 	_btn_menu_hud.pressed.connect(_on_menu_button_pressed)
-	_apply_compact_btn_margins(_btn_menu_hud, 6)
+	_apply_compact_btn_margins(_btn_menu_hud, 8)
 	hbox.add_child(_btn_menu_hud)
 
 
@@ -680,29 +738,29 @@ func _build_boss_hp_banner() -> void:
 	var holder := CenterContainer.new()
 	holder.name = "BossBannerHolder"
 	holder.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	holder.offset_top = 52.0
-	holder.offset_bottom = 96.0
+	holder.offset_top = 44.0
+	holder.offset_bottom = 78.0
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_root.add_child(holder)
 
 	_boss_bar_panel = PanelContainer.new()
-	_boss_bar_panel.custom_minimum_size = Vector2(448, 42)
-	_boss_bar_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(1.08, 0.78, 0.80, 0.98), 16.0, 6.0))
+	_boss_bar_panel.custom_minimum_size = Vector2(420, 34)
+	_boss_bar_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(1.08, 0.78, 0.80, 0.98), 14.0, 4.0))
 	_boss_bar_panel.visible = false
 	holder.add_child(_boss_bar_panel)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 3)
+	vb.add_theme_constant_override("separation", 2)
 	_boss_bar_panel.add_child(vb)
 
 	_boss_bar_lbl = Label.new()
 	_boss_bar_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_boss_bar_lbl.add_theme_color_override("font_color", Color("#F5C2C7"))
-	_boss_bar_lbl.add_theme_font_size_override("font_size", 11)
+	_boss_bar_lbl.add_theme_font_size_override("font_size", 10)
 	vb.add_child(_boss_bar_lbl)
 
 	_boss_bar_pb = ProgressBar.new()
-	_boss_bar_pb.custom_minimum_size = Vector2(416, 12)
+	_boss_bar_pb.custom_minimum_size = Vector2(392, 9)
 	_boss_bar_pb.show_percentage = false
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = Color("#9E1B2B")
@@ -713,117 +771,209 @@ func _build_boss_hp_banner() -> void:
 	vb.add_child(_boss_bar_pb)
 
 
-func _build_left_sidebar() -> void:
-	var vbox := VBoxContainer.new()
-	vbox.name = "LeftSidebar"
-	vbox.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	vbox.offset_left = 10.0
-	vbox.offset_right = 232.0
-	vbox.offset_top = 56.0
-	vbox.offset_bottom = -196.0
-	vbox.add_theme_constant_override("separation", 6)
-	_hud_root.add_child(vbox)
+func _build_left_hud_cluster() -> void:
+	_left_hud_cluster = VBoxContainer.new()
+	_left_hud_cluster.name = "LeftHudCluster"
+	_left_hud_cluster.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_left_hud_cluster.offset_left = 10.0
+	_left_hud_cluster.offset_top = 46.0
+	_left_hud_cluster.offset_right = 202.0
+	_left_hud_cluster.add_theme_constant_override("separation", 5)
+	_left_hud_cluster.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_root.add_child(_left_hud_cluster)
 
-	var p_wave := PanelContainer.new()
-	p_wave.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.96, 0.97, 1.0, 0.96), 14.0, 11.0))
+	# 1. Compact Wave Chip (click pins or hovers open WaveRosterPopover)
+	_wave_chip_panel = PanelContainer.new()
+	_wave_chip_panel.name = "WaveChipPanel"
+	_wave_chip_panel.custom_minimum_size = Vector2(192, 36)
+	_wave_chip_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.96, 0.97, 1.0, 0.94), 12.0, 6.0))
+	_left_hud_cluster.add_child(_wave_chip_panel)
+
+	var wc_hb := HBoxContainer.new()
+	wc_hb.add_theme_constant_override("separation", 6)
+	wc_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	wc_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wave_chip_panel.add_child(wc_hb)
+
+	_wave_chip_title_lbl = Label.new()
+	_wave_chip_title_lbl.add_theme_color_override("font_color", ShiftwardTheme.COL_GOLD_BRIGHT)
+	_wave_chip_title_lbl.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
+	_wave_chip_title_lbl.add_theme_font_size_override("font_size", 11)
+	_wave_chip_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_wave_chip_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wc_hb.add_child(_wave_chip_title_lbl)
+
+	_wave_chip_sub_lbl = Label.new()
+	_wave_chip_sub_lbl.add_theme_color_override("font_color", Color("#94E8DF"))
+	_wave_chip_sub_lbl.add_theme_font_size_override("font_size", 10)
+	_wave_chip_sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wc_hb.add_child(_wave_chip_sub_lbl)
+
+	_wave_chip_chevron = _ChevronIcon.new()
+	_wave_chip_chevron.direction = 0
+	wc_hb.add_child(_wave_chip_chevron)
+
+	_wave_chip_btn = Button.new()
+	_wave_chip_btn.name = "WaveChipButton"
+	_wave_chip_btn.flat = true
+	_wave_chip_btn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_wave_chip_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_wave_chip_btn.tooltip_text = Loc.t("wave_roster_close_tip")
+	_wave_chip_btn.focus_mode = Control.FOCUS_ALL
+	_wave_chip_btn.pressed.connect(_on_wave_chip_toggled)
+	_wave_chip_btn.mouse_entered.connect(func():
+		_wave_chip_hovered = true
+		_sync_wave_roster_visibility()
+	)
+	_wave_chip_btn.mouse_exited.connect(func():
+		_wave_chip_hovered = false
+		_sync_wave_roster_visibility()
+	)
+	_wave_chip_panel.add_child(_wave_chip_btn)
+
+	# 2. Compact Triad & Relic Strip + integrated ? (H) Guide button
+	_synergy_panel = PanelContainer.new()
+	_synergy_panel.name = "SynergyPanel"
+	_synergy_panel.custom_minimum_size = Vector2(192, 50)
+	_synergy_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.96, 0.97, 1.0, 0.94), 12.0, 7.0))
+	_left_hud_cluster.add_child(_synergy_panel)
+
+	var syn_vb := VBoxContainer.new()
+	syn_vb.add_theme_constant_override("separation", 3)
+	_synergy_panel.add_child(syn_vb)
+
+	var syn_top := HBoxContainer.new()
+	syn_top.add_theme_constant_override("separation", 4)
+	syn_top.alignment = BoxContainer.ALIGNMENT_CENTER
+	syn_vb.add_child(syn_top)
+
+	_triad_pips_row = HBoxContainer.new()
+	_triad_pips_row.name = "TriadPipsRow"
+	_triad_pips_row.add_theme_constant_override("separation", 3)
+	syn_top.add_child(_triad_pips_row)
+
+	_lbl_triad_status = Label.new()
+	_lbl_triad_status.name = "TriadStatusLabel"
+	_lbl_triad_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lbl_triad_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_lbl_triad_status.custom_minimum_size = Vector2(0, 18)
+	_lbl_triad_status.clip_text = true
+	_lbl_triad_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_lbl_triad_status.add_theme_color_override("font_color", Color("#94E8DF"))
+	_lbl_triad_status.add_theme_font_size_override("font_size", 10)
+	_lbl_triad_status.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
+	syn_top.add_child(_lbl_triad_status)
+
+	_btn_field_guide = _make_hud_btn(Loc.t("btn_guide_short"), 46, ShiftwardTheme.COL_BRASS)
+	_btn_field_guide.name = "FieldGuideButton"
+	_btn_field_guide.custom_minimum_size = Vector2(46, 22)
+	_btn_field_guide.add_theme_font_size_override("font_size", 10)
+	_apply_compact_btn_margins(_btn_field_guide, 5)
+	_btn_field_guide.pressed.connect(_open_field_guide_from_hud)
+	syn_top.add_child(_btn_field_guide)
+
+	_lbl_relic_empty = Label.new()
+	_lbl_relic_empty.name = "RelicEmptyLabel"
+	_lbl_relic_empty.add_theme_color_override("font_color", Color("#94A3B8"))
+	_lbl_relic_empty.add_theme_font_size_override("font_size", 10)
+	_lbl_relic_empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	syn_vb.add_child(_lbl_relic_empty)
+
+	_relic_icons_row = HBoxContainer.new()
+	_relic_icons_row.name = "RelicIconsRow"
+	_relic_icons_row.add_theme_constant_override("separation", 4)
+	_relic_icons_row.visible = false
+	syn_vb.add_child(_relic_icons_row)
+
+	# 3. Expandable Wave Roster Popover (hidden by default; floats cleanly above Triad strip!)
+	_wave_roster_popover = PanelContainer.new()
+	_wave_roster_popover.name = "WaveRosterPopover"
+	_wave_roster_popover.visible = false
+	_wave_roster_popover.z_index = 12
+	_wave_roster_popover.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_wave_roster_popover.offset_left = 10.0
+	_wave_roster_popover.offset_top = 86.0
+	_wave_roster_popover.offset_right = 248.0
+	_wave_roster_popover.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.97, 0.98, 1.0, 0.98), 14.0, 10.0))
+	_wave_roster_popover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_root.add_child(_wave_roster_popover)
+
 	var wv := VBoxContainer.new()
-	wv.add_theme_constant_override("separation", 3)
-	p_wave.add_child(wv)
+	wv.add_theme_constant_override("separation", 4)
+	wv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wave_roster_popover.add_child(wv)
 
 	_lbl_wave_title = Label.new()
+	_lbl_wave_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lbl_wave_title.add_theme_color_override("font_color", ShiftwardTheme.COL_GOLD_BRIGHT)
-	_lbl_wave_title.add_theme_font_size_override("font_size", 13)
+	_lbl_wave_title.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
+	_lbl_wave_title.add_theme_font_size_override("font_size", 12)
+	_lbl_wave_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wv.add_child(_lbl_wave_title)
 
 	_lbl_wave_roster = RichTextLabel.new()
 	_lbl_wave_roster.bbcode_enabled = true
 	_lbl_wave_roster.fit_content = true
 	_lbl_wave_roster.scroll_active = false
-	_lbl_wave_roster.custom_minimum_size = Vector2(190, 52)
+	_lbl_wave_roster.custom_minimum_size = Vector2(210, 32)
 	_lbl_wave_roster.add_theme_font_size_override("normal_font_size", 11)
+	_lbl_wave_roster.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wv.add_child(_lbl_wave_roster)
 
 	var nw_sep := HSeparator.new()
 	nw_sep.modulate = Color(0.78, 0.61, 0.24, 0.42)
+	nw_sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wv.add_child(nw_sep)
 
 	_lbl_next_wave = Label.new()
 	_lbl_next_wave.name = "NextWavePreviewLabel"
 	_lbl_next_wave.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_lbl_next_wave.custom_minimum_size = Vector2(190, 26)
+	_lbl_next_wave.custom_minimum_size = Vector2(210, 18)
 	_lbl_next_wave.add_theme_color_override("font_color", Color("#94E8DF"))
 	_lbl_next_wave.add_theme_font_size_override("font_size", 10)
+	_lbl_next_wave.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wv.add_child(_lbl_next_wave)
-	vbox.add_child(p_wave)
-
-	# Compact Relics & Triad Synergy Card (unified obsidian-gold frame!)
-	_synergy_panel = PanelContainer.new()
-	_synergy_panel.name = "SynergyPanel"
-	_synergy_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.96, 0.97, 1.0, 0.96), 14.0, 11.0))
-	var syn_vb := VBoxContainer.new()
-	syn_vb.add_theme_constant_override("separation", 4)
-	_synergy_panel.add_child(syn_vb)
-
-	_lbl_synergy_hdr = Label.new()
-	_lbl_synergy_hdr.text = Loc.t("synergy_hdr")
-	_lbl_synergy_hdr.add_theme_color_override("font_color", ShiftwardTheme.COL_GOLD_BRIGHT)
-	_lbl_synergy_hdr.add_theme_font_size_override("font_size", 11)
-	_lbl_synergy_hdr.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
-	syn_vb.add_child(_lbl_synergy_hdr)
-
-	_relic_icons_row = HBoxContainer.new()
-	_relic_icons_row.name = "RelicIconsRow"
-	_relic_icons_row.add_theme_constant_override("separation", 3)
-	_relic_icons_row.visible = false
-	syn_vb.add_child(_relic_icons_row)
-
-	_lbl_synergy_body = RichTextLabel.new()
-	_lbl_synergy_body.bbcode_enabled = true
-	_lbl_synergy_body.fit_content = true
-	_lbl_synergy_body.scroll_active = false
-	_lbl_synergy_body.custom_minimum_size = Vector2(190, 48)
-	_lbl_synergy_body.add_theme_font_size_override("normal_font_size", 10)
-	syn_vb.add_child(_lbl_synergy_body)
-	vbox.add_child(_synergy_panel)
-
-	# Compact Field Guide Button (opens full How-To-Play modal on click or H key)
-	_btn_field_guide = _make_hud_btn(Loc.t("btn_guide_short"), 206, ShiftwardTheme.COL_BRASS)
-	_btn_field_guide.name = "FieldGuideButton"
-	_btn_field_guide.custom_minimum_size = Vector2(0, 32)
-	_btn_field_guide.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_field_guide.add_theme_font_size_override("font_size", 11)
-	_btn_field_guide.pressed.connect(_open_field_guide_from_hud)
-	vbox.add_child(_btn_field_guide)
 
 
-func _build_right_sidebar() -> void:
-	var vbox := VBoxContainer.new()
-	vbox.name = "RightSidebar"
-	vbox.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
-	vbox.offset_left = -232.0
-	vbox.offset_right = -10.0
-	vbox.offset_top = 56.0
-	vbox.offset_bottom = -196.0
-	vbox.add_theme_constant_override("separation", 8)
-	_hud_root.add_child(vbox)
+func _build_right_contextual_ui() -> void:
+	# 1. Contextual Hover Inspector Popover (HIDDEN when idle — zero permanent right-rail textbook!)
+	_inspector_popover = PanelContainer.new()
+	_inspector_popover.name = "InspectorPopover"
+	_inspector_popover.visible = false
+	_inspector_popover.z_index = 14
+	_inspector_popover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_inspector_popover.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_inspector_popover.offset_right = -10.0
+	_inspector_popover.offset_left = -260.0
+	_inspector_popover.offset_top = 48.0
+	_inspector_popover.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.96, 0.97, 1.0, 0.97), 13.0, 10.0))
+	_hud_root.add_child(_inspector_popover)
 
-	var p_insp := PanelContainer.new()
-	p_insp.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.96, 0.97, 1.0, 0.96), 14.0, 11.0))
-	p_insp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_lbl_inspector = RichTextLabel.new()
 	_lbl_inspector.bbcode_enabled = true
-	_lbl_inspector.scroll_active = true
+	_lbl_inspector.fit_content = true
+	_lbl_inspector.scroll_active = false
+	_lbl_inspector.custom_minimum_size = Vector2(224, 0)
 	_lbl_inspector.add_theme_font_size_override("normal_font_size", 11)
-	p_insp.add_child(_lbl_inspector)
-	vbox.add_child(p_insp)
+	_lbl_inspector.add_theme_font_size_override("bold_font_size", 11)
+	_lbl_inspector.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_inspector_popover.add_child(_lbl_inspector)
 
-	# Compact Tactical Action Pill for the currently selected placed Legend (right rail above Combat Log)
+	# 2. Compact Tactical Action Pill for the currently selected placed Legend (bottom-left above dock)
 	_legend_action_pill = PanelContainer.new()
 	_legend_action_pill.name = "LegendActionPill"
 	_legend_action_pill.visible = false
-	_legend_action_pill.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(1.04, 1.00, 0.92, 0.98), 14.0, 10.0))
+	_legend_action_pill.z_index = 10
+	_legend_action_pill.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_legend_action_pill.offset_left = 10.0
+	_legend_action_pill.offset_right = 212.0
+	_legend_action_pill.offset_bottom = -176.0
+	_legend_action_pill.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_legend_action_pill.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(1.04, 1.00, 0.92, 0.98), 12.0, 8.0))
+	_hud_root.add_child(_legend_action_pill)
+
 	var pill_vb := VBoxContainer.new()
-	pill_vb.add_theme_constant_override("separation", 5)
+	pill_vb.add_theme_constant_override("separation", 4)
 	_legend_action_pill.add_child(pill_vb)
 
 	_lbl_legend_pill_hdr = Label.new()
@@ -835,93 +985,163 @@ func _build_right_sidebar() -> void:
 	_lbl_legend_pill_hdr.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
 	pill_vb.add_child(_lbl_legend_pill_hdr)
 
-	_btn_legend_targeting = _make_hud_btn("", 190, ShiftwardTheme.COL_BRASS)
+	_btn_legend_targeting = _make_hud_btn("", 176, ShiftwardTheme.COL_BRASS)
 	_btn_legend_targeting.name = "LegendTargetingBtn"
-	_btn_legend_targeting.custom_minimum_size = Vector2(190, 28)
+	_btn_legend_targeting.custom_minimum_size = Vector2(176, 26)
 	_btn_legend_targeting.add_theme_font_size_override("font_size", 10)
+	_apply_compact_btn_margins(_btn_legend_targeting, 6)
 	_btn_legend_targeting.pressed.connect(_on_legend_targeting_pressed)
 	pill_vb.add_child(_btn_legend_targeting)
 
-	_btn_legend_recall = _make_hud_btn("", 190, ShiftwardTheme.COL_AMBER)
+	_btn_legend_recall = _make_hud_btn("", 176, ShiftwardTheme.COL_AMBER)
 	_btn_legend_recall.name = "LegendRecallBtn"
-	_btn_legend_recall.custom_minimum_size = Vector2(190, 28)
+	_btn_legend_recall.custom_minimum_size = Vector2(176, 26)
 	_btn_legend_recall.add_theme_font_size_override("font_size", 10)
+	_apply_compact_btn_margins(_btn_legend_recall, 6)
 	_btn_legend_recall.pressed.connect(_on_legend_recall_pressed)
 	pill_vb.add_child(_btn_legend_recall)
-	vbox.add_child(_legend_action_pill)
 
-	var p_log := PanelContainer.new()
-	p_log.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.96, 0.97, 1.0, 0.96), 14.0, 11.0))
-	p_log.custom_minimum_size = Vector2(222, 130)
+	# 3. Collapsible Bottom-Right Combat Ticker / Log Drawer (1-line ribbon default, 5-line drawer on click)
+	_combat_log_drawer = VBoxContainer.new()
+	_combat_log_drawer.name = "CombatLogDrawer"
+	_combat_log_drawer.z_index = 11
+	_combat_log_drawer.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_combat_log_drawer.offset_right = -10.0
+	_combat_log_drawer.offset_left = -230.0
+	_combat_log_drawer.offset_bottom = -174.0
+	_combat_log_drawer.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_combat_log_drawer.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_combat_log_drawer.add_theme_constant_override("separation", 4)
+	_combat_log_drawer.alignment = BoxContainer.ALIGNMENT_END
+	_combat_log_drawer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_root.add_child(_combat_log_drawer)
+
+	_log_expanded_panel = PanelContainer.new()
+	_log_expanded_panel.name = "CombatLogExpanded"
+	_log_expanded_panel.visible = false
+	_log_expanded_panel.custom_minimum_size = Vector2(248, 108)
+	_log_expanded_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.96, 0.97, 1.0, 0.97), 12.0, 7.0))
+	_combat_log_drawer.add_child(_log_expanded_panel)
+
+	var log_vb := VBoxContainer.new()
+	log_vb.add_theme_constant_override("separation", 3)
+	_log_expanded_panel.add_child(log_vb)
+
+	var log_hdr_row := HBoxContainer.new()
+	log_vb.add_child(log_hdr_row)
+	_log_expanded_hdr_lbl = Label.new()
+	_log_expanded_hdr_lbl.text = Loc.t("combat_log_title")
+	_log_expanded_hdr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_log_expanded_hdr_lbl.add_theme_color_override("font_color", ShiftwardTheme.COL_GOLD_BRIGHT)
+	_log_expanded_hdr_lbl.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
+	_log_expanded_hdr_lbl.add_theme_font_size_override("font_size", 10)
+	log_hdr_row.add_child(_log_expanded_hdr_lbl)
+
 	_lbl_log = RichTextLabel.new()
 	_lbl_log.bbcode_enabled = true
 	_lbl_log.scroll_active = false
+	_lbl_log.fit_content = true
+	_lbl_log.custom_minimum_size = Vector2(224, 68)
 	_lbl_log.add_theme_font_size_override("normal_font_size", 10)
 	_lbl_log.add_theme_font_size_override("bold_font_size", 10)
-	p_log.add_child(_lbl_log)
-	vbox.add_child(p_log)
+	log_vb.add_child(_lbl_log)
+
+	_log_ticker_panel = PanelContainer.new()
+	_log_ticker_panel.name = "CombatLogTicker"
+	_log_ticker_panel.custom_minimum_size = Vector2(228, 30)
+	_log_ticker_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_log_ticker_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.96, 0.97, 1.0, 0.94), 12.0, 6.0))
+	_combat_log_drawer.add_child(_log_ticker_panel)
+
+	var tk_hb := HBoxContainer.new()
+	tk_hb.add_theme_constant_override("separation", 6)
+	tk_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	tk_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_log_ticker_panel.add_child(tk_hb)
+
+	_log_ticker_lbl = Label.new()
+	_log_ticker_lbl.clip_text = true
+	_log_ticker_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_log_ticker_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_log_ticker_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_log_ticker_lbl.custom_minimum_size = Vector2(184, 16)
+	_log_ticker_lbl.add_theme_color_override("font_color", Color("#DCE4EE"))
+	_log_ticker_lbl.add_theme_font_size_override("font_size", 10)
+	_log_ticker_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tk_hb.add_child(_log_ticker_lbl)
+
+	_log_ticker_chevron = _ChevronIcon.new()
+	_log_ticker_chevron.direction = 2
+	tk_hb.add_child(_log_ticker_chevron)
+
+	_log_ticker_btn = Button.new()
+	_log_ticker_btn.name = "CombatLogToggleBtn"
+	_log_ticker_btn.flat = true
+	_log_ticker_btn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_log_ticker_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_log_ticker_btn.focus_mode = Control.FOCUS_ALL
+	_log_ticker_btn.pressed.connect(_toggle_combat_log_drawer)
+	_log_ticker_panel.add_child(_log_ticker_btn)
 
 
 func _build_bottom_dock() -> void:
 	var dock := PanelContainer.new()
 	dock.name = "BottomDock"
 	dock.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	dock.offset_top = -190.0
-	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.045, 0.055, 0.085, 0.95)
-	st.border_color = ShiftwardTheme.COL_BRASS
-	st.border_width_top = 2
-	st.set_content_margin_all(10)
-	dock.add_theme_stylebox_override("panel", st)
+	dock.offset_top = -168.0
+	dock.add_theme_stylebox_override("panel", ShiftwardTheme.make_architectural_bar_style(false, 10.0, 6.0, 6.0))
+	ShiftwardTheme.attach_double_brass_trim(dock, false)
 	_hud_root.add_child(dock)
+	_bottom_dock = dock
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", 10)
 	dock.add_child(row)
 
 	var res_panel := PanelContainer.new()
-	res_panel.custom_minimum_size = Vector2(246, 166)
-	res_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.98, 0.98, 1.0, 0.98), 16.0, 12.0))
+	res_panel.custom_minimum_size = Vector2(214, 148)
+	res_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.98, 0.98, 1.0, 0.98), 14.0, 9.0))
 	row.add_child(res_panel)
 
 	var rv := VBoxContainer.new()
-	rv.add_theme_constant_override("separation", 7)
+	rv.add_theme_constant_override("separation", 6)
+	rv.alignment = BoxContainer.ALIGNMENT_CENTER
 	res_panel.add_child(rv)
 
 	_lbl_energy = Label.new()
 	_lbl_energy.add_theme_color_override("font_color", COL_AMBER)
-	_lbl_energy.add_theme_font_size_override("font_size", 19)
+	_lbl_energy.add_theme_font_size_override("font_size", 17)
 	rv.add_child(_lbl_energy)
 
 	_lbl_shifts = Label.new()
 	_lbl_shifts.add_theme_color_override("font_color", COL_TEAL)
-	_lbl_shifts.add_theme_font_size_override("font_size", 17)
+	_lbl_shifts.add_theme_font_size_override("font_size", 15)
 	rv.add_child(_lbl_shifts)
 
 	_lbl_piles = Label.new()
 	_lbl_piles.add_theme_color_override("font_color", COL_MUTED)
-	_lbl_piles.add_theme_font_size_override("font_size", 11)
+	_lbl_piles.add_theme_font_size_override("font_size", 10)
 	rv.add_child(_lbl_piles)
 
 	var prep_btn_row := HBoxContainer.new()
-	prep_btn_row.add_theme_constant_override("separation", 6)
+	prep_btn_row.add_theme_constant_override("separation", 5)
 	rv.add_child(prep_btn_row)
 
 	_btn_undo = _make_hud_btn(Loc.t("btn_undo"), 0, COL_AMBER)
 	_btn_undo.name = "UndoButton"
 	_btn_undo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_undo.custom_minimum_size = Vector2(0, 32)
-	_btn_undo.add_theme_font_size_override("font_size", 10)
-	_apply_compact_btn_margins(_btn_undo, 4)
+	_btn_undo.custom_minimum_size = Vector2(0, 28)
+	_btn_undo.add_theme_font_size_override("font_size", 9)
+	_apply_compact_btn_margins(_btn_undo, 3)
 	_btn_undo.pressed.connect(_on_undo_pressed)
 	prep_btn_row.add_child(_btn_undo)
 
 	_btn_mulligan = _make_hud_btn(Loc.t("btn_mulligan"), 0, COL_TEAL)
 	_btn_mulligan.name = "MulliganButton"
 	_btn_mulligan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_mulligan.custom_minimum_size = Vector2(0, 32)
-	_btn_mulligan.add_theme_font_size_override("font_size", 10)
-	_apply_compact_btn_margins(_btn_mulligan, 4)
+	_btn_mulligan.custom_minimum_size = Vector2(0, 28)
+	_btn_mulligan.add_theme_font_size_override("font_size", 9)
+	_apply_compact_btn_margins(_btn_mulligan, 3)
 	_btn_mulligan.pressed.connect(_on_mulligan_pressed)
 	prep_btn_row.add_child(_btn_mulligan)
 
@@ -934,14 +1154,14 @@ func _build_bottom_dock() -> void:
 	row.add_child(_hand_layer)
 
 	var act_vb := VBoxContainer.new()
-	act_vb.custom_minimum_size = Vector2(214, 166)
+	act_vb.custom_minimum_size = Vector2(198, 148)
 	act_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	act_vb.add_theme_constant_override("separation", 10)
+	act_vb.add_theme_constant_override("separation", 8)
 	row.add_child(act_vb)
 
 	_btn_start_wave = Button.new()
 	_btn_start_wave.name = "StartWaveButton"
-	_btn_start_wave.custom_minimum_size = Vector2(210, 114)
+	_btn_start_wave.custom_minimum_size = Vector2(194, 102)
 	_btn_start_wave.focus_mode = Control.FOCUS_ALL
 	var cta := ShiftwardTheme.make_cta_button_styles(COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, false)
 	for k in cta.keys():
@@ -951,12 +1171,12 @@ func _build_bottom_dock() -> void:
 	_btn_start_wave.add_theme_color_override("font_focus_color", ShiftwardTheme.COL_OBSIDIAN_INK)
 	_btn_start_wave.add_theme_color_override("font_pressed_color", ShiftwardTheme.COL_OBSIDIAN_INK)
 	_btn_start_wave.add_theme_color_override("font_disabled_color", Color("#94A3B8"))
-	_btn_start_wave.add_theme_font_size_override("font_size", 18)
+	_btn_start_wave.add_theme_font_size_override("font_size", 17)
 	_btn_start_wave.pressed.connect(_on_start_wave_pressed)
 	act_vb.add_child(_btn_start_wave)
 
 	_wave_pb = ProgressBar.new()
-	_wave_pb.custom_minimum_size = Vector2(210, 16)
+	_wave_pb.custom_minimum_size = Vector2(194, 14)
 	_wave_pb.show_percentage = false
 	act_vb.add_child(_wave_pb)
 
@@ -1039,6 +1259,15 @@ func _notify_milestones(newly_unlocked: Array[String]) -> void:
 		_push_log("[color=#FFE28A][b]%s[/b][/color]" % msg)
 
 
+func _grab_initial_gameplay_focus() -> void:
+	if _hud_root == null or not _hud_root.visible or (overlays != null and overlays.visible):
+		return
+	if _btn_start_wave != null and _btn_start_wave.is_visible_in_tree() and not _btn_start_wave.disabled:
+		_btn_start_wave.grab_focus()
+	elif not _card_widgets.is_empty() and _card_widgets[0] != null and _card_widgets[0].is_visible_in_tree():
+		_card_widgets[0].grab_focus()
+
+
 func enter_gameplay_from_title() -> void:
 	_clear_run_autosave()
 	overlays.current_run_seed = _run_seed
@@ -1048,7 +1277,13 @@ func enter_gameplay_from_title() -> void:
 	_paused = false
 	board_diorama.title_showcase_mode = false
 	board_diorama.xray_slices_enabled = false
+	_update_world_camera_framing(true)
+	_wave_roster_pinned = false
+	_wave_chip_hovered = false
+	_sync_wave_roster_visibility()
+	_hide_inspector_popover()
 	_sync_overlay_setting_labels()
+	_grab_initial_gameplay_focus()
 	AudioManager.ensure_bgm_started()
 	AudioManager.play_sfx("wave_start_drum", "SFX_Tactile", -1.5, 1.1)
 
@@ -1075,6 +1310,13 @@ func _on_continue_saved_run() -> void:
 	board_diorama.reset_visuals()
 	board_diorama.title_showcase_mode = false
 	board_diorama.xray_slices_enabled = false
+	_update_world_camera_framing(true)
+	_clear_board_preview()
+	_wave_roster_pinned = false
+	_wave_chip_hovered = false
+	_sync_wave_roster_visibility()
+	_log_expanded = false
+	_sync_combat_log_drawer()
 	juice.reset_all()
 	if cutin_banner != null:
 		cutin_banner.reset_cutin()
@@ -1105,6 +1347,7 @@ func _on_continue_saved_run() -> void:
 	else:
 		overlays.hide_overlay()
 		_set_hud_modal_locked(false)
+		_grab_initial_gameplay_focus()
 	AudioManager.play_sfx("wave_start_drum", "SFX_Tactile", -1.5, 1.05)
 	_push_log(Loc.tf("log_wave_prep_ready", [sim.wave_index]))
 
@@ -1139,6 +1382,8 @@ func open_pause_menu() -> void:
 	if juice != null:
 		juice.cancel_hit_stop()
 	_paused = true
+	_hide_inspector_popover()
+	_clear_board_preview()
 	overlays.current_run_seed = _run_seed
 	_sync_overlay_setting_labels()
 	overlays.show_pause_menu()
@@ -1221,6 +1466,7 @@ func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 	board_diorama.sim = sim
 	board_diorama.reset_visuals()
 	board_diorama.xray_slices_enabled = false
+	_clear_board_preview()
 	juice.reset_all()
 	if cutin_banner != null:
 		cutin_banner.reset_cutin()
@@ -1234,6 +1480,12 @@ func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 	_paused = false
 	_sim_accum = 0.0
 	_combat_log_lines.clear()
+	_wave_roster_pinned = false
+	_wave_chip_hovered = false
+	_sync_wave_roster_visibility()
+	_log_expanded = false
+	_sync_combat_log_drawer()
+	_refresh_log_displays()
 	_tut_step = 0 if _tut_enabled else 2
 	_tut_slowmo_nudge = false
 	_btn_skip_tut.visible = _tut_enabled
@@ -1243,8 +1495,8 @@ func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 	_update_hand_layout(0.0, true)
 	_sync_tutorial_highlights()
 	_sync_overlay_setting_labels()
-	_set_speed(_speed_mult)
 	_refresh_all_hud()
+	_set_speed(_speed_mult)
 	_set_default_inspector()
 
 	if show_title:
@@ -1252,6 +1504,7 @@ func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 		_sync_overlay_setting_labels()
 		_hud_root.visible = false
 		board_diorama.title_showcase_mode = true
+		_update_world_camera_framing(true)
 		overlays.show_title_screen()
 		_set_hud_modal_locked(true)
 		# Give the live Title Diorama a gentle opening breeze wind eye!
@@ -1260,8 +1513,10 @@ func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 		overlays.current_run_seed = _run_seed
 		_hud_root.visible = true
 		board_diorama.title_showcase_mode = false
+		_update_world_camera_framing(true)
 		overlays.hide_overlay()
 		_set_hud_modal_locked(false)
+		_grab_initial_gameplay_focus()
 
 
 func _process(delta: float) -> void:
@@ -1860,9 +2115,7 @@ func _input(event: InputEvent) -> void:
 		_handle_board_hover(event.position)
 
 	elif event is InputEventMouseButton:
-		var vp_sz := get_viewport_rect().size
-		var dock_y := vp_sz.y - 190.0
-		var in_board_playfield: bool = (event.position.y >= 48.0 and event.position.y < dock_y and event.position.x >= 232.0 and event.position.x <= vp_sz.x - 232.0)
+		var in_board_playfield := not _is_point_over_hud_chrome(event.position)
 		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 			_cancel_card_selection()
 			_select_tower(-1)
@@ -1895,6 +2148,39 @@ func _input(event: InputEvent) -> void:
 					_select_tower(-1)
 
 
+func _is_point_over_hud_chrome(screen_pos: Vector2) -> bool:
+	var panels: Array[Control] = [
+		_top_bar,
+		_bottom_dock,
+		_wave_chip_panel,
+		_synergy_panel,
+		_wave_roster_popover,
+		_legend_action_pill,
+		_log_ticker_panel,
+		_log_expanded_panel,
+	]
+	for p in panels:
+		if p != null and p.is_visible_in_tree() and p.get_global_rect().has_point(screen_pos):
+			return true
+	return false
+
+
+func _find_hovered_enemy(world_pos: Vector2) -> Dictionary:
+	if sim == null or board_diorama == null:
+		return {}
+	var best: Dictionary = {}
+	var best_d := 13.0
+	for e in sim.enemies:
+		if not bool(e.get("alive", false)):
+			continue
+		var ep := board_diorama.grid_to_iso(float(e["fx"]), float(e["fy"]), 4.0)
+		var d := world_pos.distance_to(ep)
+		if d < best_d:
+			best_d = d
+			best = e
+	return best
+
+
 func _handle_board_hover(mouse_screen_pos: Vector2) -> void:
 	var active_uid := _dragging_card_uid if _dragging_card_uid != -1 else _selected_card_uid
 	_active_pointer_screen = mouse_screen_pos
@@ -1908,6 +2194,7 @@ func _handle_board_hover(mouse_screen_pos: Vector2) -> void:
 	board_diorama.hover_pivot = Vector2i(hit["pivot"]) if htype == "PIVOT" else Vector2i(-1, -1)
 
 	if active_uid != -1:
+		_hide_inspector_popover()
 		var cdef := _get_hand_card_def(active_uid)
 		board_diorama.active_card_dragging = true
 		board_diorama.active_card_def = cdef
@@ -1945,9 +2232,16 @@ func _handle_board_hover(mouse_screen_pos: Vector2) -> void:
 			AudioManager.play_sfx("card_morph_shift", "SFX_Tactile", -2.0)
 		_last_shift_zone_sound = _drag_in_shift_zone
 	else:
-		_clear_board_preview()
-		if htype == "CELL":
+		_clear_board_preview(false)
+		if _is_point_over_hud_chrome(mouse_screen_pos):
+			return
+		var hov_enemy := _find_hovered_enemy(world_pos)
+		if not hov_enemy.is_empty():
+			_inspect_enemy(hov_enemy)
+		elif htype == "CELL":
 			_inspect_cell(int(hit["cell_idx"]))
+		elif _inspector_kind in ["CELL", "TOWER", "ENEMY"]:
+			_hide_inspector_popover()
 
 
 func _try_execute_active_card_at(mouse_screen_pos: Vector2, card_uid: int) -> bool:
@@ -1988,14 +2282,27 @@ func _show_reject_feedback(pos: Vector2, reason: String, card_uid: int = -1) -> 
 	juice.spawn_popup(pos, "× " + Loc.reason_text(reason), COL_DANGER, 1.1, 28.0, 0.9)
 
 
-func _clear_board_preview() -> void:
+func _clear_board_preview(clear_hover: bool = true) -> void:
+	if board_diorama == null:
+		return
+	if clear_hover:
+		board_diorama.hover_rail_row = -1
+		board_diorama.hover_rail_dir = 0
+		board_diorama.hover_pivot = Vector2i(-1, -1)
+		board_diorama.hover_cell = -1
 	board_diorama.active_card_dragging = false
+	board_diorama.active_card_def = {}
 	board_diorama.active_card_is_shift_mode = false
 	board_diorama.shift_preview = {}
 	board_diorama.build_preview_ok = false
+	board_diorama.build_preview_merge = false
 	board_diorama.build_preview_reason = ""
 	_drag_in_shift_zone = false
 	_last_shift_zone_sound = false
+	if clear_hover:
+		board_diorama.queue_redraw()
+		if board_diorama._overlay_draw_node != null:
+			board_diorama._overlay_draw_node.queue_redraw()
 
 
 func _cancel_card_selection() -> void:
@@ -2044,7 +2351,7 @@ func _update_hand_layout(delta: float, snap_instant: bool = false) -> void:
 		return
 	var instant := snap_instant or not _hand_layout_snapped
 	var hand_w := maxf(480.0, _hand_layer.size.x)
-	var spacing := minf(138.0, (hand_w - 40.0) / maxf(1.0, float(n)))
+	var spacing := minf(132.0, (hand_w - 28.0) / maxf(1.0, float(n)))
 	var total_w := float(n - 1) * spacing + CardWidget.CARD_W
 	var start_x := (hand_w - total_w) * 0.5
 	var mpos := _synthetic_mouse_pos if _capture_mode != "" else get_viewport().get_mouse_position()
@@ -2073,8 +2380,8 @@ func _update_hand_layout(delta: float, snap_instant: bool = false) -> void:
 		w.shift_morph = target_morph if instant else lerpf(w.shift_morph, target_morph, morph_t)
 
 		var norm_idx := 0.0 if n <= 1 else (float(i) / float(n - 1) * 2.0 - 1.0)
-		var fan_rot_deg := norm_idx * 2.8
-		var arc_y := absf(norm_idx) * absf(norm_idx) * 7.0
+		var fan_rot_deg := norm_idx * 2.4
+		var arc_y := absf(norm_idx) * absf(norm_idx) * 5.0
 
 		if w.card_uid == _dragging_card_uid:
 			var local_m := mpos - _hand_layer.global_position
@@ -2097,9 +2404,9 @@ func _update_hand_layout(delta: float, snap_instant: bool = false) -> void:
 					part_x = 6.0 * signf(float(dist_h))
 			var base_x := start_x + float(i) * spacing + part_x + w.reject_jiggle_x
 			var lifted := w.is_hovered or w.is_selected
-			var target_y := -34.0 if lifted else (-15.0 + arc_y)
+			var target_y := -50.0 if lifted else (-28.0 + arc_y)
 			var target_pos := Vector2(base_x, target_y)
-			var sc := (1.12 if lifted else 0.98) * w.get_pop_scale_mult()
+			var sc := (1.12 if lifted else 0.88) * w.get_pop_scale_mult()
 			var target_rot_deg := 0.0 if lifted else fan_rot_deg
 			w.position = target_pos if instant else w.position.lerp(target_pos, lerp_t)
 			w.scale = Vector2(sc, sc) if instant else w.scale.lerp(Vector2(sc, sc), lerp_t)
@@ -2127,7 +2434,7 @@ func _on_card_pressed(card_uid: int) -> void:
 func _on_card_drag_started(card_uid: int) -> void:
 	_dragging_card_uid = card_uid
 	_selected_card_uid = card_uid
-	_inspect_card(card_uid)
+	_hide_inspector_popover()
 
 
 func _on_card_hovered(card_uid: int, is_hov: bool) -> void:
@@ -2139,7 +2446,10 @@ func _on_card_hovered(card_uid: int, is_hov: bool) -> void:
 		if _hover_sfx_cooldown <= 0.0:
 			_hover_sfx_cooldown = 0.055
 			AudioManager.play_sfx("card_hover", "SFX_Tactile", -8.0, 1.0, 0.05)
-		_inspect_card(card_uid)
+		if _dragging_card_uid == -1:
+			_inspect_card(card_uid)
+	else:
+		_hide_inspector_popover("CARD")
 
 
 func _cycle_selected_board_legend() -> void:
@@ -2184,16 +2494,11 @@ func _refresh_all_hud() -> void:
 		else:
 			_lbl_hazard_badge.visible = false
 
-	var rel_sig := "%s|%s" % [Loc.lang, ",".join(sim.relics)]
-	if rel_sig != _hud_relics_sig:
-		_hud_relics_sig = rel_sig
-		if sim.relics.is_empty():
-			_lbl_relics.text = Loc.t("relics_none")
-		else:
-			var rnames: Array[String] = []
-			for rid in sim.relics:
-				rnames.append(Loc.relic_name(sim.relic_defs[rid]))
-			_lbl_relics.text = Loc.tf("relics_fmt", [", ".join(rnames)])
+	if _wave_chip_title_lbl != null:
+		_set_label_if_changed(_wave_chip_title_lbl, Loc.tf("wave_chip_endless_fmt", [sim.wave_index]) if sim.endless_mode else Loc.tf("wave_chip_fmt", [sim.wave_index, SimEngine.MAX_WAVES]))
+	if _wave_chip_sub_lbl != null:
+		var foes_left := _wave_total_enemies if sim.phase == SimEngine.Phase.WAVE_PREP else (sim._count_alive_enemies() + sim._spawn_queue.size())
+		_set_label_if_changed(_wave_chip_sub_lbl, Loc.tf("wave_chip_foes_fmt", [foes_left]))
 
 	var status_txt := ""
 	if _tut_step == 0:
@@ -2276,11 +2581,15 @@ func _refresh_all_hud() -> void:
 
 	if sim.phase == SimEngine.Phase.WAVE_PREP:
 		_btn_start_wave.disabled = false
+		_btn_start_wave.focus_mode = Control.FOCUS_ALL
 		_set_btn_if_changed(_btn_start_wave, Loc.tf("start_wave_fmt", [sim.wave_index]))
 		_wave_pb.value = 0.0
 		_wave_pb.max_value = float(_wave_total_enemies)
 	else:
 		_btn_start_wave.disabled = true
+		if _btn_start_wave.has_focus():
+			_btn_start_wave.release_focus()
+		_btn_start_wave.focus_mode = Control.FOCUS_NONE
 		var rem := sim._count_alive_enemies() + sim._spawn_queue.size()
 		_set_btn_if_changed(_btn_start_wave, Loc.tf("combat_prog_fmt", [maxi(0, _wave_total_enemies - rem), _wave_total_enemies]))
 		_wave_pb.max_value = float(_wave_total_enemies)
@@ -2302,10 +2611,33 @@ func _sync_tutorial_highlights() -> void:
 		board_diorama.tutorial_highlight_rail_dir = 0
 
 
+func _on_wave_chip_toggled() -> void:
+	_wave_roster_pinned = not _wave_roster_pinned
+	_sync_wave_roster_visibility()
+
+
+func _sync_wave_roster_visibility() -> void:
+	var show_roster := _wave_roster_pinned or _wave_chip_hovered
+	if _wave_roster_popover != null:
+		_wave_roster_popover.visible = show_roster
+	if _wave_chip_chevron != null:
+		_wave_chip_chevron.direction = 1 if show_roster else 0
+
+
+func _toggle_combat_log_drawer() -> void:
+	_log_expanded = not _log_expanded
+	_sync_combat_log_drawer()
+
+
+func _sync_combat_log_drawer() -> void:
+	if _log_expanded_panel != null:
+		_log_expanded_panel.visible = _log_expanded
+	if _log_ticker_chevron != null:
+		_log_ticker_chevron.direction = 1 if _log_expanded else 2
+
+
 func _refresh_synergy_panel() -> void:
-	if _lbl_synergy_hdr != null:
-		_set_label_if_changed(_lbl_synergy_hdr, Loc.t("synergy_hdr"))
-	if _lbl_synergy_body == null or sim == null:
+	if _triad_pips_row == null or _lbl_triad_status == null or sim == null:
 		return
 	var elems: Array[String] = []
 	var has_wild := false
@@ -2320,56 +2652,116 @@ func _refresh_synergy_panel() -> void:
 	if syn_sig == _hud_synergy_sig:
 		return
 	_hud_synergy_sig = syn_sig
-	var elem_line := ""
-	if elems.is_empty():
-		elem_line = "[color=#94A3B8]%s[/color]" % Loc.t("synergy_none_board")
+
+	for ch in _triad_pips_row.get_children():
+		ch.queue_free()
+	var pip_count := maxi(3, elems.size())
+	for pi in range(mini(4, pip_count)):
+		var gem := ColorRect.new()
+		gem.custom_minimum_size = Vector2(9, 9)
+		gem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if pi < elems.size():
+			gem.color = ShiftwardTheme.element_color(elems[pi])
+		else:
+			gem.color = Color(0.22, 0.27, 0.36, 0.72)
+		_triad_pips_row.add_child(gem)
+
+	var triad_ready := (elems.size() >= 3 or (elems.size() >= 2 and has_wild))
+	if triad_ready:
+		_lbl_triad_status.text = Loc.t("triad_chip_ready")
+		_lbl_triad_status.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER_LIGHT)
 	else:
-		var chips: Array[String] = []
-		for tag in elems:
-			var col_hex := "#" + ShiftwardTheme.element_color(tag).to_html(false)
-			var ename := Loc.element_name(tag)
-			if tag == "AETHER":
-				ename += " " + Loc.t("synergy_wildcard_tag")
-			chips.append("[color=%s][b]%s[/b][/color]" % [col_hex, ename])
-		elem_line = " · ".join(chips)
-	var triad_count := mini(3, elems.size())
-	var prog_line := ""
-	if elems.size() >= 3 or (elems.size() >= 2 and has_wild):
-		prog_line = "[color=#FF9E2C][b]* %s[/b][/color]" % Loc.t("synergy_triad_ready")
-	else:
-		prog_line = "[color=#94E8DF]%s[/color]" % Loc.tf("synergy_triad_need", [triad_count])
-	var rel_lines: Array[String] = []
+		_lbl_triad_status.text = "%d/3" % mini(3, elems.size())
+		_lbl_triad_status.add_theme_color_override("font_color", Color("#94E8DF"))
+
 	if _relic_icons_row != null:
 		for ch in _relic_icons_row.get_children():
 			ch.queue_free()
-		_relic_icons_row.visible = not sim.relics.is_empty()
-		for rid in sim.relics:
-			var rtex := ArtRegistry.get_relic_icon(rid)
-			if rtex != null:
-				var rdef_ic: Dictionary = sim.relic_defs.get(rid, {})
-				var r_rect := TextureRect.new()
-				r_rect.texture = rtex
-				r_rect.custom_minimum_size = Vector2(20, 20)
-				r_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-				r_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-				r_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-				r_rect.tooltip_text = "%s — %s" % [Loc.relic_name(rdef_ic), Loc.relic_desc(rdef_ic)]
-				_relic_icons_row.add_child(r_rect)
-	if sim.relics.is_empty():
-		rel_lines.append("[color=#64748B]%s[/color]" % Loc.t("synergy_relics_empty"))
-	else:
-		for rid in sim.relics:
-			var rdef: Dictionary = sim.relic_defs.get(rid, {})
-			var rcol := String(rdef.get("color", "#2EE6D6"))
-			rel_lines.append("[color=%s]• [b]%s[/b][/color] (%s)" % [rcol, Loc.relic_name(rdef), Loc.relic_short(rdef)])
-	_lbl_synergy_body.text = "%s\n%s\n[color=#94A3B8][b]%s:[/b][/color] %s" % [
-		elem_line, prog_line, Loc.t("synergy_relics_hdr"), "\n".join(rel_lines)
-	]
+		var has_relics := not sim.relics.is_empty()
+		_relic_icons_row.visible = has_relics
+		if _lbl_relic_empty != null:
+			_lbl_relic_empty.visible = not has_relics
+			_lbl_relic_empty.text = Loc.t("relics_chip_empty")
+		if has_relics:
+			for rid_v in sim.relics:
+				var rid := String(rid_v)
+				var rtex := ArtRegistry.get_relic_icon(rid)
+				if rtex != null:
+					var r_rect := TextureRect.new()
+					r_rect.name = "RelicIcon_" + rid
+					r_rect.texture = rtex
+					r_rect.custom_minimum_size = Vector2(28, 28)
+					r_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+					r_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+					r_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+					r_rect.mouse_filter = Control.MOUSE_FILTER_STOP
+					r_rect.mouse_default_cursor_shape = Control.CURSOR_HELP
+					r_rect.mouse_entered.connect(func(): _inspect_relic(rid))
+					r_rect.mouse_exited.connect(func(): _hide_inspector_popover("RELIC"))
+					_relic_icons_row.add_child(r_rect)
+
+
+func _show_inspector_popover(bbcode: String, kind: String) -> void:
+	if _inspector_popover == null or _lbl_inspector == null:
+		return
+	if overlays != null and overlays.visible:
+		_hide_inspector_popover()
+		return
+	_inspector_kind = kind
+	_lbl_inspector.text = bbcode
+	_inspector_popover.visible = true
+
+
+func _hide_inspector_popover(expected_kind: String = "") -> void:
+	if expected_kind != "" and _inspector_kind != expected_kind:
+		return
+	_inspector_kind = ""
+	if _inspector_popover != null:
+		_inspector_popover.visible = false
 
 
 func _set_default_inspector() -> void:
-	var g := OverlaysUI.get_glossary()
-	_lbl_inspector.text = Loc.t("insp_default_hdr") + String(g["Overclock"]) + "\n\n" + String(g["PATH"])
+	_hide_inspector_popover()
+
+
+func _inspect_relic(relic_id: String) -> void:
+	if sim == null or not sim.relic_defs.has(relic_id):
+		return
+	var rdef: Dictionary = sim.relic_defs[relic_id]
+	var rcol := String(rdef.get("color", "#FFE28A"))
+	_show_inspector_popover(Loc.tf("insp_relic_body", [rcol, Loc.relic_name(rdef), Loc.relic_desc(rdef)]), "RELIC")
+
+
+func _inspect_enemy(enemy: Dictionary) -> void:
+	if sim == null or enemy.is_empty():
+		return
+	var eid := String(enemy.get("def_id", ""))
+	var edef: Dictionary = sim.enemy_defs.get(eid, {})
+	var ename := Loc.enemy_short_name(eid, String(edef.get("name", eid)))
+	var ecol := String(edef.get("color", "#FF8A94"))
+	var boss_tag := ("  [%s]" % Loc.t("insp_boss_tag")) if bool(enemy.get("is_boss", false)) else ""
+	var statuses: Array[String] = []
+	if float(enemy.get("stun_timer", 0.0)) > 0.0:
+		statuses.append(Loc.t("status_stun"))
+	if float(enemy.get("freeze_timer", 0.0)) > 0.0:
+		statuses.append(Loc.t("status_freeze"))
+	elif float(enemy.get("slow_timer", 0.0)) > 0.0:
+		statuses.append(Loc.t("status_slow"))
+	if float(enemy.get("burn_stacks", 0.0)) > 0.0:
+		statuses.append(Loc.t("status_burn"))
+	if float(enemy.get("shock_timer", 0.0)) > 0.0:
+		statuses.append(Loc.t("status_shock"))
+	if float(enemy.get("armor", 0.0)) < float(enemy.get("base_armor", enemy.get("armor", 0.0))) - 0.01:
+		statuses.append(Loc.t("status_armor_shred"))
+	var st_line := Loc.tf("insp_status_fmt", [", ".join(statuses)]) if not statuses.is_empty() else ""
+	_show_inspector_popover(Loc.tf("insp_enemy_body", [
+		ecol, ename, boss_tag,
+		int(ceil(float(enemy.get("hp", 0.0)))), int(ceil(float(enemy.get("max_hp", 1.0)))),
+		int(round(float(enemy.get("armor", 0.0)))),
+		float(enemy.get("speed", 0.0)),
+		int(enemy.get("core_dmg", edef.get("core_dmg", 1))),
+		st_line,
+	]), "ENEMY")
 
 
 func _get_hand_card_inst(card_uid: int) -> Dictionary:
@@ -2405,7 +2797,7 @@ func _inspect_card(card_uid: int) -> void:
 	var kw := OverlaysUI.extract_keywords_bbcode(String(cdef.get("build_desc", "")) + " " + String(cdef.get("shift_desc", "")) + " " + String(ldef.get("deploy_slot", "")) + " Overclock Conduit")
 	var sv := String(cdef.get("shift_vector", "ROW_SLIDE"))
 	var sv_lbl := Loc.t("vec_pivot") if sv == "PIVOT_2X2" else (Loc.t("vec_any") if sv == "ANY" else Loc.t("vec_row"))
-	_lbl_inspector.text = (
+	_show_inspector_popover((
 		"[color=#FF9E2C][b]%s[/b][/color]  ([color=#FF9E2C]%s[/color])\n%s"
 		+ "[color=#FF9E2C][b]%s:[/b][/color] %s\n\n"
 		+ "[color=#2EE6D6][b]%s (%s):[/b][/color] %s\n\n"
@@ -2415,7 +2807,7 @@ func _inspect_card(card_uid: int) -> void:
 		Loc.t("mode_deploy"), Loc.card_build_desc(cdef),
 		Loc.t("mode_shift"), sv_lbl, Loc.card_shift_desc(cdef),
 		kw,
-	]
+	], "CARD")
 
 
 func _inspect_cell(cell_idx: int) -> void:
@@ -2435,14 +2827,14 @@ func _inspect_cell(cell_idx: int) -> void:
 		var b_atk_scale_i := 1.0 + float(t.get("bonus_atk", 0)) / maxf(100.0, float(tdef.get("atk", 150)))
 		var gold_atk_i := 1.0 + (minf(0.40, floorf(float(sim.gold) / 80.0) * 0.08) if sim.has_relic("R08") else 0.0)
 		var eff_dmg_i := float(tdef["damage"]) * lv_mult_i * seal_atk_i * b_atk_scale_i * gold_atk_i
-		_lbl_inspector.text = Loc.tf("insp_tower_body", [
+		_show_inspector_popover(Loc.tf("insp_tower_body", [
 			String(t["color"]), String(t["name"]), lv_i, Loc.element_name(String(t["tag"])), oc_txt,
 			eff_dmg_i,
 			float(tdef["attack_rate"]), float(tdef["range"]),
 			int(bonus.get("link_count", 0)), int(round(float(bonus.get("dmg_pct", 0.0)) * 100.0)),
 			int(round(float(t["total_dmg"]))),
 			Loc.legend_desc(ldef_i), Loc.legend_conduit_desc(ldef_i)
-		])
+		]), "TOWER")
 	else:
 		var k := sim.board.kinds[cell_idx]
 		var kname := Loc.t("insp_cell_spawn") if c == Board6x6.SPAWN_CELL else (
@@ -2453,14 +2845,27 @@ func _inspect_cell(cell_idx: int) -> void:
 		var rname := Loc.t("insp_rune_oil") if r == Board6x6.SlabRune.OIL else (Loc.t("insp_rune_haste") if r == Board6x6.SlabRune.HASTE else Loc.t("insp_rune_none"))
 		var heat := sim.board.row_heat[c.y]
 		var hname := Loc.t("insp_heat_cool") if heat == 0 else (Loc.t("insp_heat_hot") if heat == 1 else Loc.t("insp_heat_over"))
-		_lbl_inspector.text = Loc.tf("insp_cell_body", [kname, c.x, c.y, rname, c.y, hname]) + String(OverlaysUI.get_glossary()["Heated"])
+		_show_inspector_popover(Loc.tf("insp_cell_body", [kname, c.x, c.y, rname, c.y, hname]) + String(OverlaysUI.get_glossary()["Heated"]), "CELL")
+
+
+func _refresh_log_displays() -> void:
+	if _lbl_log != null:
+		_lbl_log.text = "\n".join(_combat_log_lines)
+	if _log_ticker_lbl != null:
+		if _combat_log_lines.is_empty():
+			_log_ticker_lbl.text = Loc.t("log_pill_btn")
+		else:
+			if _log_bbcode_re == null:
+				_log_bbcode_re = RegEx.new()
+				_log_bbcode_re.compile("\\[/?[a-zA-Z0-9_=#,. -]+\\]")
+			_log_ticker_lbl.text = _log_bbcode_re.sub(_combat_log_lines[_combat_log_lines.size() - 1], "", true).replace("\n", " ")
 
 
 func _push_log(bbcode_line: String) -> void:
 	_combat_log_lines.append(bbcode_line)
 	if _combat_log_lines.size() > 5:
 		_combat_log_lines.pop_front()
-	_lbl_log.text = Loc.t("combat_log_hdr") + "\n" + "\n".join(_combat_log_lines)
+	_refresh_log_displays()
 
 
 func _toggle_xray_slices() -> void:
@@ -2568,21 +2973,6 @@ func _on_shake_strength_changed(val: float) -> void:
 	_schedule_user_prefs_save()
 
 
-func _update_shake_hud_button() -> void:
-	if _btn_shake == null:
-		return
-	if not juice.shake_enabled or juice.shake_strength <= 0.001:
-		_btn_shake.text = Loc.t("top_shake_off")
-		_set_btn_accent(_btn_shake, ShiftwardTheme.COL_SLATE_BORDER)
-	elif juice.shake_strength >= 0.995:
-		_btn_shake.text = Loc.t("top_shake_on")
-		_set_btn_accent(_btn_shake, COL_TEAL)
-	else:
-		var pct := int(round(juice.shake_strength * 100.0))
-		_btn_shake.text = Loc.tf("top_shake_pct_fmt", [pct])
-		_set_btn_accent(_btn_shake, COL_TEAL if juice.shake_strength >= 0.75 else COL_AMBER)
-
-
 func _toggle_reduce_flashing() -> void:
 	var next_val := not juice.reduce_flashing
 	juice.reduce_flashing = next_val
@@ -2637,6 +3027,10 @@ func _sync_static_hud_locale_labels() -> void:
 		_btn_menu_hud.text = Loc.t("btn_menu")
 	if _btn_field_guide != null:
 		_btn_field_guide.text = Loc.t("btn_guide_short")
+	if _log_expanded_hdr_lbl != null:
+		_log_expanded_hdr_lbl.text = Loc.t("combat_log_title")
+	if _wave_chip_btn != null:
+		_wave_chip_btn.tooltip_text = Loc.t("wave_roster_close_tip")
 
 
 func _sync_overlay_setting_labels() -> void:
@@ -2645,21 +3039,6 @@ func _sync_overlay_setting_labels() -> void:
 		var x_on := board_diorama.xray_slices_enabled
 		_btn_xray_slices.text = Loc.t("top_xray_on") if x_on else Loc.t("top_xray")
 		_set_btn_accent(_btn_xray_slices, COL_AMBER if x_on else ShiftwardTheme.COL_SLATE_BORDER)
-	if _btn_slowmo_mode != null:
-		match _slowmo_setting:
-			0:
-				_btn_slowmo_mode.text = Loc.t("top_slow")
-				_set_btn_accent(_btn_slowmo_mode, COL_TEAL)
-			1:
-				_btn_slowmo_mode.text = Loc.t("top_slow_pause")
-				_set_btn_accent(_btn_slowmo_mode, COL_AMBER)
-			_:
-				_btn_slowmo_mode.text = Loc.t("top_slow_off")
-				_set_btn_accent(_btn_slowmo_mode, ShiftwardTheme.COL_SLATE_BORDER)
-	_update_shake_hud_button()
-	if _btn_mute != null:
-		_btn_mute.text = Loc.t("top_sfx_off") if AudioManager.muted else Loc.t("top_sfx_on")
-		_set_btn_accent(_btn_mute, ShiftwardTheme.COL_SLATE_BORDER if AudioManager.muted else COL_TEAL)
 	if overlays == null:
 		return
 	var slow_val := "0.25x" if _slowmo_setting == 0 else (Loc.t("top_slow_pause") if _slowmo_setting == 1 else Loc.t("opt_off"))
@@ -2823,6 +3202,10 @@ func _on_start_wave_pressed() -> void:
 	if sim.start_wave_combat():
 		AudioManager.play_sfx("wave_start_drum", "SFX_Tactile", 0.5)
 		_cancel_card_selection()
+		_hide_inspector_popover()
+		_wave_roster_pinned = false
+		_wave_chip_hovered = false
+		_sync_wave_roster_visibility()
 		_consume_sim_events()
 		_push_log(Loc.tf("log_wave_start", [sim.wave_index]))
 
@@ -2886,8 +3269,7 @@ func _on_language_changed(_new_lang: String) -> void:
 	if _loading_prefs or sim == null:
 		return
 	_sync_static_hud_locale_labels()
-	if _lbl_log != null:
-		_lbl_log.text = Loc.t("combat_log_hdr") + "\n" + "\n".join(_combat_log_lines)
+	_refresh_log_displays()
 	_set_default_inspector()
 	_rebuild_hand_widgets()
 	_refresh_legend_action_pill()

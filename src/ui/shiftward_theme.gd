@@ -18,8 +18,10 @@ const COL_MUTED := Color("#94A3B8")
 const COL_AETHER := Color("#9D4EDD")
 const COL_CORRODE := Color("#7AE582")
 const COL_GOLD_BRIGHT := Color("#E8C97A")
+const COL_BRASS_BEVEL := Color("#9E7834")
 const COL_BRONZE_DEEP := Color("#5C4622")
 const COL_OBSIDIAN_INK := Color("#0B0E14")
+const COL_OBSIDIAN_BAR := Color(0.039, 0.055, 0.086, 0.92) # #0A0E16 @ 92% opacity
 
 const FONT_REGULAR_PATH := "res://assets/fonts/BeVietnamPro-Regular.ttf"
 const FONT_BOLD_PATH := "res://assets/fonts/BeVietnamPro-Bold.ttf"
@@ -203,6 +205,69 @@ static func make_obsidian_panel(
 	sb.shadow_size = 5
 	sb.shadow_offset = Vector2(0, 3)
 	return sb
+
+
+static func make_architectural_bar_style(
+	is_top: bool,
+	pad_x: float = 10.0,
+	pad_top: float = 4.0,
+	pad_bottom: float = 4.0
+) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = COL_OBSIDIAN_BAR
+	sb.border_color = COL_BRONZE_DEEP
+	if is_top:
+		sb.border_width_bottom = 2
+	else:
+		sb.border_width_top = 2
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_top
+	sb.content_margin_bottom = pad_bottom
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.48)
+	sb.shadow_size = 6
+	sb.shadow_offset = Vector2(0, 2 if is_top else -2)
+	return sb
+
+
+class _BrassTrimOverlay extends Control:
+	var is_top: bool = true
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		focus_mode = Control.FOCUS_NONE
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		if w <= 8.0 or h <= 4.0:
+			return
+		var y_outer := h - 1.0 if is_top else 1.0
+		var y_inner := h - 4.0 if is_top else 4.0
+		# Deep bronze base shadow hairline
+		draw_line(Vector2(0.0, y_outer), Vector2(w, y_outer), Color(COL_BRONZE_DEEP.r, COL_BRONZE_DEEP.g, COL_BRONZE_DEEP.b, 0.96), 1.5)
+		# Main antique-brass architectural bevel line
+		var y_mid := h - 2.0 if is_top else 2.0
+		draw_line(Vector2(0.0, y_mid), Vector2(w, y_mid), Color(COL_BRASS_BEVEL.r, COL_BRASS_BEVEL.g, COL_BRASS_BEVEL.b, 0.94), 1.0)
+		# Warm champagne-gold center filament highlight fading softly toward flanks
+		var inset := minf(160.0, w * 0.14)
+		draw_line(Vector2(inset, y_mid), Vector2(w - inset, y_mid), Color(COL_GOLD_BRIGHT.r, COL_GOLD_BRIGHT.g, COL_GOLD_BRIGHT.b, 0.58), 1.0)
+		# Recessed inner bronze double hairline
+		draw_line(Vector2(14.0, y_inner), Vector2(w - 14.0, y_inner), Color(COL_BRASS_BEVEL.r, COL_BRASS_BEVEL.g, COL_BRASS_BEVEL.b, 0.34), 1.0)
+		# Subtle beveled brass corner ticks anchoring architectural bar ends
+		var y_tick_end := y_inner + (-3.0 if is_top else 3.0)
+		for tx in [10.0, w - 10.0]:
+			draw_line(Vector2(tx, y_outer), Vector2(tx, y_tick_end), Color(COL_GOLD_BRIGHT.r, COL_GOLD_BRIGHT.g, COL_GOLD_BRIGHT.b, 0.42), 1.0)
+
+
+static func attach_double_brass_trim(bar: Control, is_top: bool) -> Control:
+	var trim := _BrassTrimOverlay.new()
+	trim.name = "BrassBevelTrim"
+	trim.is_top = is_top
+	trim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	trim.z_index = 2
+	bar.add_child(trim)
+	return trim
 
 
 static func make_obsidian_pill_panel(tint: Color = Color.WHITE, pad_x: float = 14.0, pad_y: float = 6.0) -> StyleBox:

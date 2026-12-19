@@ -209,6 +209,64 @@ func _initialize() -> void:
 			ui.enter_gameplay_from_title()
 			await process_frame
 			await process_frame
+			var gp_focus := vp.gui_get_focus_owner()
+			if gp_focus == null:
+				failed += 1
+				push_error("[FAIL] Gameplay entry has NO focused control at %s!" % str(sz))
+			else:
+				print("  [PASS] %s Gameplay entry focused: %s" % [str(sz), gp_focus.name])
+
+		# Pass 1 Metrics: Unobstructed Playfield Ratio >= 0.65 & 6x6 Board Diamond Footprint + Picking Roundtrip
+		var top_bar_c := ui.find_child("TopBar", true, false) as Control
+		var dock_c := ui.find_child("BottomDock", true, false) as Control
+		var wchip_c := ui.find_child("WaveChipPanel", true, false) as Control
+		var syn_c := ui.find_child("SynergyPanel", true, false) as Control
+		var ticker_c := ui.find_child("CombatLogTicker", true, false) as Control
+		var chrome_area := 0.0
+		var chrome_panels: Array[Control] = [top_bar_c, dock_c, wchip_c, syn_c, ticker_c]
+		for pc in chrome_panels:
+			if pc != null and pc.is_visible_in_tree():
+				var pr_a: Rect2 = pc.get_global_rect()
+				chrome_area += pr_a.size.x * pr_a.size.y
+		var vp_area := float(sz.x) * float(sz.y)
+		var open_ratio := 1.0 - (chrome_area / maxf(1.0, vp_area))
+		var b_top: Vector2 = ui.world_to_screen(ui.board_diorama.grid_to_iso(0.0, 0.0, 0.0))
+		var b_right: Vector2 = ui.world_to_screen(ui.board_diorama.grid_to_iso(6.0, 0.0, 0.0))
+		var b_bot: Vector2 = ui.world_to_screen(ui.board_diorama.grid_to_iso(6.0, 6.0, 0.0))
+		var b_left: Vector2 = ui.world_to_screen(ui.board_diorama.grid_to_iso(0.0, 6.0, 0.0))
+		var b_w := b_right.x - b_left.x
+		var b_h := b_bot.y - b_top.y
+		var diamond_pct := (0.5 * b_w * b_h / maxf(1.0, vp_area)) * 100.0
+		if open_ratio < 0.65:
+			failed += 1
+			push_error("[FAIL] %s Unobstructed playfield ratio %.3f < 0.65!" % [str(sz), open_ratio])
+		else:
+			print("  [PASS] %s Open playfield: %.1f%% | 6x6 board diamond: %.0fx%.0f (%.1f%% diamond, %.1f%% bbox)" % [str(sz), open_ratio * 100.0, b_w, b_h, diamond_pct, diamond_pct * 2.0])
+
+		# Picking roundtrip invariance under expanded 4x framing
+		var pick_pts: Array[Vector2] = [
+			ui.board_diorama.cell_center_iso(Board6x6.to_idx(0, 0), true),
+			ui.board_diorama.cell_center_iso(Board6x6.to_idx(3, 4), true),
+			ui.board_diorama.cell_center_iso(Board6x6.to_idx(5, 5), true),
+			ui.board_diorama.get_rail_handle_pos(4, -1),
+			ui.board_diorama.get_rail_handle_pos(0, 1),
+			ui.board_diorama.get_pivot_handle_pos(2, 2),
+		]
+		var pick_ok := true
+		for wpt in pick_pts:
+			var sp_pt: Vector2 = ui.world_to_screen(wpt)
+			var back_pt: Vector2 = ui.screen_to_world(sp_pt)
+			if back_pt.distance_to(wpt) > 0.01:
+				pick_ok = false
+				failed += 1
+				push_error("[FAIL] Picking roundtrip drift at %s: %s -> %s -> %s" % [str(sz), str(wpt), str(sp_pt), str(back_pt)])
+		var rail_hit: Dictionary = ui.board_diorama.screen_to_hit(ui.screen_to_world(ui.world_to_screen(ui.board_diorama.get_rail_handle_pos(4, -1))))
+		if String(rail_hit.get("type", "")) != "RAIL" or int(rail_hit.get("row", -1)) != 4 or int(rail_hit.get("dir", 0)) != -1:
+			pick_ok = false
+			failed += 1
+			push_error("[FAIL] Rail handle (4,-1) screen->world pick mismatch at %s: %s" % [str(sz), str(rail_hit)])
+		if pick_ok:
+			print("  [PASS] %s 4x Gameplay Picking Roundtrip (cells + rails + pivot) OK!" % str(sz))
 
 		# Verify all 6 Luxury Spell/Rune cards (C05..C10) bind G-Buffers, sculpted frames, NO popout, finish_tier==1
 		if sz == SIZES[0]:
@@ -292,27 +350,44 @@ func _initialize() -> void:
 					failed += 1
 					push_error("[FAIL] " + uerr)
 
-			# 2b. NextWavePreviewLabel check (visible, non-empty, enclosed by its PanelContainer!)
-			var nw_lbl := ui.find_child("NextWavePreviewLabel", true, false) as Label
-			if nw_lbl == null or not nw_lbl.is_visible_in_tree() or nw_lbl.text.strip_edges() == "":
+			# 2b. WaveChip + Expandable WaveRosterPopover & NextWavePreviewLabel check!
+			var wave_pop := ui.find_child("WaveRosterPopover", true, false) as PanelContainer
+			var wave_chip_btn := ui.find_child("WaveChipButton", true, false) as Button
+			if wave_pop == null or wave_chip_btn == null:
 				failed += 1
-				push_error("[FAIL] NextWavePreviewLabel missing, hidden, or empty at %s (%s)!" % [str(sz), lang])
+				push_error("[FAIL] WaveRosterPopover or WaveChipButton missing at %s (%s)!" % [str(sz), lang])
+			elif wave_pop.visible:
+				failed += 1
+				push_error("[FAIL] WaveRosterPopover must be collapsed by default at %s (%s)!" % [str(sz), lang])
 			else:
-				var nw_rect := nw_lbl.get_global_rect()
-				var wave_panel := nw_lbl.get_parent().get_parent() as PanelContainer
-				if wave_panel != null and not wave_panel.get_global_rect().grow(2.0).encloses(nw_rect):
+				wave_chip_btn.pressed.emit()
+				await process_frame
+				var wp_rect := wave_pop.get_global_rect()
+				if not wave_pop.is_visible_in_tree() or not screen.encloses(wp_rect):
 					failed += 1
-					push_error("[FAIL] NextWavePreviewLabel overflows Wave Briefing panel at %s (%s): lbl=%s panel=%s" % [str(sz), lang, str(nw_rect), str(wave_panel.get_global_rect())])
+					push_error("[FAIL] Expanded WaveRosterPopover hidden or clipped at %s (%s): %s" % [str(sz), lang, str(wp_rect)])
+				var nw_lbl := ui.find_child("NextWavePreviewLabel", true, false) as Label
+				if nw_lbl == null or not nw_lbl.is_visible_in_tree() or nw_lbl.text.strip_edges() == "":
+					failed += 1
+					push_error("[FAIL] NextWavePreviewLabel missing, hidden, or empty when expanded at %s (%s)!" % [str(sz), lang])
+				elif not wp_rect.grow(2.0).encloses(nw_lbl.get_global_rect()):
+					failed += 1
+					push_error("[FAIL] NextWavePreviewLabel overflows WaveRosterPopover at %s (%s): lbl=%s panel=%s" % [str(sz), lang, str(nw_lbl.get_global_rect()), str(wp_rect)])
+				wave_chip_btn.pressed.emit()
+				await process_frame
+				if wave_pop.visible:
+					failed += 1
+					push_error("[FAIL] WaveRosterPopover did not collapse on second click at %s (%s)!" % [str(sz), lang])
 
-			# 2b-bis. Cleaner Left Sidebar check: SynergyPanel + FieldGuideButton (no permanent rulebook walls!)
+			# 2b-bis. Cleaner Upper-Left SynergyPanel + ? (H) FieldGuideButton + hidden InspectorPopover + collapsed CombatLogDrawer!
 			var syn_panel := ui.find_child("SynergyPanel", true, false) as PanelContainer
 			var fg_btn := ui.find_child("FieldGuideButton", true, false) as Button
 			if syn_panel == null or not syn_panel.is_visible_in_tree():
 				failed += 1
 				push_error("[FAIL] SynergyPanel missing or hidden at %s (%s)!" % [str(sz), lang])
-			elif not screen.encloses(syn_panel.get_global_rect()):
+			elif not screen.encloses(syn_panel.get_global_rect()) or syn_panel.size.x > 198.0:
 				failed += 1
-				push_error("[FAIL] SynergyPanel clipped at %s (%s): %s" % [str(sz), lang, str(syn_panel.get_global_rect())])
+				push_error("[FAIL] SynergyPanel clipped or too wide (>198px) at %s (%s): %s" % [str(sz), lang, str(syn_panel.get_global_rect())])
 			if fg_btn == null or not fg_btn.is_visible_in_tree():
 				failed += 1
 				push_error("[FAIL] FieldGuideButton missing or hidden at %s (%s)!" % [str(sz), lang])
@@ -321,6 +396,49 @@ func _initialize() -> void:
 				if ferr != "":
 					failed += 1
 					push_error("[FAIL] " + ferr)
+
+			var insp_pop := ui.find_child("InspectorPopover", true, false) as PanelContainer
+			if insp_pop == null:
+				failed += 1
+				push_error("[FAIL] InspectorPopover missing at %s (%s)!" % [str(sz), lang])
+			elif insp_pop.visible:
+				failed += 1
+				push_error("[FAIL] InspectorPopover must be HIDDEN when idle at %s (%s)!" % [str(sz), lang])
+			else:
+				# Hover a card -> InspectorPopover visible & <= 254px wide; unhover -> hidden again!
+				if not ui._card_widgets.is_empty():
+					var h_uid: int = int(ui._card_widgets[0].card_uid)
+					ui._on_card_hovered(h_uid, true)
+					await process_frame
+					if not insp_pop.is_visible_in_tree() or insp_pop.size.x > 256.0 or not screen.encloses(insp_pop.get_global_rect()):
+						failed += 1
+						push_error("[FAIL] InspectorPopover bad on card hover at %s (%s): vis=%s rect=%s" % [str(sz), lang, str(insp_pop.visible), str(insp_pop.get_global_rect())])
+					ui._on_card_hovered(h_uid, false)
+					await process_frame
+					if insp_pop.visible:
+						failed += 1
+						push_error("[FAIL] InspectorPopover stayed visible after card unhover at %s (%s)!" % [str(sz), lang])
+
+			var log_exp := ui.find_child("CombatLogExpanded", true, false) as PanelContainer
+			var log_tk := ui.find_child("CombatLogTicker", true, false) as PanelContainer
+			var log_btn := ui.find_child("CombatLogToggleBtn", true, false) as Button
+			if log_exp == null or log_tk == null or log_btn == null:
+				failed += 1
+				push_error("[FAIL] CombatLogDrawer controls missing at %s (%s)!" % [str(sz), lang])
+			elif log_exp.visible or log_tk.size.x > 242.0 or log_tk.size.y > 32.0:
+				failed += 1
+				push_error("[FAIL] CombatLogTicker default size/state bad at %s (%s): exp=%s tk=%s" % [str(sz), lang, str(log_exp.visible), str(log_tk.size)])
+			else:
+				log_btn.pressed.emit()
+				await process_frame
+				if not log_exp.is_visible_in_tree() or log_exp.size.x > 260.0 or log_exp.size.y > 140.0 or not screen.encloses(log_exp.get_global_rect()):
+					failed += 1
+					push_error("[FAIL] CombatLogExpanded bad bounds at %s (%s): %s" % [str(sz), lang, str(log_exp.get_global_rect())])
+				log_btn.pressed.emit()
+				await process_frame
+				if log_exp.visible:
+					failed += 1
+					push_error("[FAIL] CombatLogExpanded failed to collapse at %s (%s)!" % [str(sz), lang])
 
 			# Forbidden jargon scan on live HUD
 			for hit in _scan_forbidden_strings(ui, "HUD[%s/%s]" % [str(sz), lang]):
@@ -358,7 +476,11 @@ func _initialize() -> void:
 				var tgt_btn := ui.find_child("LegendTargetingBtn", true, false) as Button
 				var rec_btn := ui.find_child("LegendRecallBtn", true, false) as Button
 				var dock := ui.find_child("BottomDock", true, false) as Control
-				var board_zone := Rect2(232.0, 48.0, float(sz.x) - 464.0, float(sz.y) - 238.0)
+				var b_l: Vector2 = ui.world_to_screen(ui.board_diorama.grid_to_iso(0.0, 6.0, 0.0))
+				var b_r: Vector2 = ui.world_to_screen(ui.board_diorama.grid_to_iso(6.0, 0.0, 0.0))
+				var b_t: Vector2 = ui.world_to_screen(ui.board_diorama.grid_to_iso(0.0, 0.0, 0.0))
+				var b_b: Vector2 = ui.world_to_screen(ui.board_diorama.grid_to_iso(6.0, 6.0, 0.0))
+				var board_zone := Rect2(b_l.x, b_t.y, b_r.x - b_l.x, b_b.y - b_t.y)
 				if pill == null or not pill.is_visible_in_tree():
 					failed += 1
 					push_error("[FAIL] LegendActionPill not visible for Garrison Legend at %s (%s)!" % [str(sz), lang])
@@ -743,15 +865,9 @@ func _initialize() -> void:
 						var s0: float = ui.juice.shake_strength
 						shk_sl.value = 0.05
 						await process_frame
-						var lbl_5pct: String = ui._btn_shake.text
-						var expected_5pct: String = String(loc_node.tf("top_shake_pct_fmt", [5])) if loc_node != null else "Shk 5%"
-						if lbl_5pct != expected_5pct:
+						if not is_equal_approx(ui.overlays.setting_shake_strength, 0.05) or not is_equal_approx(ui.juice.shake_strength, 0.05):
 							failed += 1
-							push_error("[FAIL] 5%% shake slider showed '%s' instead of '%s' at %s!" % [lbl_5pct, expected_5pct, str(sz)])
-						var shake_fit_err := _check_button_text_fits(ui._btn_shake, "ShakeBtn_5pct[%s]" % str(sz))
-						if shake_fit_err != "":
-							failed += 1
-							push_error("[FAIL] " + shake_fit_err)
+							push_error("[FAIL] 5%% shake slider did not propagate to overlays/juice at %s (ov=%.2f j=%.2f)!" % [str(sz), ui.overlays.setting_shake_strength, ui.juice.shake_strength])
 						shk_sl.value = 0.50
 						var s1: float = ui.juice.shake_strength
 						var en1: bool = ui.juice.shake_enabled
@@ -976,6 +1092,33 @@ func _initialize() -> void:
 				push_error("[FAIL] _load_user_prefs() must NOT migrate legacy prefs when SettingsStore hit FUTURE_VERSION!")
 			elif leg_ok and v999_ok:
 				print("  [PASS] _load_user_prefs() EN(sim=null), Legacy Migration & v999 Lock OK!")
+
+			# P0 Restart Rail-Hover Regression Test: reset_visuals(), _clear_board_preview(), and _start_fresh_run()
+			var dio_r: BoardDiorama = ui.board_diorama
+			dio_r.hover_rail_row = 4
+			dio_r.hover_rail_dir = -1
+			dio_r.hover_pivot = Vector2i(2, 2)
+			dio_r.hover_cell = 14
+			dio_r.reset_visuals()
+			var rst_ok := (dio_r.hover_rail_row == -1 and dio_r.hover_rail_dir == 0 and dio_r.hover_pivot == Vector2i(-1, -1) and dio_r.hover_cell == -1)
+			dio_r.hover_rail_row = 4
+			dio_r.hover_rail_dir = -1
+			dio_r.hover_pivot = Vector2i(2, 2)
+			dio_r.hover_cell = 14
+			ui._clear_board_preview()
+			rst_ok = rst_ok and (dio_r.hover_rail_row == -1 and dio_r.hover_rail_dir == 0 and dio_r.hover_pivot == Vector2i(-1, -1) and dio_r.hover_cell == -1)
+			dio_r.hover_rail_row = 4
+			dio_r.hover_rail_dir = -1
+			dio_r.hover_pivot = Vector2i(2, 2)
+			dio_r.hover_cell = 14
+			ui._start_fresh_run(ui._run_seed + 137, false)
+			await process_frame
+			rst_ok = rst_ok and (dio_r.hover_rail_row == -1 and dio_r.hover_rail_dir == 0 and dio_r.hover_pivot == Vector2i(-1, -1) and dio_r.hover_cell == -1)
+			if not rst_ok:
+				failed += 1
+				push_error("[FAIL] Stuck rail/pivot/cell hover state after reset/clear/restart at %s (row=%d dir=%d piv=%s cell=%d)!" % [str(sz), dio_r.hover_rail_row, dio_r.hover_rail_dir, str(dio_r.hover_pivot), dio_r.hover_cell])
+			else:
+				print("  [PASS] %s P0 Restart Rail-Hover Reset Regression OK!" % str(sz))
 
 			# Restore original state & delete all temp files
 			ui.sim = orig_sim
