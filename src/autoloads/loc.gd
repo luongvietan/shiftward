@@ -110,7 +110,6 @@ const STRINGS: Dictionary = {
 	"wave_chip_endless_fmt": { "EN": "ENDLESS %d", "VI": "VÔ TẬN %d" },
 	"wave_chip_foes_fmt": { "EN": "%d foes", "VI": "%d quái" },
 	"wave_roster_close_tip": { "EN": "Click to inspect wave roster", "VI": "Bấm để xem đội hình quái" },
-	"triad_chip_hdr": { "EN": "TRIAD", "VI": "TAM HỆ" },
 	"triad_chip_ready": { "EN": "READY", "VI": "SẴN" },
 	"relics_chip_empty": { "EN": "Relics: 0 (W2)", "VI": "Di vật: 0 (Đ2)" },
 	"combat_log_title": { "EN": "LOG", "VI": "NHẬT KÝ" },

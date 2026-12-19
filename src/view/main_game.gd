@@ -1,7 +1,7 @@
 extends Control
 ## Main Game Scene Controller for SHIFTWARD (Pure-2D Voxel Sprite-Stacking Edition).
 ## Architecture:
-## - Pure-2D 426x240 logical pixel canvas SubViewport upscaled 3x nearest-neighbor (zero 3D meshes)
+## - Pure-2D logical pixel canvas SubViewport (4x exact integer nearest-neighbor upscale in gameplay; wide 426x240 Title showcase)
 ## - Living Highland Wildflower Meadow + 5-Layer Pebbled Mountain Stream + Unified Vector Wind Field
 ## - Articulated Voxel Slice Stacks with dynamic 3D normals, quadratic wind bend & 2.15x X-Ray Slices (V)
 ## - Native-resolution HUD CanvasLayer + ScreenTacticalOverlay (Bezier targeting arrow & callout pills)
@@ -68,7 +68,7 @@ var _lbl_next_wave: Label
 var _synergy_panel: PanelContainer
 var _triad_pips_row: HBoxContainer
 var _lbl_triad_status: Label
-var _relic_icons_row: HBoxContainer
+var _relic_icons_row: GridContainer
 var _lbl_relic_empty: Label
 var _btn_field_guide: Button
 
@@ -428,7 +428,7 @@ func _build_scene_hierarchy() -> void:
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 
-	# 2. Pure-2D 426x240 Logical Pixel Canvas SubViewport (3x Nearest-Neighbor Upscale!)
+	# 2. Pure-2D Logical Pixel Canvas SubViewport (426x240 Title showcase; 4x exact integer gameplay framing)
 	_world_viewport = SubViewport.new()
 	_world_viewport.name = "PixelWorldViewport"
 	_world_viewport.size = Vector2i(int(BoardDiorama.WORLD_W), int(BoardDiorama.WORLD_H))
@@ -879,9 +879,11 @@ func _build_left_hud_cluster() -> void:
 	_lbl_relic_empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	syn_vb.add_child(_lbl_relic_empty)
 
-	_relic_icons_row = HBoxContainer.new()
+	_relic_icons_row = GridContainer.new()
 	_relic_icons_row.name = "RelicIconsRow"
-	_relic_icons_row.add_theme_constant_override("separation", 4)
+	_relic_icons_row.columns = 5
+	_relic_icons_row.add_theme_constant_override("h_separation", 4)
+	_relic_icons_row.add_theme_constant_override("v_separation", 4)
 	_relic_icons_row.visible = false
 	syn_vb.add_child(_relic_icons_row)
 
@@ -895,7 +897,7 @@ func _build_left_hud_cluster() -> void:
 	_wave_roster_popover.offset_top = 86.0
 	_wave_roster_popover.offset_right = 248.0
 	_wave_roster_popover.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.97, 0.98, 1.0, 0.98), 14.0, 10.0))
-	_wave_roster_popover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wave_roster_popover.mouse_filter = Control.MOUSE_FILTER_STOP
 	_hud_root.add_child(_wave_roster_popover)
 
 	var wv := VBoxContainer.new()
@@ -951,9 +953,9 @@ func _build_right_contextual_ui() -> void:
 
 	_lbl_inspector = RichTextLabel.new()
 	_lbl_inspector.bbcode_enabled = true
-	_lbl_inspector.fit_content = true
-	_lbl_inspector.scroll_active = false
-	_lbl_inspector.custom_minimum_size = Vector2(224, 0)
+	_lbl_inspector.fit_content = false
+	_lbl_inspector.scroll_active = true
+	_lbl_inspector.custom_minimum_size = Vector2(224, 52)
 	_lbl_inspector.add_theme_font_size_override("normal_font_size", 11)
 	_lbl_inspector.add_theme_font_size_override("bold_font_size", 11)
 	_lbl_inspector.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1019,7 +1021,7 @@ func _build_right_contextual_ui() -> void:
 	_log_expanded_panel = PanelContainer.new()
 	_log_expanded_panel.name = "CombatLogExpanded"
 	_log_expanded_panel.visible = false
-	_log_expanded_panel.custom_minimum_size = Vector2(248, 108)
+	_log_expanded_panel.custom_minimum_size = Vector2(248, 118)
 	_log_expanded_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.96, 0.97, 1.0, 0.97), 12.0, 7.0))
 	_combat_log_drawer.add_child(_log_expanded_panel)
 
@@ -1039,9 +1041,11 @@ func _build_right_contextual_ui() -> void:
 
 	_lbl_log = RichTextLabel.new()
 	_lbl_log.bbcode_enabled = true
-	_lbl_log.scroll_active = false
-	_lbl_log.fit_content = true
-	_lbl_log.custom_minimum_size = Vector2(224, 68)
+	_lbl_log.scroll_active = true
+	_lbl_log.scroll_following = true
+	_lbl_log.fit_content = false
+	_lbl_log.custom_minimum_size = Vector2(224, 84)
+	_lbl_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_lbl_log.add_theme_font_size_override("normal_font_size", 10)
 	_lbl_log.add_theme_font_size_override("bold_font_size", 10)
 	log_vb.add_child(_lbl_log)
@@ -2184,6 +2188,11 @@ func _find_hovered_enemy(world_pos: Vector2) -> Dictionary:
 func _handle_board_hover(mouse_screen_pos: Vector2) -> void:
 	var active_uid := _dragging_card_uid if _dragging_card_uid != -1 else _selected_card_uid
 	_active_pointer_screen = mouse_screen_pos
+	if active_uid == -1 and _is_point_over_hud_chrome(mouse_screen_pos):
+		_clear_board_preview(true)
+		if _inspector_kind in ["CELL", "TOWER", "ENEMY"]:
+			_hide_inspector_popover()
+		return
 	var world_pos := screen_to_world(mouse_screen_pos)
 	var hit := board_diorama.screen_to_hit(world_pos)
 	var htype := String(hit["type"])
@@ -2233,8 +2242,6 @@ func _handle_board_hover(mouse_screen_pos: Vector2) -> void:
 		_last_shift_zone_sound = _drag_in_shift_zone
 	else:
 		_clear_board_preview(false)
-		if _is_point_over_hud_chrome(mouse_screen_pos):
-			return
 		var hov_enemy := _find_hovered_enemy(world_pos)
 		if not hov_enemy.is_empty():
 			_inspect_enemy(hov_enemy)
@@ -2620,6 +2627,7 @@ func _sync_wave_roster_visibility() -> void:
 	var show_roster := _wave_roster_pinned or _wave_chip_hovered
 	if _wave_roster_popover != null:
 		_wave_roster_popover.visible = show_roster
+		_wave_roster_popover.mouse_filter = Control.MOUSE_FILTER_STOP
 	if _wave_chip_chevron != null:
 		_wave_chip_chevron.direction = 1 if show_roster else 0
 
@@ -2710,6 +2718,23 @@ func _show_inspector_popover(bbcode: String, kind: String) -> void:
 	_inspector_kind = kind
 	_lbl_inspector.text = bbcode
 	_inspector_popover.visible = true
+	_fit_inspector_popover_height()
+	call_deferred("_fit_inspector_popover_height")
+
+
+func _fit_inspector_popover_height() -> void:
+	if _inspector_popover == null or _lbl_inspector == null or not _inspector_popover.visible:
+		return
+	var vp_h := get_viewport_rect().size.y
+	# Reserve TopBar/margin (48) + BottomDock (168) + ticker (30) + max expanded log (126) + gap (22)
+	var max_panel_h := clampf(vp_h - 394.0, 140.0, 340.0)
+	var max_text_h := maxf(48.0, max_panel_h - 20.0)
+	_lbl_inspector.size = Vector2(224.0, _lbl_inspector.size.y)
+	var content_h := float(_lbl_inspector.get_content_height())
+	var target_text_h := clampf(content_h + 6.0, 44.0, max_text_h)
+	_lbl_inspector.custom_minimum_size = Vector2(224.0, target_text_h)
+	_inspector_popover.offset_bottom = _inspector_popover.offset_top + target_text_h + 20.0
+	_inspector_popover.size = Vector2(250.0, target_text_h + 20.0)
 
 
 func _hide_inspector_popover(expected_kind: String = "") -> void:
@@ -2794,19 +2819,17 @@ func _inspect_card(card_uid: int) -> void:
 			Loc.t("finish_%d" % clampi(fin, 0, 4)),
 			seal_line,
 		]
-	var kw := OverlaysUI.extract_keywords_bbcode(String(cdef.get("build_desc", "")) + " " + String(cdef.get("shift_desc", "")) + " " + String(ldef.get("deploy_slot", "")) + " Overclock Conduit")
 	var sv := String(cdef.get("shift_vector", "ROW_SLIDE"))
 	var sv_lbl := Loc.t("vec_pivot") if sv == "PIVOT_2X2" else (Loc.t("vec_any") if sv == "ANY" else Loc.t("vec_row"))
+	# Concise hover tooltip (full rulebook & keyword glossary live in [H] Field Guide!)
 	_show_inspector_popover((
 		"[color=#FF9E2C][b]%s[/b][/color]  ([color=#FF9E2C]%s[/color])\n%s"
 		+ "[color=#FF9E2C][b]%s:[/b][/color] %s\n\n"
-		+ "[color=#2EE6D6][b]%s (%s):[/b][/color] %s\n\n"
-		+ "%s"
+		+ "[color=#2EE6D6][b]%s (%s):[/b][/color] %s"
 	) % [
 		Loc.card_name(cdef), Loc.tf("insp_energy_unit", [eff_cost]), stat_line,
 		Loc.t("mode_deploy"), Loc.card_build_desc(cdef),
 		Loc.t("mode_shift"), sv_lbl, Loc.card_shift_desc(cdef),
-		kw,
 	], "CARD")
 
 

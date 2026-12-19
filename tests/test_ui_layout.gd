@@ -366,6 +366,9 @@ func _initialize() -> void:
 				if not wave_pop.is_visible_in_tree() or not screen.encloses(wp_rect):
 					failed += 1
 					push_error("[FAIL] Expanded WaveRosterPopover hidden or clipped at %s (%s): %s" % [str(sz), lang, str(wp_rect)])
+				if wave_pop.mouse_filter != Control.MOUSE_FILTER_STOP:
+					failed += 1
+					push_error("[FAIL] Pinned WaveRosterPopover must use MOUSE_FILTER_STOP to block click-through at %s (%s)!" % [str(sz), lang])
 				var nw_lbl := ui.find_child("NextWavePreviewLabel", true, false) as Label
 				if nw_lbl == null or not nw_lbl.is_visible_in_tree() or nw_lbl.text.strip_edges() == "":
 					failed += 1
@@ -419,6 +422,17 @@ func _initialize() -> void:
 						failed += 1
 						push_error("[FAIL] InspectorPopover stayed visible after card unhover at %s (%s)!" % [str(sz), lang])
 
+				# Board hover -> move onto HUD chrome clears board hover & hides board-triggered InspectorPopover!
+				var slab_screen: Vector2 = ui.world_to_screen(ui.board_diorama.cell_center_iso(Board6x6.to_idx(2, 4), true))
+				ui._handle_board_hover(slab_screen)
+				await process_frame
+				var had_insp_before: bool = insp_pop.visible
+				ui._handle_board_hover(Vector2(float(sz.x) * 0.5, 18.0))
+				await process_frame
+				if not had_insp_before or insp_pop.visible or ui.board_diorama.hover_cell != -1 or ui.board_diorama.hover_rail_row != -1 or ui.board_diorama.hover_rail_dir != 0 or ui.board_diorama.hover_pivot != Vector2i(-1, -1):
+					failed += 1
+					push_error("[FAIL] Moving over HUD chrome left stale board hover or InspectorPopover at %s (%s): before=%s after=%s cell=%d rail=%d" % [str(sz), lang, str(had_insp_before), str(insp_pop.visible), ui.board_diorama.hover_cell, ui.board_diorama.hover_rail_row])
+
 			var log_exp := ui.find_child("CombatLogExpanded", true, false) as PanelContainer
 			var log_tk := ui.find_child("CombatLogTicker", true, false) as PanelContainer
 			var log_btn := ui.find_child("CombatLogToggleBtn", true, false) as Button
@@ -431,14 +445,59 @@ func _initialize() -> void:
 			else:
 				log_btn.pressed.emit()
 				await process_frame
-				if not log_exp.is_visible_in_tree() or log_exp.size.x > 260.0 or log_exp.size.y > 140.0 or not screen.encloses(log_exp.get_global_rect()):
+				if not log_exp.is_visible_in_tree() or log_exp.size.x > 260.0 or log_exp.size.y > 126.0 or not screen.encloses(log_exp.get_global_rect()):
 					failed += 1
-					push_error("[FAIL] CombatLogExpanded bad bounds at %s (%s): %s" % [str(sz), lang, str(log_exp.get_global_rect())])
+					push_error("[FAIL] CombatLogExpanded bad bounds (>126px tall or clipped) at %s (%s): %s" % [str(sz), lang, str(log_exp.get_global_rect())])
+				# Simultaneous Sealed Legend Card Inspector + 5 wrapped log lines non-overlap check!
+				if insp_pop != null and not ui.sim.deck.hand.is_empty():
+					var orig_log_lines: Array[String] = ui._combat_log_lines.duplicate()
+					var orig_seal: String = String(ui.sim.deck.hand[0].get("seal_id", ""))
+					var orig_fin: int = int(ui.sim.deck.hand[0].get("finish_tier", 0))
+					ui.sim.deck.hand[0]["seal_id"] = "BULWARK"
+					ui.sim.deck.hand[0]["finish_tier"] = 4
+					for li in range(5):
+						ui._push_log("[color=#FF9E2C]Long combat log line %d: Overclock ×3.5 chained with Vanguard drag![/color]" % (li + 1))
+					ui._inspect_card(int(ui.sim.deck.hand[0]["uid"]))
+					await process_frame
+					await process_frame
+					var ir: Rect2 = insp_pop.get_global_rect()
+					var lr: Rect2 = log_exp.get_global_rect()
+					if ir.intersects(lr) or lr.size.y > 126.0 or not screen.encloses(ir):
+						failed += 1
+						push_error("[FAIL] Sealed InspectorPopover overlaps CombatLogExpanded or overflows at %s (%s): insp=%s log=%s" % [str(sz), lang, str(ir), str(lr)])
+					ui._hide_inspector_popover()
+					ui.sim.deck.hand[0]["seal_id"] = orig_seal
+					ui.sim.deck.hand[0]["finish_tier"] = orig_fin
+					ui._combat_log_lines = orig_log_lines
+					ui._refresh_log_displays()
 				log_btn.pressed.emit()
 				await process_frame
 				if log_exp.visible:
 					failed += 1
 					push_error("[FAIL] CombatLogExpanded failed to collapse at %s (%s)!" % [str(sz), lang])
+
+			# 8-Relic Wrap Check: all R01..R08 equipped must stay <= 196px wide inside SynergyPanel!
+			var orig_relics: Array = ui.sim.relics.duplicate()
+			ui.sim.relics.clear()
+			for r_idx in range(1, 9):
+				ui.sim.relics.append("R0%d" % r_idx)
+			ui._hud_synergy_sig = ""
+			ui._refresh_synergy_panel()
+			await process_frame
+			await process_frame
+			var relic_grid := ui.find_child("RelicIconsRow", true, false) as GridContainer
+			if relic_grid == null or relic_grid.columns != 5 or relic_grid.get_child_count() != 8:
+				failed += 1
+				push_error("[FAIL] RelicIconsRow GridContainer bad with 8 relics at %s (%s)!" % [str(sz), lang])
+			elif syn_panel != null and (syn_panel.size.x > 196.0 or not screen.encloses(syn_panel.get_global_rect())):
+				failed += 1
+				push_error("[FAIL] SynergyPanel overflowed 196px cap with 8 relics at %s (%s): %s" % [str(sz), lang, str(syn_panel.get_global_rect())])
+			ui.sim.relics.clear()
+			for rv in orig_relics:
+				ui.sim.relics.append(rv)
+			ui._hud_synergy_sig = ""
+			ui._refresh_synergy_panel()
+			await process_frame
 
 			# Forbidden jargon scan on live HUD
 			for hit in _scan_forbidden_strings(ui, "HUD[%s/%s]" % [str(sz), lang]):
