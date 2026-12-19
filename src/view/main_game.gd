@@ -2074,17 +2074,42 @@ func _notify_milestones(newly_unlocked: Array[String]) -> void:
 		_push_log_key("milestone_unlocked_toast", [{ "key": mid + "_name" }], "#FFE28A", true)
 
 
+func _can_grab_gameplay_focus(ctrl: Control) -> bool:
+	if ctrl == null or not is_instance_valid(ctrl) or not ctrl.is_inside_tree():
+		return false
+	if not ctrl.is_visible_in_tree():
+		return false
+	if ctrl.focus_mode == Control.FOCUS_NONE:
+		return false
+	if ctrl is BaseButton and (ctrl as BaseButton).disabled:
+		return false
+	var ancestor: Node = ctrl
+	while ancestor != null:
+		if ancestor is Control and (ancestor as Control).focus_behavior_recursive == Control.FOCUS_BEHAVIOR_DISABLED:
+			return false
+		ancestor = ancestor.get_parent()
+	return true
+
+
 func _grab_initial_gameplay_focus() -> void:
 	if _hud_root == null or not _hud_root.visible or (overlays != null and overlays.visible):
 		return
-	if _btn_start_wave != null and _btn_start_wave.is_visible_in_tree() and not _btn_start_wave.disabled:
-		_btn_start_wave.grab_focus()
-	elif not _card_widgets.is_empty() and _card_widgets[0] != null and _card_widgets[0].is_visible_in_tree():
-		_card_widgets[0].grab_focus()
-	elif _btn_pause != null and _btn_pause.is_visible_in_tree() and not _btn_pause.disabled:
-		_btn_pause.grab_focus()
-	elif _btn_field_guide != null and _btn_field_guide.is_visible_in_tree() and not _btn_field_guide.disabled:
-		_btn_field_guide.grab_focus()
+	var candidates: Array[Control] = [_btn_start_wave]
+	if not _card_widgets.is_empty():
+		candidates.append(_card_widgets[0])
+	candidates.append_array([
+		_btn_pause,
+		_btn_field_guide,
+		_btn_menu_hud,
+		_btn_binder_hud,
+		_btn_xray_slices,
+		_btn_speed_1,
+		_btn_lang,
+	])
+	for cand in candidates:
+		if _can_grab_gameplay_focus(cand):
+			cand.grab_focus()
+			return
 
 
 func enter_gameplay_from_title() -> void:

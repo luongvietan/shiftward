@@ -1745,6 +1745,33 @@ func _initialize() -> void:
 			if vp.gui_get_focus_owner() == null:
 				p4_ok = false
 				push_error("[FAIL] Pass 4: Closing [H] Field Guide left gui_get_focus_owner() == null!")
+			# 4c2. WAVE_COMBAT modal-close focus restoration (_btn_start_wave disabled & CardWidget FOCUS_NONE)
+			ui._start_fresh_run(ui._run_seed + 1, false)
+			await process_frame
+			ui._btn_start_wave.pressed.emit()
+			await process_frame
+			if ui.sim.phase != SimEngine.Phase.WAVE_COMBAT or not ui._btn_start_wave.disabled or ui._btn_start_wave.focus_mode != Control.FOCUS_NONE:
+				p4_ok = false
+				push_error("[FAIL] Pass 4: Could not enter WAVE_COMBAT with disabled StartWaveButton for combat focus check!")
+			else:
+				ui.open_pause_menu()
+				await process_frame
+				ui.overlays.resume_requested.emit()
+				await process_frame
+				var combat_pause_owner := vp.gui_get_focus_owner()
+				if combat_pause_owner == null or not is_instance_valid(combat_pause_owner):
+					p4_ok = false
+					push_error("[FAIL] Pass 4: WAVE_COMBAT closing Pause left invalid/null gui_get_focus_owner() (%s)!" % str(combat_pause_owner))
+				ui._open_field_guide_from_hud()
+				await process_frame
+				ui.overlays.hud_modal_closed.emit()
+				await process_frame
+				var combat_guide_owner := vp.gui_get_focus_owner()
+				if combat_guide_owner == null or not is_instance_valid(combat_guide_owner):
+					p4_ok = false
+					push_error("[FAIL] Pass 4: WAVE_COMBAT closing [H] Field Guide left invalid/null gui_get_focus_owner() (%s)!" % str(combat_guide_owner))
+			ui._start_fresh_run(ui._run_seed + 1, false)
+			await process_frame
 			# 4d. Deploy combat log contains zero raw (d,d) coordinate tuple in EN & VI
 			var re_coord := RegEx.new()
 			re_coord.compile("\\(\\d+,\\s*\\d+\\)")
