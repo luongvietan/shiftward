@@ -141,6 +141,7 @@ var _shift_anim_active: bool = false
 var _shift_anim_is_pivot: bool = false
 var _shift_anim_settle_emitted: bool = false
 var _shift_anim_offsets: Dictionary = {}
+var _shift_enemy_cells: Dictionary = {}
 var _tower_drop_anims: Dictionary = {}
 var _tower_recoil_anims: Dictionary = {}
 var _tower_muzzle_flashes: Dictionary = {}
@@ -356,11 +357,10 @@ func _get_cell_shift_offset(cell_idx: int) -> Vector2:
 func _get_enemy_shift_offset(enemy: Dictionary) -> Vector2:
 	if not _shift_anim_active:
 		return Vector2.ZERO
-	var enemy_cell := Board6x6.to_idx(
-		clampi(int(floorf(float(enemy["fx"]))), 0, Board6x6.SIZE - 1),
-		clampi(int(floorf(float(enemy["fy"]))), 0, Board6x6.SIZE - 1)
-	)
-	return _get_cell_shift_offset(enemy_cell)
+	var snapped_cell := int(_shift_enemy_cells.get(int(enemy["id"]), -1))
+	if snapped_cell == -1:
+		return Vector2.ZERO
+	return _get_cell_shift_offset(snapped_cell)
 
 
 func _sample_tower_drop(anim: Dictionary) -> Dictionary:
@@ -457,7 +457,7 @@ func sample_firelight_irradiance(world_px: Vector2) -> float:
 		var d := (world_px - fpos) * Vector2(1.0, 1.75)
 		var falloff := clampf(1.0 - d.length() / r, 0.0, 1.0)
 		m += falloff * falloff * float(fl["intensity"])
-	return m
+	return minf(m, 2.2)
 
 
 func spawn_wind_eye(world_px: Vector2, max_radius: float = 52.0, strength: float = 1.0, life: float = 0.85) -> void:
@@ -575,14 +575,21 @@ func screen_to_hit(world_pos: Vector2) -> Dictionary:
 
 func notify_shift_executed(remap: Dictionary, is_pivot: bool = false) -> void:
 	_shift_anim_offsets.clear()
+	_shift_enemy_cells.clear()
 	var avg_pos := Vector2.ZERO
 	var count := 0
 	for old_i in remap.keys():
 		var new_i := int(remap[old_i])
 		var old_c := Board6x6.from_idx(int(old_i))
 		var new_c := Board6x6.from_idx(new_i)
-		var dx := clampi(old_c.x - new_c.x, -1, 1)
-		var dy := clampi(old_c.y - new_c.y, -1, 1)
+		var raw_dx := old_c.x - new_c.x
+		var dx := clampi(raw_dx, -1, 1)
+		if absi(raw_dx) > 1:
+			dx = -1 if raw_dx > 0 else 1
+		var raw_dy := old_c.y - new_c.y
+		var dy := clampi(raw_dy, -1, 1)
+		if absi(raw_dy) > 1:
+			dy = -1 if raw_dy > 0 else 1
 		var p_old := grid_to_iso(float(new_c.x + dx) + 0.5, float(new_c.y + dy) + 0.5, 0.0)
 		var p_new := grid_to_iso(float(new_c.x) + 0.5, float(new_c.y) + 0.5, 0.0)
 		_shift_anim_offsets[new_i] = p_old - p_new
@@ -591,6 +598,16 @@ func notify_shift_executed(remap: Dictionary, is_pivot: bool = false) -> void:
 		# Ground-level dust & grass clippings stay behind tower crowns under physical depth sorting
 		spawn_physical_burst(p_new, 1.5, Color("#7A889B"), 3, 22.0, 18.0, 1, 0.42)
 		spawn_physical_burst(p_new, 1.0, Color("#5AA64E"), 2, 26.0, 22.0, 0, 0.48)
+	if sim != null and not _shift_anim_offsets.is_empty():
+		for enemy in sim.enemies:
+			if not bool(enemy["alive"]):
+				continue
+			var enemy_cell := Board6x6.to_idx(
+				clampi(int(floorf(float(enemy["fx"]))), 0, Board6x6.SIZE - 1),
+				clampi(int(floorf(float(enemy["fy"]))), 0, Board6x6.SIZE - 1)
+			)
+			if _shift_anim_offsets.has(enemy_cell):
+				_shift_enemy_cells[int(enemy["id"])] = enemy_cell
 	if count > 0:
 		var ctr := avg_pos / float(count)
 		spawn_wind_eye(ctr, 76.0, 1.05, 0.95)
@@ -681,7 +698,6 @@ func notify_enemy_death(enemy_id: int, fx: float, fy: float, color: Color, is_bo
 			"z_idx": phys_depth_z_index(pos.y, 2.0),
 			"age": 0.0,
 			"life": 0.26 if is_boss else 0.18,
-			"color": color,
 			"is_boss": is_boss,
 		})
 
@@ -695,13 +711,14 @@ func notify_spell_fx(spell_type: String, payload: Dictionary = {}) -> void:
 			target_pos = cell_center_iso(c_idx, true) + _get_cell_shift_offset(c_idx)
 	elif payload.has("fx") and payload.has("fy"):
 		target_pos = grid_to_iso(float(payload["fx"]), float(payload["fy"]), 2.0)
-	var ring_col_gold := COL_AMBER if reduce_flashing else COL_OC_GOLD
 	match spell_type:
 		"spell_overdrive":
+			var allow_flash := _allow_large_flash()
+			var ring_col_gold := COL_AMBER if (reduce_flashing or not allow_flash) else COL_OC_GOLD
 			spawn_wind_eye(target_pos, 68.0, 1.05, 0.80)
 			spawn_pixel_ring(target_pos, ring_col_gold, 46.0, 0.50)
 			spawn_physical_burst(target_pos, 3.0, COL_AMBER, 10, 34.0, 38.0, 2, 0.46)
-			if _allow_large_flash():
+			if allow_flash:
 				spawn_fire_light(target_pos, 64.0, 2.2, 0.60)
 		"spell_detonate":
 			spawn_pixel_ring(target_pos, COL_DANGER, 58.0, 0.52)
@@ -806,35 +823,39 @@ func reset_visuals() -> void:
 	_shift_anim_is_pivot = false
 	_shift_anim_settle_emitted = false
 	_shift_anim_offsets.clear()
+	_shift_enemy_cells.clear()
 	_last_hover_cell = -1
 	_hover_cell_alpha = 0.0
 	_current_wave_mood = 0.0
 	for node_v in _voxel_nodes.values():
 		var node := node_v as VoxelStackNode
 		if node != null:
+			node.visible = false
 			node.scale = Vector2.ONE
 	if _meadow_mat != null:
 		_meadow_mat.set_shader_parameter("wave_mood", 0.0)
 
 
 func notify_overclock_cells(cells: PackedInt32Array) -> void:
+	if cells.is_empty():
+		return
 	var allow_flash := _allow_large_flash()
 	var sum_p := Vector2.ZERO
 	var outer_ring_col := COL_AMBER if (reduce_flashing or not allow_flash) else COL_OC_GOLD
 	for c in cells:
-		_oc_flash_cells[int(c)] = { "timer": 1.35 if allow_flash else 0.35, "flashed": allow_flash }
+		_oc_flash_cells[int(c)] = { "timer": 1.10 if allow_flash else 0.35, "flashed": allow_flash }
 		var p := cell_center_iso(int(c), true)
 		sum_p += p
 		if allow_flash:
-			spawn_fire_light(p, 68.0, 3.2, 1.15)
-		spawn_physical_burst(p, 4.0, COL_AMBER, 12, 46.0, 52.0, 2, 0.62)
-		spawn_pixel_ring(p, COL_AMBER, 44.0, 0.48)
+			spawn_fire_light(p, 46.0, 1.05, 0.85)
+		spawn_physical_burst(p, 4.0, COL_AMBER, 10, 44.0, 50.0, 2, 0.56)
+		spawn_pixel_ring(p, COL_AMBER, 42.0, 0.46)
 	if cells.size() > 0:
 		var avg := sum_p / float(cells.size())
 		spawn_wind_eye(avg, 118.0, 1.35, 1.25)
 		if allow_flash:
-			spawn_fire_light(avg, 96.0, 3.6, 1.35)
-		spawn_pixel_ring(avg, outer_ring_col, 68.0, 0.62)
+			spawn_fire_light(avg, 82.0, 1.85, 1.05)
+		spawn_pixel_ring(avg, outer_ring_col, 64.0, 0.58)
 
 
 func notify_row_blast(row: int) -> void:
@@ -895,6 +916,7 @@ func tick_visuals(dt: float) -> void:
 			_shift_anim_elapsed = 0.0
 			_shift_anim_timer = 0.0
 			_shift_anim_offsets.clear()
+			_shift_enemy_cells.clear()
 
 	if _boss_telegraph_timer > 0.0:
 		_boss_telegraph_timer = maxf(0.0, _boss_telegraph_timer - dt)
@@ -1092,8 +1114,8 @@ func _push_meadow_shader_uniforms() -> void:
 			var tower: Dictionary = sim.towers[tid]
 			if float(tower["overclock_timer"]) > 0.0 or String(tower["tag"]) == "PYRO":
 				var tp := cell_center_iso(int(tower["cell_idx"]), true)
-				var inten := 2.4 if float(tower["overclock_timer"]) > 0.0 else 0.72
-				fire_slots[fi] = Vector4(tp.x, tp.y, 52.0 if inten > 1.5 else 34.0, inten)
+				var inten := 1.15 if float(tower["overclock_timer"]) > 0.0 else 0.68
+				fire_slots[fi] = Vector4(tp.x, tp.y, 40.0 if inten > 1.0 else 32.0, inten)
 				fi += 1
 
 	for k in range(4):
@@ -1529,10 +1551,10 @@ func _draw_single_slab(x: int, y: int, idx: int, in_shift_preview: bool) -> void
 		var f := clampf(float(flash_entry["timer"]), 0.0, 1.0)
 		var cell_flashed := bool(flash_entry.get("flashed", true))
 		if reduce_flashing or not cell_flashed:
-			top_col = top_col.lerp(COL_AMBER, f * 0.30)
+			top_col = top_col.lerp(COL_AMBER, f * 0.24)
 			edge_col = COL_AMBER
 		else:
-			top_col = top_col.lerp(COL_OC_GOLD, f * 0.62)
+			top_col = top_col.lerp(COL_AMBER, f * 0.36)
 			edge_col = COL_OC_GOLD
 
 	# 2.5D Extruded Stone Viaduct Sides + Antique Brass Trim + Subtle Highland Moss Tuft!
@@ -1670,7 +1692,7 @@ func _draw_entity_ground_shadows_and_auras() -> void:
 			for k in range(21):
 				var a := float(k) / 20.0 * TAU
 				aura.append(pos + Vector2(cos(a) * 11.5 * p, sin(a) * 5.8 * p))
-			draw_colored_polygon(aura, Color(1.0, 0.72, 0.18, 0.24 if reduce_flashing else 0.36))
+			draw_colored_polygon(aura, Color(1.0, 0.72, 0.18, 0.14 if reduce_flashing else 0.20))
 			draw_polyline(aura, COL_AMBER if reduce_flashing else COL_OC_GOLD, 1.2)
 
 		if level == 2:
