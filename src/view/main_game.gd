@@ -1718,12 +1718,15 @@ func _set_hud_modal_locked(locked: bool) -> void:
 	_hud_root.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if locked else Control.MOUSE_BEHAVIOR_INHERITED
 
 
-func _save_run_autosave() -> void:
+func _save_run_autosave() -> bool:
 	if _capture_mode != "" or sim == null or binder == null:
-		return
+		return false
 	if sim.phase == SimEngine.Phase.VICTORY or sim.phase == SimEngine.Phase.DEFEAT:
-		return
-	binder.save_active_run(sim.serialize_run_state())
+		return false
+	var saved_ok := binder.save_active_run(sim.serialize_run_state())
+	if not saved_ok:
+		push_warning("SHIFTWARD: Failed to write mid-run autosave (%s)" % binder.last_autosave_error)
+	return saved_ok
 
 
 func _clear_run_autosave() -> void:
@@ -2239,7 +2242,8 @@ func _on_continue_saved_run() -> void:
 		return
 	var restored := SimEngine.new()
 	if not restored.restore_run_state(saved, DataRegistry.get_bundle(), binder):
-		_clear_run_autosave()
+		push_warning("SHIFTWARD: Autosave failed schema restore; preserving save files for recovery.")
+		_refresh_title_save_summary()
 		enter_gameplay_from_title()
 		return
 	sim = restored
@@ -4114,15 +4118,11 @@ func _inspect_cell(cell_idx: int) -> void:
 		var l_def_id := String(t["def_id"])
 		var ldef_i: Dictionary = sim.legend_defs.get(l_def_id, tdef)
 		var lv_i := int(t["level"])
-		var lv_mult_i := sim._level_stat_mult(lv_i)
-		var seal_atk_i := 1.20 if String(t.get("seal_id", "")) == "BLOODFORGE" else 1.0
-		var b_atk_scale_i := 1.0 + float(t.get("bonus_atk", 0)) / maxf(100.0, float(tdef.get("atk", 150)))
-		var gold_atk_i := 1.0 + (minf(0.40, floorf(float(sim.gold) / 80.0) * 0.08) if sim.has_relic("R08") else 0.0)
-		var eff_dmg_i := float(tdef["damage"]) * lv_mult_i * seal_atk_i * b_atk_scale_i * gold_atk_i
+		var eff_stats := sim.get_tower_effective_stats(tid)
 		_show_inspector_popover(Loc.tf("insp_tower_body", [
 			String(t["color"]), String(t["name"]), lv_i, Loc.element_name(String(t["tag"])), oc_txt,
-			eff_dmg_i,
-			float(tdef["attack_rate"]), float(tdef["range"]),
+			float(eff_stats["damage"]),
+			float(eff_stats["attack_rate"]), float(eff_stats["range"]),
 			int(bonus.get("link_count", 0)), int(round(float(bonus.get("dmg_pct", 0.0)) * 100.0)),
 			int(round(float(t["total_dmg"]))),
 			Loc.legend_desc(ldef_i), Loc.legend_conduit_desc(ldef_i)
@@ -4794,6 +4794,10 @@ func _on_heirloom_engrave(legend_id: String) -> void:
 		AudioManager.play_sfx("victory_chord", "SFX_Combo", 0.0, 1.12)
 		_evaluate_live_milestones(true)
 		overlays.show_end_screen(true, sim.telemetry, sim.victory_mvp_candidates, true)
+	else:
+		AudioManager.play_sfx("blocked_thud", "SFX_Tactile", 0.0, 0.9)
+		push_warning("SHIFTWARD: Failed to engrave 24K Heirloom (Binder write rejected/failed).")
+		overlays.show_end_screen(true, sim.telemetry, sim.victory_mvp_candidates, sim.heirloom_engraved)
 
 
 func _open_binder_from_hud() -> void:
@@ -4878,9 +4882,11 @@ func _on_continue_endless() -> void:
 
 
 func _on_relic_chosen(relic_id: String) -> void:
+	if not sim.pick_relic(relic_id):
+		AudioManager.play_sfx("blocked_thud", "SFX_Tactile", 0.0, 0.9)
+		return
 	overlays.hide_overlay()
 	_set_hud_modal_locked(false)
-	sim.pick_relic(relic_id)
 	_consume_sim_events()
 	_rebuild_hand_widgets()
 

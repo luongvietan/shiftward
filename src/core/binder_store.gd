@@ -35,6 +35,7 @@ var career: Dictionary = {}
 var milestones: Array[String] = []
 var last_load_error: String = ""
 var last_load_source: String = ""
+var last_save_error: String = ""
 var save_locked_future_version: bool = false
 var last_autosave_error: String = ""
 var last_autosave_source: String = ""
@@ -127,7 +128,7 @@ static func save_json_atomic(path: String, data: Dictionary, indent: String = ""
 	return OK
 
 
-static func load_json_safe(path: String, max_version: int) -> Dictionary:
+static func load_json_safe(path: String, max_version: int, validator: Callable = Callable()) -> Dictionary:
 	var primary_exists := FileAccess.file_exists(path)
 	if primary_exists:
 		var d := _parse_json_dict(FileAccess.get_file_as_string(path))
@@ -143,7 +144,8 @@ static func load_json_safe(path: String, max_version: int) -> Dictionary:
 				}
 			if v >= 1:
 				d["version"] = v
-				return { "ok": true, "data": d, "source": "primary", "error": "" }
+				if not validator.is_valid() or bool(validator.call(d)):
+					return { "ok": true, "data": d, "source": "primary", "error": "" }
 
 	var bak := path + ".bak"
 	var bak_exists := FileAccess.file_exists(bak)
@@ -161,7 +163,8 @@ static func load_json_safe(path: String, max_version: int) -> Dictionary:
 				}
 			if vb >= 1:
 				db["version"] = vb
-				return { "ok": true, "data": db, "source": "backup", "error": "" }
+				if not validator.is_valid() or bool(validator.call(db)):
+					return { "ok": true, "data": db, "source": "backup", "error": "" }
 
 	return {
 		"ok": false,
@@ -367,15 +370,20 @@ func load_active_run(custom_path: String = "") -> Dictionary:
 	var path := custom_path if custom_path != "" else autosave_path
 	last_autosave_error = ""
 	last_autosave_source = ""
-	var res := load_json_safe(path, AUTOSAVE_VERSION)
+	var run_validator := func(raw_dict: Dictionary) -> bool:
+		var mig := SimEngine.migrate_run_state(raw_dict)
+		if mig.is_empty():
+			return false
+		return bool(SimEngine.validate_run_state_schema(mig)["ok"])
+	var res := load_json_safe(path, AUTOSAVE_VERSION, run_validator)
 	if not bool(res["ok"]):
 		last_autosave_error = String(res["error"])
 		last_autosave_source = String(res["source"])
 		return {}
 	last_autosave_source = String(res["source"])
 	var migrated := SimEngine.migrate_run_state(res["data"] as Dictionary)
-	if migrated.is_empty():
-		last_autosave_error = "MIGRATION_FAILED"
+	if migrated.is_empty() or not bool(SimEngine.validate_run_state_schema(migrated)["ok"]):
+		last_autosave_error = "SCHEMA_INVALID"
 		return {}
 	return migrated
 
@@ -508,18 +516,37 @@ func evaluate_milestones(sim_ctx: Dictionary) -> Array[String]:
 
 
 func record_run_result(sim: SimEngine, victory: bool) -> Array[String]:
-	if sim == null:
+	if sim == null or save_locked_future_version:
 		return []
-	career["runs_played"] = int(career.get("runs_played", 0)) + 1
+	var wm: Dictionary = sim.career_recorded
+	var cur_oc := int(sim.telemetry.get("overclock_triggers", 0))
+	var cur_kills := sim.kills_total
+	var cur_shifts := int(sim.telemetry.get("shift_uses", 0))
+	var add_run := 0 if bool(wm.get("run_counted", false)) else 1
+	var add_victory := 1 if (victory and not bool(wm.get("victory_counted", false))) else 0
+	var d_oc := maxi(0, cur_oc - int(wm.get("overclocks", 0)))
+	var d_kills := maxi(0, cur_kills - int(wm.get("kills", 0)))
+	var d_shifts := maxi(0, cur_shifts - int(wm.get("shifts", 0)))
+
+	career["runs_played"] = int(career.get("runs_played", 0)) + add_run
+	if add_victory > 0:
+		career["victories"] = int(career.get("victories", 0)) + add_victory
 	if victory:
-		career["victories"] = int(career.get("victories", 0)) + 1
 		career["highest_hazard"] = maxi(int(career.get("highest_hazard", -1)), sim.hazard_level)
 	career["best_score"] = maxi(int(career.get("best_score", 0)), sim.run_score)
 	var w_reached := maxi(sim.wave_index, int(sim.telemetry.get("wave_reached", sim.wave_index)))
 	career["highest_wave"] = maxi(int(career.get("highest_wave", 0)), w_reached)
-	career["total_overclocks"] = int(career.get("total_overclocks", 0)) + int(sim.telemetry.get("overclock_triggers", 0))
-	career["total_kills"] = int(career.get("total_kills", 0)) + sim.kills_total
-	career["total_shifts"] = int(career.get("total_shifts", 0)) + int(sim.telemetry.get("shift_uses", 0))
+	career["total_overclocks"] = int(career.get("total_overclocks", 0)) + d_oc
+	career["total_kills"] = int(career.get("total_kills", 0)) + d_kills
+	career["total_shifts"] = int(career.get("total_shifts", 0)) + d_shifts
+
+	sim.career_recorded = {
+		"run_counted": true,
+		"victory_counted": bool(wm.get("victory_counted", false)) or victory,
+		"kills": maxi(cur_kills, int(wm.get("kills", 0))),
+		"overclocks": maxi(cur_oc, int(wm.get("overclocks", 0))),
+		"shifts": maxi(cur_shifts, int(wm.get("shifts", 0))),
+	}
 
 	var max_lv := 1
 	for tid in sim.towers.keys():
@@ -528,7 +555,7 @@ func record_run_result(sim: SimEngine, victory: bool) -> Array[String]:
 		max_lv = maxi(max_lv, int(sim.run_legend_stats[lid].get("max_lv", 1)))
 
 	var newly := evaluate_milestones({
-		"overclock_triggers": int(sim.telemetry.get("overclock_triggers", 0)),
+		"overclock_triggers": cur_oc,
 		"max_tower_level": max_lv,
 		"vanguard_drags": int(sim.telemetry.get("vanguard_drags", 0)),
 		"boss_slain": victory,
@@ -571,9 +598,12 @@ func engrave_heirloom(
 	total_dmg: float,
 	serial_base: String
 ) -> Dictionary:
-	wins += 1
+	if save_locked_future_version:
+		last_save_error = "FUTURE_VERSION"
+		return {}
+	var next_wins := wins + 1
 	var dmg_k := "%.1fk" % (maxf(100.0, total_dmg) / 1000.0)
-	var mark := "WIN#%02d · %s DMG" % [wins, dmg_k]
+	var mark := "WIN#%02d · %s DMG" % [next_wins, dmg_k]
 	var heirloom := {
 		"id": legend_id,
 		"finish_tier": 4, # 24K Brushed Gold Heirloom!
@@ -582,19 +612,41 @@ func engrave_heirloom(
 		"bonus_atk": maxi(20, bonus_atk),
 		"bonus_def": maxi(15, bonus_def),
 		"battle_mark": mark,
-		"win_num": wins,
+		"win_num": next_wins,
 	}
-	heirlooms.append(heirloom)
-	if heirlooms.size() > 24:
-		heirlooms.pop_front()
-	if not unlocked.has(legend_id):
-		unlocked[legend_id] = { "owned": true, "copies": 1, "best_finish": 4, "seals": [] }
+	var next_heirlooms: Array[Dictionary] = []
+	for h in heirlooms:
+		next_heirlooms.append(h.duplicate(true))
+	next_heirlooms.append(heirloom)
+	if next_heirlooms.size() > 24:
+		next_heirlooms.pop_front()
+
+	var next_unlocked: Dictionary = unlocked.duplicate(true)
+	if not next_unlocked.has(legend_id):
+		next_unlocked[legend_id] = { "owned": true, "copies": 1, "best_finish": 4, "seals": [] }
 	else:
-		unlocked[legend_id]["owned"] = true
-		unlocked[legend_id]["best_finish"] = 4
-	if seal_id != "" and not (unlocked[legend_id]["seals"] as Array).has(seal_id):
-		(unlocked[legend_id]["seals"] as Array).append(seal_id)
-	save_to_disk()
+		next_unlocked[legend_id]["owned"] = true
+		next_unlocked[legend_id]["best_finish"] = 4
+	if seal_id != "" and not (next_unlocked[legend_id]["seals"] as Array).has(seal_id):
+		(next_unlocked[legend_id]["seals"] as Array).append(seal_id)
+
+	var payload := {
+		"version": BINDER_VERSION,
+		"wins": next_wins,
+		"unlocked": next_unlocked,
+		"heirlooms": next_heirlooms,
+		"career": career,
+		"milestones": milestones,
+	}
+	if save_json_atomic(save_path, payload, "\t", BINDER_VERSION) != OK:
+		last_save_error = "WRITE_FAILED"
+		return {}
+
+	# Commit in-memory collection only after atomic disk write succeeds!
+	wins = next_wins
+	heirlooms = next_heirlooms
+	unlocked = next_unlocked
+	last_save_error = ""
 	return heirloom
 
 

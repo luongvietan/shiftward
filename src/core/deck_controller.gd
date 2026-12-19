@@ -285,7 +285,7 @@ func verify_zone_invariants(board_card_uids: Array = []) -> Dictionary:
 			missing.append(uid)
 
 	return {
-		"ok": duplicates.is_empty() and missing.is_empty() and total_tracked == master_deck.size(),
+		"ok": master_deck.size() > 0 and duplicates.is_empty() and missing.is_empty() and total_tracked == master_deck.size(),
 		"total_tracked": total_tracked,
 		"expected": master_deck.size(),
 		"duplicates": duplicates,

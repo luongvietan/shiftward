@@ -7,7 +7,38 @@ extends RefCounted
 enum ShiftKind { ROW_SLIDE = 0, COL_SLIDE = 1, PIVOT_2X2 = 2 }
 
 
+static func validate_shift_params(kind: int, target: Variant, dir: int) -> Dictionary:
+	if dir != -1 and dir != 1:
+		return { "ok": false, "reason": "INVALID_DIR" }
+	match kind:
+		ShiftKind.ROW_SLIDE:
+			if typeof(target) != TYPE_INT:
+				return { "ok": false, "reason": "INVALID_TARGET" }
+			var row: int = target
+			if row < 0 or row >= Board6x6.SIZE:
+				return { "ok": false, "reason": "OUT_OF_BOUNDS" }
+			return { "ok": true, "reason": "" }
+		ShiftKind.COL_SLIDE:
+			if typeof(target) != TYPE_INT:
+				return { "ok": false, "reason": "INVALID_TARGET" }
+			var col: int = target
+			if col < 0 or col >= Board6x6.SIZE:
+				return { "ok": false, "reason": "OUT_OF_BOUNDS" }
+			return { "ok": true, "reason": "" }
+		ShiftKind.PIVOT_2X2:
+			if typeof(target) != TYPE_VECTOR2I:
+				return { "ok": false, "reason": "INVALID_TARGET" }
+			var tl: Vector2i = target
+			if tl.x < 0 or tl.x >= Board6x6.SIZE - 1 or tl.y < 0 or tl.y >= Board6x6.SIZE - 1:
+				return { "ok": false, "reason": "OUT_OF_BOUNDS" }
+			return { "ok": true, "reason": "" }
+		_:
+			return { "ok": false, "reason": "INVALID_SHIFT" }
+
+
 static func get_heat_state(board: Board6x6, kind: int, target: Variant) -> int:
+	if not bool(validate_shift_params(kind, target, 1)["ok"]):
+		return 0
 	match kind:
 		ShiftKind.ROW_SLIDE:
 			return board.row_heat[int(target)]
@@ -24,6 +55,9 @@ static func check_and_apply_on_board(
 	target: Variant,
 	dir: int # -1 or +1 (+1 = right/down/CW, -1 = left/up/CCW)
 ) -> Dictionary:
+	var pchk := validate_shift_params(kind, target, dir)
+	if not bool(pchk["ok"]):
+		return { "ok": false, "reason": String(pchk["reason"]) }
 	var affected := PackedInt32Array()
 	var cell_remap: Dictionary = {} # old_idx -> new_idx
 	var wrapped_old_cells: Dictionary = {} # old_idx -> true
@@ -112,6 +146,22 @@ static func preview_shift(
 	dir: int,
 	ignore_heat: bool = false
 ) -> Dictionary:
+	var pchk := validate_shift_params(kind, target, dir)
+	if not bool(pchk["ok"]):
+		return {
+			"valid": false,
+			"reason": String(pchk["reason"]),
+			"extra_energy": 0,
+			"path": PackedInt32Array(),
+			"will_overclock": false,
+			"overclock_cells": PackedInt32Array(),
+			"overclock_mult": 1.0,
+			"overclock_center_tid": -1,
+			"overclock_has_aether": false,
+			"cell_remap": {},
+			"affected": PackedInt32Array(),
+		}
+
 	var heat := get_heat_state(board, kind, target)
 	if not ignore_heat and heat >= 2:
 		return {

@@ -12,20 +12,23 @@ func _init() -> void:
 	var data: Dictionary = DataRegistryScript.load_bundle_static()
 	var t0 := Time.get_ticks_msec()
 
+	var total_stuck := 0
 	var strategies := ["PURE_BUILD", "SHIFT_SPAM", "TACTICAL_OVERCLOCK"]
 	print("--- HAZARD 0 (STANDARD) ---")
 	for strat in strategies:
-		_run_cohort(data, strat, RUNS_PER_BOT, 0, 5000)
+		total_stuck += _run_cohort(data, strat, RUNS_PER_BOT, 0, 5000)
 
 	print("--- HAZARD II (HIEM HOA II) ---")
-	_run_cohort(data, "TACTICAL_OVERCLOCK", HAZARD_II_RUNS, 2, 19000)
+	total_stuck += _run_cohort(data, "TACTICAL_OVERCLOCK", HAZARD_II_RUNS, 2, 19000)
 
-	print("Total simulation wall time: %.2f s" % (float(Time.get_ticks_msec() - t0) / 1000.0))
-	quit(0)
+	print("Total simulation wall time: %.2f s | StuckRewardRuns=%d" % [float(Time.get_ticks_msec() - t0) / 1000.0, total_stuck])
+	quit(1 if total_stuck > 0 else 0)
 
 
-func _run_cohort(data: Dictionary, strat: String, count: int, hazard_lv: int, seed_base: int) -> void:
+func _run_cohort(data: Dictionary, strat: String, count: int, hazard_lv: int, seed_base: int) -> int:
 	var wins := 0
+	var timeouts := 0
+	var stuck_rewards := 0
 	var sum_wave := 0.0
 	var sum_hp_wins := 0.0
 	var sum_shifts := 0.0
@@ -39,6 +42,10 @@ func _run_cohort(data: Dictionary, strat: String, count: int, hazard_lv: int, se
 		if bool(res["victory"]):
 			wins += 1
 			sum_hp_wins += float(res["core_hp_end"])
+		if bool(res.get("_sim_timeout", false)):
+			timeouts += 1
+		if bool(res.get("_sim_stuck_reward", false)):
+			stuck_rewards += 1
 		sum_wave += float(res["wave_reached"])
 		sum_shifts += float(res["shift_uses"])
 		sum_builds += float(res["build_uses"])
@@ -47,22 +54,28 @@ func _run_cohort(data: Dictionary, strat: String, count: int, hazard_lv: int, se
 
 	var avg_hp_win := (sum_hp_wins / float(wins)) if wins > 0 else 0.0
 	var shift_ratio := (sum_shifts / maxf(1.0, sum_shifts + sum_builds)) * 100.0
-	print("  H%d %-18s | WinRate=%5.1f%% | AvgWave=%.2f | AvgWinHP=%4.1f/%d | Deploys=%.1f | Shifts=%.1f (%.1f%%) | OC=%.1f | Blocks=%.1f" % [
+	print("  H%d %-18s | WinRate=%5.1f%% | AvgWave=%.2f | AvgWinHP=%4.1f/%d | Deploys=%.1f | Shifts=%.1f (%.1f%%) | OC=%.1f | Blocks=%.1f | Timeouts=%d | Stuck=%d" % [
 		hazard_lv, strat, float(wins) / float(count) * 100.0,
 		sum_wave / float(count), avg_hp_win, max_hp_ref,
 		sum_builds / float(count), sum_shifts / float(count), shift_ratio,
-		sum_oc / float(count), sum_blocks / float(count)
+		sum_oc / float(count), sum_blocks / float(count), timeouts, stuck_rewards
 	])
+	return stuck_rewards
 
 
 func _simulate_one_run(data: Dictionary, seed_val: int, strat: String, hazard_lv: int = 0) -> Dictionary:
 	var sim := SimEngine.new()
 	sim.init_with_data(data, seed_val, null, hazard_lv)
 	var max_ticks := 30 * 360
+	var max_steps := max_ticks + 500
 	var ticks := 0
+	var steps := 0
 	var combat_ai_cooldown := 0.0
+	var stuck_reward := false
 
-	while sim.phase != SimEngine.Phase.VICTORY and sim.phase != SimEngine.Phase.DEFEAT and ticks < max_ticks:
+	while sim.phase != SimEngine.Phase.VICTORY and sim.phase != SimEngine.Phase.DEFEAT and ticks < max_ticks and steps < max_steps:
+		steps += 1
+		var prev_phase := sim.phase
 		match sim.phase:
 			SimEngine.Phase.WAVE_PREP:
 				_bot_prep_phase(sim, strat)
@@ -77,11 +90,20 @@ func _simulate_one_run(data: Dictionary, seed_val: int, strat: String, hazard_lv
 					combat_ai_cooldown = 2.4
 			SimEngine.Phase.DRAFT_REWARD:
 				_bot_pick_draft(sim, strat)
+				if sim.phase == prev_phase:
+					stuck_reward = true
+					break
 			SimEngine.Phase.RELIC_REWARD:
 				_bot_pick_relic(sim, strat)
+				if sim.phase == prev_phase:
+					stuck_reward = true
+					break
 
 	sim.drain_events()
-	return sim.telemetry
+	var out: Dictionary = sim.telemetry.duplicate(true)
+	out["_sim_timeout"] = (sim.phase != SimEngine.Phase.VICTORY and sim.phase != SimEngine.Phase.DEFEAT and not stuck_reward)
+	out["_sim_stuck_reward"] = stuck_reward
+	return out
 
 
 func _bot_pick_relic(sim: SimEngine, strat: String) -> void:

@@ -81,6 +81,13 @@ var sim_events: Array[Dictionary] = []
 
 # Telemetry counters
 var telemetry: Dictionary = {}
+var career_recorded: Dictionary = {
+	"run_counted": false,
+	"victory_counted": false,
+	"kills": 0,
+	"overclocks": 0,
+	"shifts": 0,
+}
 
 var _next_tower_id: int = 1
 var _next_enemy_id: int = 1
@@ -140,6 +147,13 @@ func start_new_run(seed_val: int = 20261218, hazard_lv: int = -1) -> void:
 	gold = 20
 	run_score = 0
 	_r05_used_this_wave = false
+	career_recorded = {
+		"run_counted": false,
+		"victory_counted": false,
+		"kills": 0,
+		"overclocks": 0,
+		"shifts": 0,
+	}
 	relics.clear()
 	towers.clear()
 	enemies.clear()
@@ -214,6 +228,37 @@ func drain_events() -> Array[Dictionary]:
 	var copy := sim_events.duplicate()
 	sim_events.clear()
 	return copy
+
+
+func get_tower_effective_stats(tid: int) -> Dictionary:
+	if not towers.has(tid):
+		return { "damage": 0.0, "attack_rate": 0.0, "range": 0.0 }
+	var t: Dictionary = towers[tid]
+	var tdef: Dictionary = tower_defs.get(String(t.get("def_id", "")), {})
+	if tdef.is_empty():
+		return { "damage": 0.0, "attack_rate": 0.0, "range": 0.0 }
+	var level := int(t.get("level", 1))
+	var c_idx := int(t.get("cell_idx", 0))
+	var bonus: Dictionary = tower_conduit_bonuses.get(tid, {})
+	var eff_range := float(tdef.get("range", 2.0)) + (0.25 if level >= 2 else 0.0) + (0.20 if level >= 3 else 0.0)
+	var as_bonus := float(bonus.get("as_pct", 0.0)) \
+		+ (0.28 if (c_idx >= 0 and c_idx < Board6x6.CELL_COUNT and board.runes[c_idx] == Board6x6.SlabRune.HASTE) else 0.0) \
+		+ (0.12 if level >= 2 else 0.0)
+	var eff_rate := float(tdef.get("attack_rate", 1.0)) * (1.0 + as_bonus)
+	var raw_base_dmg := float(tdef.get("damage", 10.0))
+	var copy_ratio := float(tdef.get("copy_adjacent_ratio", 0.0))
+	if copy_ratio > 0.0:
+		raw_base_dmg = maxf(raw_base_dmg, float(bonus.get("max_adj_damage", 0.0)) * copy_ratio)
+	var lv_dmg_mult := _level_stat_mult(level)
+	var seal_atk_mult := 1.20 if String(t.get("seal_id", "")) == "BLOODFORGE" else 1.0
+	var bonus_atk_scale := 1.0 + float(t.get("bonus_atk", 0)) / maxf(100.0, float(tdef.get("atk", 150)))
+	var gold_atk_mult := 1.0 + (minf(0.40, floorf(float(gold) / 80.0) * 0.08) if has_relic("R08") else 0.0)
+	var eff_dmg := raw_base_dmg * lv_dmg_mult * seal_atk_mult * bonus_atk_scale * gold_atk_mult
+	return {
+		"damage": eff_dmg,
+		"attack_rate": eff_rate,
+		"range": eff_range,
+	}
 
 
 func _level_stat_mult(level: int) -> float:
@@ -350,6 +395,9 @@ func _push_undo_snapshot() -> void:
 		"gold": gold,
 		"telemetry": telemetry.duplicate(true),
 		"run_legend_stats": run_legend_stats.duplicate(true),
+		"triad_cooldowns": triad_cooldowns.duplicate(true),
+		"r05_used_this_wave": _r05_used_this_wave,
+		"rng_streams": rng.serialize_streams() if rng != null else {},
 	}
 	_undo_stack.append(snap)
 	if _undo_stack.size() > 15:
@@ -371,7 +419,12 @@ func undo_prep_action() -> bool:
 	gold = int(snap["gold"])
 	telemetry = snap["telemetry"]
 	run_legend_stats = snap["run_legend_stats"]
+	triad_cooldowns = (snap.get("triad_cooldowns", {}) as Dictionary).duplicate(true)
+	_r05_used_this_wave = bool(snap.get("r05_used_this_wave", false))
+	if rng != null and snap.has("rng_streams") and typeof(snap["rng_streams"]) == TYPE_DICTIONARY:
+		rng.restore_streams(snap["rng_streams"] as Dictionary)
 	_recompute_path_and_conduits()
+	_recompute_run_score()
 	_emit("undo_applied", {})
 	return true
 
@@ -1285,6 +1338,8 @@ func _finish_draft_step() -> void:
 func pick_relic(relic_id: String) -> bool:
 	if phase != Phase.RELIC_REWARD:
 		return false
+	if not current_relic_offers.has(relic_id):
+		return false
 	if not relic_defs.has(relic_id) or relics.has(relic_id):
 		return false
 	relics.append(relic_id)
@@ -1320,6 +1375,9 @@ func engrave_victory_heirloom(legend_id: String) -> Dictionary:
 	var res := {}
 	if binder != null:
 		res = binder.engrave_heirloom(legend_id, seal, b_atk, b_def, dmg, String(ldef.get("serial", "001/012")))
+		if res.is_empty():
+			_emit("heirloom_engrave_failed", { "legend_id": legend_id, "error": binder.last_save_error })
+			return {}
 	else:
 		res = {
 			"id": legend_id, "finish_tier": 4, "seal_id": seal,
@@ -2274,8 +2332,16 @@ func serialize_run_state() -> Dictionary:
 
 	var deck_ser := deck.serialize_state()
 	var safe_phase := phase
-	if safe_phase != Phase.WAVE_PREP and safe_phase != Phase.DRAFT_REWARD and safe_phase != Phase.RELIC_REWARD:
+	var checkpoint_origin := "PREP"
+	if safe_phase == Phase.WAVE_PREP:
+		checkpoint_origin = "PREP"
+	elif safe_phase == Phase.DRAFT_REWARD:
+		checkpoint_origin = "DRAFT"
+	elif safe_phase == Phase.RELIC_REWARD:
+		checkpoint_origin = "RELIC"
+	else:
 		safe_phase = Phase.WAVE_PREP
+		checkpoint_origin = "COMBAT_COERCED"
 
 	var b_kinds: Array[int] = []
 	var b_runes: Array[int] = []
@@ -2310,6 +2376,7 @@ func serialize_run_state() -> Dictionary:
 		"gold": gold,
 		"run_score": run_score,
 		"phase": safe_phase,
+		"checkpoint_origin": checkpoint_origin,
 		"kills_total": kills_total,
 		"kills_since_shift_refill": _kills_since_shift_refill,
 		"total_run_time": total_run_time,
@@ -2342,6 +2409,7 @@ func serialize_run_state() -> Dictionary:
 		"next_proj_id": _next_proj_id,
 		"deck": deck_ser,
 		"telemetry": telemetry.duplicate(true),
+		"career_recorded": career_recorded.duplicate(true),
 		"overclock_cooldowns": triad_cooldowns.duplicate(true),
 		"rng": {
 			"master_seed": str(rng.master_seed) if rng != null else "20261218",
@@ -2380,11 +2448,107 @@ static func migrate_run_state(raw: Dictionary) -> Dictionary:
 	return d
 
 
+static func validate_run_state_schema(raw: Dictionary, data_bundle: Dictionary = {}) -> Dictionary:
+	if raw.is_empty():
+		return { "ok": false, "reason": "EMPTY_STATE" }
+	var v := int(raw.get("version", 0))
+	if v < 1 or v > RUN_SAVE_VERSION:
+		return { "ok": false, "reason": "INVALID_VERSION" }
+
+	var w_idx := int(raw.get("wave_index", 0))
+	var max_hp := int(raw.get("max_core_hp", 0))
+	var cur_hp := int(raw.get("core_hp", -1))
+	if w_idx < 1 or max_hp < 1 or cur_hp < 0 or cur_hp > max_hp:
+		return { "ok": false, "reason": "INVALID_CORE_OR_WAVE" }
+
+	var b_raw: Variant = raw.get("board", null)
+	if typeof(b_raw) != TYPE_DICTIONARY:
+		return { "ok": false, "reason": "MISSING_BOARD" }
+	var bd: Dictionary = b_raw
+	var kinds_v: Variant = bd.get("kinds", bd.get("slabs", null))
+	var tids_v: Variant = bd.get("tower_ids", null)
+	if typeof(kinds_v) != TYPE_ARRAY or (kinds_v as Array).size() != Board6x6.CELL_COUNT:
+		return { "ok": false, "reason": "INVALID_BOARD_KINDS" }
+	if typeof(tids_v) != TYPE_ARRAY or (tids_v as Array).size() != Board6x6.CELL_COUNT:
+		return { "ok": false, "reason": "INVALID_BOARD_TOWER_IDS" }
+
+	var d_raw: Variant = raw.get("deck", null)
+	if typeof(d_raw) != TYPE_DICTIONARY or (d_raw as Dictionary).is_empty():
+		return { "ok": false, "reason": "MISSING_DECK" }
+	var dd: Dictionary = d_raw
+	for req_pile: String in ["master_deck", "draw_pile", "hand", "discard_pile", "limbo"]:
+		if not dd.has(req_pile) or typeof(dd[req_pile]) != TYPE_ARRAY:
+			return { "ok": false, "reason": "MISSING_DECK_PILE_" + req_pile.to_upper() }
+	var master_arr: Array = dd["master_deck"]
+	if master_arr.is_empty():
+		return { "ok": false, "reason": "EMPTY_MASTER_DECK" }
+
+	var has_cards_bundle := data_bundle.has("cards") and typeof(data_bundle["cards"]) == TYPE_DICTIONARY
+	var cdefs_chk: Dictionary = data_bundle["cards"] if has_cards_bundle else {}
+	var expected_uids: Dictionary = {}
+	for mc in master_arr:
+		if typeof(mc) != TYPE_DICTIONARY:
+			return { "ok": false, "reason": "MALFORMED_MASTER_CARD" }
+		var mcd: Dictionary = mc
+		var cid := String(mcd.get("id", ""))
+		var uid := int(mcd.get("uid", 0))
+		if cid == "" or uid <= 0 or expected_uids.has(uid):
+			return { "ok": false, "reason": "INVALID_MASTER_CARD_UID" }
+		if has_cards_bundle and not cdefs_chk.has(cid):
+			return { "ok": false, "reason": "UNKNOWN_CARD_ID" }
+		expected_uids[uid] = true
+
+	var t_raw: Variant = raw.get("towers", null)
+	if typeof(t_raw) != TYPE_DICTIONARY:
+		return { "ok": false, "reason": "MISSING_TOWERS" }
+	var has_towers_bundle := data_bundle.has("towers") and typeof(data_bundle["towers"]) == TYPE_DICTIONARY
+	var tdefs_chk: Dictionary = data_bundle["towers"] if has_towers_bundle else {}
+	var seen_uids: Dictionary = {}
+	var total_tracked := 0
+	for pile_name: String in ["draw_pile", "hand", "discard_pile", "limbo"]:
+		for pc in (dd[pile_name] as Array):
+			if typeof(pc) != TYPE_DICTIONARY:
+				return { "ok": false, "reason": "MALFORMED_PILE_CARD" }
+			var puid := int((pc as Dictionary).get("uid", 0))
+			if puid <= 0 or seen_uids.has(puid) or not expected_uids.has(puid):
+				return { "ok": false, "reason": "DECK_UID_MISMATCH" }
+			seen_uids[puid] = true
+			total_tracked += 1
+
+	for tk in (t_raw as Dictionary).keys():
+		var tv: Variant = (t_raw as Dictionary)[tk]
+		if typeof(tv) != TYPE_DICTIONARY:
+			return { "ok": false, "reason": "MALFORMED_TOWER" }
+		var td: Dictionary = tv
+		var def_id := String(td.get("def_id", ""))
+		var c_idx := int(td.get("cell_idx", -1))
+		if def_id == "" or c_idx < 0 or c_idx >= Board6x6.CELL_COUNT:
+			return { "ok": false, "reason": "INVALID_TOWER_FIELDS" }
+		if has_towers_bundle and not tdefs_chk.has(def_id):
+			return { "ok": false, "reason": "UNKNOWN_TOWER_DEF" }
+		var ci_v: Variant = td.get("card_inst", {})
+		if typeof(ci_v) == TYPE_DICTIONARY and not (ci_v as Dictionary).is_empty():
+			var cuid := int((ci_v as Dictionary).get("uid", 0))
+			if cuid > 0:
+				if seen_uids.has(cuid) or not expected_uids.has(cuid):
+					return { "ok": false, "reason": "BOARD_CARD_UID_MISMATCH" }
+				seen_uids[cuid] = true
+				total_tracked += 1
+
+	if total_tracked != expected_uids.size():
+		return { "ok": false, "reason": "DECK_UID_COUNT_MISMATCH" }
+
+	return { "ok": true, "reason": "" }
+
+
 func restore_run_state(raw_state: Dictionary, data_bundle: Dictionary, p_binder: BinderStore = null) -> bool:
 	var state := migrate_run_state(raw_state)
 	if state.is_empty():
 		return false
 	if not data_bundle.has("towers") or not data_bundle.has("cards") or not data_bundle.has("enemies") or not data_bundle.has("relics") or not data_bundle.has("waves"):
+		return false
+	var schema_chk := validate_run_state_schema(state, data_bundle)
+	if not bool(schema_chk["ok"]):
 		return false
 
 	legend_defs = data_bundle.get("legends", data_bundle["towers"])
@@ -2568,32 +2732,33 @@ func restore_run_state(raw_state: Dictionary, data_bundle: Dictionary, p_binder:
 		var c_idx := int(towers[tid]["cell_idx"])
 		board.tower_ids[c_idx] = int(tid)
 
-	# Restore DeckController with normalized integer UIDs & card stats
+	# Restore DeckController with normalized integer UIDs & card stats (never substitute starter deck on corrupt save!)
 	deck = DeckController.new()
 	deck.rng = rng
 	deck.card_defs = card_defs
 	deck.legend_defs = legend_defs
-	var d_raw: Variant = state.get("deck", {})
-	if typeof(d_raw) == TYPE_DICTIONARY:
-		var dd: Dictionary = d_raw
-		var norm_deck := {
-			"master_deck": _normalize_card_array(dd.get("master_deck", [])),
-			"draw_pile": _normalize_card_array(dd.get("draw_pile", [])),
-			"hand": _normalize_card_array(dd.get("hand", [])),
-			"discard_pile": _normalize_card_array(dd.get("discard_pile", [])),
-			"limbo": _normalize_card_array(dd.get("limbo", [])),
-			"energy": int(dd.get("energy", DeckController.BASE_ENERGY_PER_WAVE)),
-			"max_energy": int(dd.get("max_energy", DeckController.BASE_ENERGY_PER_WAVE)),
-			"shift_charges": int(dd.get("shift_charges", DeckController.BASE_SHIFT_CHARGES)),
-			"max_shift_charges": int(dd.get("max_shift_charges", DeckController.BASE_SHIFT_CHARGES)),
-			"passive_energy_timer": float(dd.get("passive_energy_timer", 0.0)),
-			"shifted_this_wave": bool(dd.get("shifted_this_wave", false)),
-			"mulligan_used_this_wave": bool(dd.get("mulligan_used_this_wave", false)),
-			"next_uid": int(dd.get("next_uid", 1)),
-		}
-		deck.restore_state(norm_deck)
-	else:
-		deck.setup(rng, card_defs, starter_deck_ids, legend_defs)
+	var d_raw: Variant = state.get("deck", null)
+	if typeof(d_raw) != TYPE_DICTIONARY:
+		return false
+	var dd: Dictionary = d_raw
+	var norm_deck := {
+		"master_deck": _normalize_card_array(dd.get("master_deck", [])),
+		"draw_pile": _normalize_card_array(dd.get("draw_pile", [])),
+		"hand": _normalize_card_array(dd.get("hand", [])),
+		"discard_pile": _normalize_card_array(dd.get("discard_pile", [])),
+		"limbo": _normalize_card_array(dd.get("limbo", [])),
+		"energy": int(dd.get("energy", DeckController.BASE_ENERGY_PER_WAVE)),
+		"max_energy": int(dd.get("max_energy", DeckController.BASE_ENERGY_PER_WAVE)),
+		"shift_charges": int(dd.get("shift_charges", DeckController.BASE_SHIFT_CHARGES)),
+		"max_shift_charges": int(dd.get("max_shift_charges", DeckController.BASE_SHIFT_CHARGES)),
+		"passive_energy_timer": float(dd.get("passive_energy_timer", 0.0)),
+		"shifted_this_wave": bool(dd.get("shifted_this_wave", false)),
+		"mulligan_used_this_wave": bool(dd.get("mulligan_used_this_wave", false)),
+		"next_uid": int(dd.get("next_uid", 1)),
+	}
+	deck.restore_state(norm_deck)
+	if not bool(verify_deck_invariants()["ok"]):
+		return false
 
 	# Restore cooldowns & telemetry
 	triad_cooldowns.clear()
@@ -2602,20 +2767,29 @@ func restore_run_state(raw_state: Dictionary, data_bundle: Dictionary, p_binder:
 		for ok in (oc_raw as Dictionary).keys():
 			triad_cooldowns[String(ok)] = float(oc_raw[ok])
 
-	# Defensive clean-slate sanitization whenever restoring into WAVE_PREP (including coerced mid-combat saves!)
+	# Defensive sanitization when restoring into WAVE_PREP:
+	# - Always clear impossible-in-prep combat artifacts (boss row locks, blocked enemy IDs, shot cooldown, hit flash).
+	# - ONLY wipe prep Overclock buff, triad cooldowns, R05 flag & heal Vanguards when coerced from mid-combat!
+	var origin_str := String(state.get("checkpoint_origin", ""))
+	var coerced_from_combat := (origin_str == "COMBAT_COERCED") or (
+		saved_phase != Phase.WAVE_PREP and saved_phase != Phase.DRAFT_REWARD and saved_phase != Phase.RELIC_REWARD
+	)
 	if phase == Phase.WAVE_PREP:
 		board.temp_lock_timers.fill(0.0)
-		_r05_used_this_wave = false
-		triad_cooldowns.clear()
 		for tid in towers.keys():
 			var td_s: Dictionary = towers[tid]
 			td_s["blocked_enemy_ids"] = []
-			td_s["overclock_timer"] = 0.0
-			td_s["overclock_mult"] = 1.0
 			td_s["cooldown"] = 0.0
 			td_s["hit_flash"] = 0.0
-			if String(td_s.get("deploy_slot", "HIGH")) == "PATH":
-				td_s["hp"] = float(td_s["max_hp"])
+		if coerced_from_combat:
+			_r05_used_this_wave = false
+			triad_cooldowns.clear()
+			for tid in towers.keys():
+				var td_c: Dictionary = towers[tid]
+				td_c["overclock_timer"] = 0.0
+				td_c["overclock_mult"] = 1.0
+				if String(td_c.get("deploy_slot", "HIGH")) == "PATH":
+					td_c["hp"] = float(td_c["max_hp"])
 
 	run_legend_stats.clear()
 	var rls_raw: Variant = state.get("run_legend_stats", {})
@@ -2633,6 +2807,22 @@ func restore_run_state(raw_state: Dictionary, data_bundle: Dictionary, p_binder:
 	var tel_raw: Variant = state.get("telemetry", {})
 	if typeof(tel_raw) == TYPE_DICTIONARY:
 		telemetry = (tel_raw as Dictionary).duplicate(true)
+
+	career_recorded = {
+		"run_counted": false,
+		"victory_counted": false,
+		"kills": 0,
+		"overclocks": 0,
+		"shifts": 0,
+	}
+	var cr_raw: Variant = state.get("career_recorded", {})
+	if typeof(cr_raw) == TYPE_DICTIONARY:
+		var crd: Dictionary = cr_raw
+		career_recorded["run_counted"] = bool(crd.get("run_counted", false))
+		career_recorded["victory_counted"] = bool(crd.get("victory_counted", false))
+		career_recorded["kills"] = maxi(0, int(crd.get("kills", 0)))
+		career_recorded["overclocks"] = maxi(0, int(crd.get("overclocks", 0)))
+		career_recorded["shifts"] = maxi(0, int(crd.get("shifts", 0)))
 		for int_k in ["seed", "hazard_level", "run_score", "max_core_hp", "build_uses", "shift_uses", "spell_uses", "overclock_triggers", "blocked_shift_attempts", "vanguard_blocks", "vanguard_drags", "vanguard_retreats", "wave_reached", "core_hp_end", "unspent_mana_at_death", "kills_total", "merges_done"]:
 			if telemetry.has(int_k):
 				telemetry[int_k] = int(telemetry[int_k])

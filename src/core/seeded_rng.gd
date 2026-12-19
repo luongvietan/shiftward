@@ -51,3 +51,28 @@ func shuffle(stream_name: String, arr: Array) -> void:
 		var tmp = arr[i]
 		arr[i] = arr[j]
 		arr[j] = tmp
+
+
+func serialize_streams() -> Dictionary:
+	var out: Dictionary = {}
+	for sk in _streams.keys():
+		var gen: RandomNumberGenerator = _streams[sk]
+		out[String(sk)] = {
+			"seed": str(gen.seed),
+			"state": str(gen.state),
+		}
+	return out
+
+
+func restore_streams(streams_dict: Dictionary) -> void:
+	_streams.clear()
+	for sk in streams_dict.keys():
+		var sname := String(sk)
+		var s_meta: Variant = streams_dict[sk]
+		if typeof(s_meta) != TYPE_DICTIONARY:
+			continue
+		var md: Dictionary = s_meta
+		var gen := RandomNumberGenerator.new()
+		gen.seed = String(md.get("seed", str(master_seed))).to_int()
+		gen.state = String(md.get("state", str(gen.state))).to_int()
+		_streams[sname] = gen

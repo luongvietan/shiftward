@@ -729,7 +729,7 @@ func _init() -> void:
 			all_int_keys = false
 	_assert(all_int_keys and sim_dst.towers.has(rt_l03_tid), "Restored towers Dictionary must have integer keys after JSON round-trip")
 	_assert(String(sim_dst.towers[rt_l03_tid]["targeting_mode"]) == "STRONGEST" and int(sim_dst.towers[rt_l03_tid]["deploy_cost"]) == rt_l03_cost, "Restored tower must preserve targeting_mode and deploy_cost")
-	_assert(sim_dst.board.row_heat[4] == 1 and sim_dst.triad_cooldowns.is_empty(), "Restored WAVE_PREP must preserve board heat and sanitize combat overclock cooldowns")
+	_assert(sim_dst.board.row_heat[4] == 1 and is_equal_approx(float(sim_dst.triad_cooldowns.get("TEST_TRIAD", 0.0)), 3.25), "Restored valid WAVE_PREP must preserve board heat and prep triad cooldowns")
 	_assert(sim_dst.deck.hand.size() == sim_src.deck.hand.size() and sim_dst.deck.draw_pile.size() == sim_src.deck.draw_pile.size() and bool(sim_dst.verify_deck_invariants()["ok"]), "Restored deck piles and invariants must match identically")
 	var rec_after := sim_dst.recall_legend(rt_l03_tid)
 	_assert(bool(rec_after["ok"]) and bool(sim_dst.verify_deck_invariants()["ok"]), "Recalling a player Legend after JSON restore must succeed and keep deck invariants")
