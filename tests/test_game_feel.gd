@@ -568,6 +568,26 @@ func _test_section_7_picking_invariance_and_slab_timing(data: Dictionary, main_g
 	var shaken_off_w: Vector2 = ui.screen_to_world(off_pt)
 	_assert(shaken_w.is_equal_approx(rest_w) and shaken_off_w.is_equal_approx(rest_off_w), "7: screen_to_world() invariant at center and off-center (420, 260) under shake/roll/zoom")
 
+	# Verify DOT enemy_damaged events never trigger knockback/jolt & crit damage popup preserves pop_back=true
+	ui.board_diorama._enemy_hit_pops.clear()
+	ui.sim.sim_events.append({
+		"type": "enemy_damaged",
+		"enemy_id": 9999,
+		"damage": 12.0,
+		"is_overclock": false,
+		"is_crit": false,
+		"is_dot": true,
+		"fx": 2.5,
+		"fy": 2.5,
+		"tag": "PYRO",
+	})
+	ui._consume_sim_events()
+	_assert(not ui.board_diorama._enemy_hit_pops.has(9999), "7: DOT enemy_damaged event does NOT trigger board_diorama.notify_enemy_hit()")
+
+	ui.juice._popups.clear()
+	ui.juice.spawn_damage_popup(77, Vector2(500.0, 300.0), 42, Color("#FFE28A"), true, false, Rect2(), true)
+	_assert(ui.juice._popups.size() == 1 and bool(ui.juice._popups[0].get("pop_back", false)), "7: spawn_damage_popup(..., pop_back=true) preserves pop_back == true")
+
 	_safe_remove_and_free(vp)
 
 	# BoardDiorama slab_shift_settled single emission & wrap-around direction match
@@ -577,6 +597,15 @@ func _test_section_7_picking_invariance_and_slab_timing(data: Dictionary, main_g
 	diorama.sim = sim
 	root.add_child(diorama)
 	await _wait_frames(1)
+
+	var gate_calls := [0]
+	diorama.flash_gate = func() -> bool:
+		gate_calls[0] = int(gate_calls[0]) + 1
+		return true
+	diorama.reduce_flashing = true
+	_assert(not diorama._allow_large_flash() and int(gate_calls[0]) == 0, "7: BoardDiorama._allow_large_flash() short-circuits when reduce_flashing=true without consuming WCAG token")
+	diorama.reduce_flashing = false
+	diorama.flash_gate = Callable()
 
 	var settled_count := [0]
 	var settled_is_pivot := [true]
@@ -619,7 +648,6 @@ func _test_section_8_settings_store() -> void:
 	s.slowmo_mode = 2
 	s.lang = "EN"
 	_assert(s.save_to_disk(), "8: SettingsStore.save_to_disk() first save succeeds to isolated temp path")
-	s.sfx_volume = 0.72
 	_assert(s.save_to_disk() and FileAccess.file_exists(TEMP_SETTINGS_PATH + ".bak"), "8: Second save creates .bak companion file for atomic backup")
 
 	var loaded := SettingsStore.new(TEMP_SETTINGS_PATH)

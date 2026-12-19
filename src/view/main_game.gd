@@ -106,6 +106,9 @@ var _wave_total_enemies: int = 10
 var _title_wind_timer: float = 0.0
 
 # Camera Smoothing & HUD Dirty-Check Caches
+const PREFS_SAVE_DEBOUNCE_USEC: int = 250_000
+var _prefs_save_pending: bool = false
+var _prefs_save_due_usec: int = 0
 var _cam_zoom: float = 1.0
 var _cam_pan: Vector2 = Vector2.ZERO
 var _last_proc_tick_usec: int = 0
@@ -321,9 +324,24 @@ func _load_user_prefs() -> void:
 	_sync_overlay_setting_labels()
 
 
+func _schedule_user_prefs_save() -> void:
+	if _loading_prefs or settings == null or DisplayServer.get_name() == "headless" or _capture_mode != "":
+		return
+	_prefs_save_pending = true
+	_prefs_save_due_usec = Time.get_ticks_usec() + PREFS_SAVE_DEBOUNCE_USEC
+
+
+func _flush_pending_user_prefs() -> void:
+	if not _prefs_save_pending:
+		return
+	_prefs_save_pending = false
+	_save_user_prefs()
+
+
 func _save_user_prefs() -> void:
 	if _loading_prefs or settings == null or DisplayServer.get_name() == "headless" or _capture_mode != "":
 		return
+	_prefs_save_pending = false
 	settings.lang = Loc.lang if Loc != null else settings.lang
 	if AudioManager != null:
 		settings.bgm_volume = AudioManager.bgm_slider
@@ -509,46 +527,9 @@ func _make_hud_btn(label: String, min_w: float = 38.0, accent: Color = Shiftward
 	b.custom_minimum_size = Vector2(min_w, 30)
 	b.focus_mode = Control.FOCUS_ALL
 	var is_tiny := (min_w > 0.0 and min_w <= 34.0)
-	var pm_x := 10.0 if is_tiny else 16.0
-	var pm_y := 9.0 if is_tiny else 10.0
-	var pad_x := 3.0 if is_tiny else 6.0
-	var tint := ShiftwardTheme._button_obsidian_tint(Color("#151A24"), accent)
-	var st := ShiftwardTheme.make_9slice("btn_obsidian", pm_x, pm_y, pm_x, pm_y, pad_x, 3.0, pad_x, 3.0, tint)
-	if st != null:
-		var hov := st.duplicate() as StyleBoxTexture
-		hov.modulate_color = Color(minf(1.32, tint.r * 1.22), minf(1.28, tint.g * 1.16), minf(1.18, tint.b * 1.04), 1.0)
-		var foc := st.duplicate() as StyleBoxTexture
-		foc.modulate_color = Color(minf(1.36, tint.r * 1.28), minf(1.32, tint.g * 1.22), minf(1.18, tint.b * 1.06), 1.0)
-		var prs := st.duplicate() as StyleBoxTexture
-		prs.modulate_color = Color(tint.r * 0.76, tint.g * 0.76, tint.b * 0.80, 1.0)
-		var dis := st.duplicate() as StyleBoxTexture
-		dis.modulate_color = Color(0.55, 0.57, 0.62, 0.78)
-		b.add_theme_stylebox_override("normal", st)
-		b.add_theme_stylebox_override("hover", hov)
-		b.add_theme_stylebox_override("focus", foc)
-		b.add_theme_stylebox_override("pressed", prs)
-		b.add_theme_stylebox_override("disabled", dis)
-	else:
-		var fb := StyleBoxFlat.new()
-		fb.bg_color = Color("#161E2C")
-		fb.border_color = ShiftwardTheme.COL_BRASS_DIM
-		fb.set_border_width_all(1)
-		fb.border_width_bottom = 2
-		fb.set_corner_radius_all(4)
-		fb.content_margin_left = pad_x
-		fb.content_margin_right = pad_x
-		var hov_fb := fb.duplicate()
-		hov_fb.bg_color = Color("#243148")
-		hov_fb.border_color = COL_AMBER
-		var foc_fb := fb.duplicate()
-		foc_fb.border_color = ShiftwardTheme.COL_GOLD_BRIGHT
-		foc_fb.set_border_width_all(2)
-		var prs_fb := fb.duplicate()
-		prs_fb.bg_color = Color("#101622")
-		b.add_theme_stylebox_override("normal", fb)
-		b.add_theme_stylebox_override("hover", hov_fb)
-		b.add_theme_stylebox_override("focus", foc_fb)
-		b.add_theme_stylebox_override("pressed", prs_fb)
+	var styles := ShiftwardTheme.make_hud_button_styles(accent, is_tiny)
+	for sk in styles.keys():
+		b.add_theme_stylebox_override(sk, styles[sk])
 	b.add_theme_color_override("font_color", Color("#EFE6D5"))
 	b.add_theme_color_override("font_hover_color", ShiftwardTheme.COL_AMBER_LIGHT)
 	b.add_theme_color_override("font_focus_color", ShiftwardTheme.COL_GOLD_BRIGHT)
@@ -1196,6 +1177,7 @@ func _sync_accessibility_to_children() -> void:
 
 
 func _exit_tree() -> void:
+	_flush_pending_user_prefs()
 	if _world_display != null:
 		_world_display.position = Vector2.ZERO
 		_world_display.rotation = 0.0
@@ -1213,6 +1195,7 @@ func _exit_tree() -> void:
 
 
 func _close_pause_menu() -> void:
+	_flush_pending_user_prefs()
 	overlays.hide_overlay()
 	_set_hud_modal_locked(false)
 	_paused = false
@@ -1225,6 +1208,7 @@ func _close_hud_modal_restore_pause() -> void:
 
 
 func _on_return_to_title() -> void:
+	_flush_pending_user_prefs()
 	if sim != null and sim.phase in [SimEngine.Phase.WAVE_PREP, SimEngine.Phase.DRAFT_REWARD, SimEngine.Phase.RELIC_REWARD]:
 		_save_run_autosave()
 	_start_fresh_run(_run_seed + 137, true)
@@ -1291,6 +1275,9 @@ func _process(delta: float) -> void:
 			_last_proc_tick_usec = now_usec
 		cam_dt = clampf(float(now_usec - _last_proc_tick_usec) / 1_000_000.0, 0.0, 0.1)
 	_last_proc_tick_usec = now_usec
+
+	if _prefs_save_pending and now_usec >= _prefs_save_due_usec:
+		_flush_pending_user_prefs()
 
 	_decal_cooldown = maxf(0.0, _decal_cooldown - delta)
 	_hover_sfx_cooldown = maxf(0.0, _hover_sfx_cooldown - cam_dt)
@@ -1578,22 +1565,20 @@ func _consume_sim_events() -> void:
 						_decal_cooldown = 0.06
 				var wp := board_diorama.grid_to_iso(efx, efy, 10.0)
 				var hit_screen_pos := world_to_screen(wp)
-				var kb_dir := _compute_enemy_knockback_dir(efx, efy)
-				board_diorama.notify_enemy_hit(int(ev["enemy_id"]), kb_dir, is_crit or is_oc)
+				if not is_dot:
+					var kb_dir := _compute_enemy_knockback_dir(efx, efy)
+					board_diorama.notify_enemy_hit(int(ev["enemy_id"]), kb_dir, is_crit or is_oc)
 				var sp_badge := world_to_screen(board_diorama.cell_center_iso(Board6x6.to_idx(Board6x6.SPAWN_CELL.x, Board6x6.SPAWN_CELL.y), false)) + Vector2(0.0, -42.0)
 				var spawn_avoid := Rect2(sp_badge - Vector2(68.0, 26.0), Vector2(136.0, 52.0))
 				var bucket_key := clampi(int(floor(efx * 2.0)), 0, 15) + clampi(int(floor(efy * 2.0)), 0, 15) * 16
 				if is_crit:
 					AudioManager.play_sfx("overclock_chime", "SFX_Combat", -6.0, 1.55, 0.05)
 					juice.feedback(JuiceController.FeedbackTier.SMALL, hit_screen_pos, Color("#FFE28A"), { "trauma": 0.08, "particles": 4 })
-					juice.spawn_popup(hit_screen_pos, "%d!" % dmg, Color("#FFE28A"), 1.14, 28.0, 0.62, true)
+					juice.spawn_damage_popup(bucket_key, hit_screen_pos, dmg, Color("#FFE28A"), true, is_oc, spawn_avoid, true)
 				elif is_oc:
-					juice.spawn_popup(hit_screen_pos, "%d!" % dmg, ShiftwardTheme.COL_AMBER_LIGHT, 1.04, 26.0, 0.56, true)
+					juice.spawn_damage_popup(bucket_key, hit_screen_pos, dmg, ShiftwardTheme.COL_AMBER_LIGHT, false, true, spawn_avoid, true)
 				elif not is_dot and dmg >= 8:
-					if juice.has_method("spawn_damage_popup"):
-						juice.spawn_damage_popup(bucket_key, hit_screen_pos, dmg, Color("#FFB366"), false, false, spawn_avoid)
-					else:
-						juice.spawn_popup(hit_screen_pos, str(dmg), Color("#FFB366"), 0.85, 22.0, 0.48, false)
+					juice.spawn_damage_popup(bucket_key, hit_screen_pos, dmg, Color("#FFB366"), false, false, spawn_avoid, false)
 			"enemy_killed":
 				var efx := float(ev["fx"])
 				var efy := float(ev["fy"])
@@ -2580,7 +2565,7 @@ func _on_shake_strength_changed(val: float) -> void:
 	juice.shake_strength = clamped
 	juice.shake_enabled = clamped > 0.001
 	_sync_overlay_setting_labels()
-	_save_user_prefs()
+	_schedule_user_prefs_save()
 
 
 func _update_shake_hud_button() -> void:
@@ -2589,12 +2574,13 @@ func _update_shake_hud_button() -> void:
 	if not juice.shake_enabled or juice.shake_strength <= 0.001:
 		_btn_shake.text = Loc.t("top_shake_off")
 		_set_btn_accent(_btn_shake, ShiftwardTheme.COL_SLATE_BORDER)
-	elif juice.shake_strength <= 0.75:
-		_btn_shake.text = Loc.t("top_shake_half")
-		_set_btn_accent(_btn_shake, COL_AMBER)
-	else:
+	elif juice.shake_strength >= 0.995:
 		_btn_shake.text = Loc.t("top_shake_on")
 		_set_btn_accent(_btn_shake, COL_TEAL)
+	else:
+		var pct := int(round(juice.shake_strength * 100.0))
+		_btn_shake.text = Loc.tf("top_shake_pct_fmt", [pct])
+		_set_btn_accent(_btn_shake, COL_TEAL if juice.shake_strength >= 0.75 else COL_AMBER)
 
 
 func _toggle_reduce_flashing() -> void:
@@ -2615,7 +2601,7 @@ func _toggle_reduce_camera_motion() -> void:
 func _on_booster_revealed(_pack_index: int, finish_tier: int, global_center: Vector2) -> void:
 	var high_tier := finish_tier >= 3
 	var reveal_col := CardWidget.COL_GOLD_24K if high_tier else ShiftwardTheme.COL_TEAL
-	var allow_flash := (juice != null and not juice.reduce_flashing and juice.try_consume_large_flash())
+	var allow_flash := (high_tier and juice != null and not juice.reduce_flashing and juice.try_consume_large_flash())
 	if overlays != null:
 		overlays.spawn_reveal_fx(global_center, reveal_col, high_tier, allow_flash)
 	if juice != null and high_tier and not juice.reduce_camera_motion:
@@ -2625,13 +2611,13 @@ func _on_booster_revealed(_pack_index: int, finish_tier: int, global_center: Vec
 func _on_bgm_volume_changed(val: float) -> void:
 	AudioManager.set_bus_volume_slider("BGM_Bus", val)
 	_sync_overlay_setting_labels()
-	_save_user_prefs()
+	_schedule_user_prefs_save()
 
 
 func _on_sfx_volume_changed(val: float) -> void:
 	AudioManager.set_bus_volume_slider("SFX_Bus", val)
 	_sync_overlay_setting_labels()
-	_save_user_prefs()
+	_schedule_user_prefs_save()
 
 
 func _toggle_mute() -> void:
@@ -2868,6 +2854,8 @@ func _on_heirloom_engrave(legend_id: String) -> void:
 func _open_binder_from_hud() -> void:
 	if overlays.visible:
 		return
+	if juice != null:
+		juice.cancel_hit_stop()
 	_was_paused_before_overlay = _paused
 	_paused = true
 	overlays.show_binder(binder, sim.legend_defs, sim.card_defs, OverlaysUI.ScreenId.NONE)
@@ -2882,6 +2870,8 @@ func _on_open_binder_from_overlay() -> void:
 func _open_field_guide_from_hud() -> void:
 	if overlays.visible:
 		return
+	if juice != null:
+		juice.cancel_hit_stop()
 	_was_paused_before_overlay = _paused
 	_paused = true
 	overlays.show_how_to_play(OverlaysUI.ScreenId.NONE)

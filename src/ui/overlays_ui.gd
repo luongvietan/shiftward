@@ -133,10 +133,10 @@ class _OverlayRevealFX extends Control:
 			var radius := lerpf(28.0, 152.0 if high_tier else 110.0, ease_out)
 			var ring_a := minf(alpha_cap, fade * (0.90 if high_tier else 0.72))
 			draw_arc(p, radius, 0.0, TAU, 40, Color(col.r, col.g, col.b, ring_a), lerpf(4.5, 1.0, t), true)
-			# Brief un-capped inner flash only when flash gate allows and Reduce Flash is OFF
-			if flash_ok and t < 0.24:
-				var f_a := (1.0 - t / 0.24) * (0.50 if high_tier else 0.30)
-				draw_circle(p, lerpf(16.0, 72.0 if high_tier else 52.0, t / 0.24), Color(1.0, 0.96, 0.85, f_a))
+			# Brief un-capped inner flash only for high-tier reveals when flash gate allows and Reduce Flash is OFF
+			if high_tier and flash_ok and t < 0.24:
+				var f_a := (1.0 - t / 0.24) * 0.50
+				draw_circle(p, lerpf(16.0, 72.0, t / 0.24), Color(1.0, 0.96, 0.85, f_a))
 			# Crisp diamond sparks radiating outward
 			var sparks: Array = b["sparks"]
 			for sp_var in sparks:
@@ -956,8 +956,6 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 			m_card.name = "MilestoneCard_" + mid
 			m_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			m_card.custom_minimum_size = Vector2(490, 62)
-			var m_bg := Color("#1E180F") if is_done else Color("#111722")
-			var m_bd := Color("#FFE28A") if is_done else ShiftwardTheme.COL_BRASS_DIM
 			m_card.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(1.02, 0.99, 0.92, 0.98) if is_done else Color(0.96, 0.97, 1.0, 0.96), 14.0, 10.0))
 
 			var mvb := VBoxContainer.new()

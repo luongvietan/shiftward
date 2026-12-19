@@ -321,6 +321,8 @@ func cell_center_iso(cell_idx: int, lift: bool = true) -> Vector2:
 
 
 func _allow_large_flash() -> bool:
+	if reduce_flashing:
+		return false
 	if flash_gate.is_valid():
 		return bool(flash_gate.call())
 	return true
@@ -2160,7 +2162,8 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 			canvas.draw_rect(Rect2(pp.x - 1.0, pp.y - 1.0, 2.0, 2.0), Color(pv_stud.r, pv_stud.g, pv_stud.b, pv_alpha))
 
 	# 8. Tutorial Pulse Reticles
-	var tp := 0.5 + 0.5 * sin(_time * 8.0)
+	var calm_reticle := reduce_flashing or reduce_camera_motion
+	var tp := 0.35 if calm_reticle else (0.5 + 0.5 * sin(_time * 8.0))
 	if tutorial_highlight_cell != -1:
 		var cp := cell_center_iso(tutorial_highlight_cell, true)
 		var ring := PackedVector2Array()

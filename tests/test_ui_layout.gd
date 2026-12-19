@@ -19,15 +19,17 @@ const FORBIDDEN_STRINGS: Array[String] = [
 ]
 const SPELL_IDS: Array[String] = ["C05", "C06", "C07", "C08", "C09", "C10"]
 
+var _glyph_bbcode_re: RegEx = null
+
 
 func _check_string_glyphs(txt: String, ctx: String, f_reg: Font, f_bold: Font, hits: Array[String]) -> void:
 	if txt == "":
 		return
-	var stripped := txt
 	# Strip BBCode tags like [color=#FF9E2C], [b], [/b], etc.
-	var re := RegEx.new()
-	re.compile("\\[/?[a-zA-Z0-9_=#,. -]+\\]")
-	stripped = re.sub(stripped, "", true)
+	if _glyph_bbcode_re == null:
+		_glyph_bbcode_re = RegEx.new()
+		_glyph_bbcode_re.compile("\\[/?[a-zA-Z0-9_=#,. -]+\\]")
+	var stripped := _glyph_bbcode_re.sub(txt, "", true)
 	for i in range(stripped.length()):
 		var cp := stripped.unicode_at(i)
 		if cp < 32 or cp == 127:
@@ -742,10 +744,14 @@ func _initialize() -> void:
 						shk_sl.value = 0.05
 						await process_frame
 						var lbl_5pct: String = ui._btn_shake.text
-						var expected_half: String = String(loc_node.t("top_shake_half")) if loc_node != null else "Shk 50%"
-						if lbl_5pct != expected_half:
+						var expected_5pct: String = String(loc_node.tf("top_shake_pct_fmt", [5])) if loc_node != null else "Shk 5%"
+						if lbl_5pct != expected_5pct:
 							failed += 1
-							push_error("[FAIL] 5%% shake slider showed '%s' instead of '%s' at %s!" % [lbl_5pct, expected_half, str(sz)])
+							push_error("[FAIL] 5%% shake slider showed '%s' instead of '%s' at %s!" % [lbl_5pct, expected_5pct, str(sz)])
+						var shake_fit_err := _check_button_text_fits(ui._btn_shake, "ShakeBtn_5pct[%s]" % str(sz))
+						if shake_fit_err != "":
+							failed += 1
+							push_error("[FAIL] " + shake_fit_err)
 						shk_sl.value = 0.50
 						var s1: float = ui.juice.shake_strength
 						var en1: bool = ui.juice.shake_enabled
@@ -1010,11 +1016,25 @@ func _initialize() -> void:
 	else:
 		if loc_node != null:
 			_scan_variant_glyphs(loc_node.STRINGS, "Loc.STRINGS", f_reg_all, f_bold_all, glyph_hits)
+		var ov_script := load("res://src/ui/overlays_ui.gd") as Script
+		if ov_script == null:
+			failed += 1
+			push_error("[FAIL] Could not load res://src/ui/overlays_ui.gd for KEYWORD_GLOSSARY glyph audit!")
+		else:
+			var ov_consts := ov_script.get_script_constant_map()
+			var gloss_en: Variant = ov_consts.get("KEYWORD_GLOSSARY_EN", {})
+			var gloss_vi: Variant = ov_consts.get("KEYWORD_GLOSSARY_VI", {})
+			if not (gloss_en is Dictionary and not (gloss_en as Dictionary).is_empty() and gloss_vi is Dictionary and not (gloss_vi as Dictionary).is_empty()):
+				failed += 1
+				push_error("[FAIL] KEYWORD_GLOSSARY_EN/VI missing or empty in overlays_ui.gd constant map!")
+			else:
+				_scan_variant_glyphs(gloss_en, "OverlaysUI.KEYWORD_GLOSSARY_EN", f_reg_all, f_bold_all, glyph_hits)
+				_scan_variant_glyphs(gloss_vi, "OverlaysUI.KEYWORD_GLOSSARY_VI", f_reg_all, f_bold_all, glyph_hits)
 		var dr_node: Node = root.get_node_or_null("DataRegistry")
 		if dr_node != null:
 			_scan_variant_glyphs(dr_node.get_bundle(), "DataRegistry", f_reg_all, f_bold_all, glyph_hits)
 		if glyph_hits.is_empty():
-			print("  [PASS] Strict Zero-Missing-Glyph Audit (BeVietnamPro Regular & Bold vs Loc.STRINGS + data/*.json + live UI): 0 missing glyphs!")
+			print("  [PASS] Strict Zero-Missing-Glyph Audit (BeVietnamPro Regular & Bold vs Loc.STRINGS + OverlaysUI.KEYWORD_GLOSSARY + data/*.json + live UI): 0 missing glyphs!")
 		else:
 			for gh in glyph_hits:
 				failed += 1

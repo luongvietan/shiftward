@@ -1,5 +1,5 @@
 shader_type canvas_item;
-// SHIFTWARD v0.3 — Pure-2D Articulated Voxel Sprite-Stacking Fragment Shader
+// SHIFTWARD v0.4 — Pure-2D Articulated Voxel Sprite-Stacking Fragment Shader
 // Directly inspired by @BeyondTheBoxCN (VX-92 Kestrel):
 // - Zero 3D engine meshes: composites 2D horizontal cross-section pixel slice strips
 //   (<name>_albedo.png & <name>_normal.png) top-down with exact yaw rotation!

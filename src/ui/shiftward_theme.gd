@@ -242,7 +242,45 @@ static func make_modal_panel(pad: int = 18, tint: Color = Color.WHITE, patch_mar
 	return sb
 
 
-static func make_compact_metal_chip_styles(is_active_gold: bool = false, _accent: Color = COL_BRASS) -> Dictionary:
+static func make_hud_button_styles(accent: Color = COL_SLATE_BORDER, is_tiny: bool = false) -> Dictionary:
+	var pm_x := 10.0 if is_tiny else 16.0
+	var pm_y := 9.0 if is_tiny else 10.0
+	var pad_x := 3.0 if is_tiny else 6.0
+	var tint := _button_obsidian_tint(Color("#151A24"), accent)
+	var st := make_9slice("btn_obsidian", pm_x, pm_y, pm_x, pm_y, pad_x, 3.0, pad_x, 3.0, tint)
+	if st != null:
+		var hov := st.duplicate() as StyleBoxTexture
+		hov.modulate_color = Color(minf(1.32, tint.r * 1.22), minf(1.28, tint.g * 1.16), minf(1.18, tint.b * 1.04), 1.0)
+		var foc := st.duplicate() as StyleBoxTexture
+		foc.modulate_color = Color(minf(1.36, tint.r * 1.28), minf(1.32, tint.g * 1.22), minf(1.18, tint.b * 1.06), 1.0)
+		var prs := st.duplicate() as StyleBoxTexture
+		prs.modulate_color = Color(tint.r * 0.76, tint.g * 0.76, tint.b * 0.80, 1.0)
+		var dis := st.duplicate() as StyleBoxTexture
+		dis.modulate_color = Color(0.55, 0.57, 0.62, 0.78)
+		return { "normal": st, "hover": hov, "focus": foc, "pressed": prs, "disabled": dis }
+	var fb := StyleBoxFlat.new()
+	fb.bg_color = Color("#161E2C")
+	fb.border_color = COL_BRASS_DIM
+	fb.set_border_width_all(1)
+	fb.border_width_bottom = 2
+	fb.set_corner_radius_all(4)
+	fb.content_margin_left = pad_x
+	fb.content_margin_right = pad_x
+	var hov_fb := fb.duplicate() as StyleBoxFlat
+	hov_fb.bg_color = Color("#243148")
+	hov_fb.border_color = COL_AMBER
+	var foc_fb := fb.duplicate() as StyleBoxFlat
+	foc_fb.border_color = COL_GOLD_BRIGHT
+	foc_fb.set_border_width_all(2)
+	var prs_fb := fb.duplicate() as StyleBoxFlat
+	prs_fb.bg_color = Color("#101622")
+	var dis_fb := fb.duplicate() as StyleBoxFlat
+	dis_fb.bg_color = Color("#121720")
+	dis_fb.border_color = Color("#2B3342")
+	return { "normal": fb, "hover": hov_fb, "focus": foc_fb, "pressed": prs_fb, "disabled": dis_fb }
+
+
+static func make_compact_metal_chip_styles(is_active_gold: bool = false) -> Dictionary:
 	var n := StyleBoxFlat.new()
 	n.set_border_width_all(1)
 	n.set_corner_radius_all(3)

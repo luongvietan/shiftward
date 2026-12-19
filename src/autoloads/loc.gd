@@ -76,6 +76,7 @@ const STRINGS: Dictionary = {
 	"top_slow_off": { "EN": "Normal", "VI": "Thường" },
 	"top_shake_on": { "EN": "Shake", "VI": "Rung" },
 	"top_shake_half": { "EN": "Shk 50%", "VI": "Rung 50%" },
+	"top_shake_pct_fmt": { "EN": "Shk %d%%", "VI": "Rung %d%%" },
 	"top_shake_off": { "EN": "No Shk", "VI": "Tắt Rung" },
 	"top_sfx_on": { "EN": "Audio", "VI": "Âm" },
 	"top_sfx_off": { "EN": "Muted", "VI": "Tắt Âm" },

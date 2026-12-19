@@ -431,7 +431,8 @@ func spawn_damage_popup(
 	color: Color,
 	is_crit: bool = false,
 	is_overclock: bool = false,
-	avoid_rect: Rect2 = Rect2()
+	avoid_rect: Rect2 = Rect2(),
+	pop_back: bool = false
 ) -> void:
 	if dmg <= 0:
 		return
@@ -447,6 +448,7 @@ func spawn_damage_popup(
 			existing["dmg_total"] = total
 			existing["is_crit"] = merged_crit
 			existing["is_oc"] = merged_oc
+			existing["pop_back"] = bool(existing.get("pop_back", false)) or pop_back
 			existing["text"] = "%d!" % total if (merged_crit or merged_oc) else str(total)
 			if merged_crit:
 				existing["color"] = Color("#FFE28A")
@@ -510,7 +512,7 @@ func spawn_damage_popup(
 		"rise": rise_val,
 		"age": 0.0,
 		"life": life_val,
-		"pop_back": false,
+		"pop_back": pop_back,
 		"is_big": false,
 		"is_dmg": true,
 		"dmg_key": bucket_key,
