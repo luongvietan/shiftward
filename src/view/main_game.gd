@@ -143,9 +143,16 @@ var _title_wind_timer: float = 0.0
 
 # Camera Smoothing & HUD Dirty-Check Caches
 const PREFS_SAVE_DEBOUNCE_USEC: int = 250_000
+const GAMEPLAY_BASE_ZOOM: float = 1.08
+const CAM_ZOOM_MIN: float = 0.94
+const CAM_ZOOM_MAX: float = 1.28
 var _prefs_save_pending: bool = false
 var _prefs_save_due_usec: int = 0
 var _cam_zoom: float = 1.0
+var _camera_zoom: float = 1.0
+var _camera_zoom_target: float = 1.0
+var _parallax_cur: Vector2 = Vector2.ZERO
+var _parallax_target: Vector2 = Vector2.ZERO
 var _cam_pan: Vector2 = Vector2.ZERO
 var _view_origin: Vector2 = Vector2.ZERO
 var _last_framing_sig: String = ""
@@ -587,30 +594,21 @@ func _on_viewport_size_changed() -> void:
 func _update_world_camera_framing(force: bool = false) -> void:
 	if _world_viewport == null:
 		return
-	var vp := get_viewport_rect().size
-	if vp.x <= 1.0 or vp.y <= 1.0:
-		return
 	var is_title := (board_diorama != null and board_diorama.title_showcase_mode)
-	var vw := BoardDiorama.WORLD_W
-	var vh := BoardDiorama.WORLD_H
-	var origin := Vector2.ZERO
-	if not is_title:
-		# Exact 4x integer nearest-neighbor upscale during gameplay on 1280x720, 1280x800 & 1536x720!
-		var target_s := 4.0
-		if vp.x / BoardDiorama.WORLD_W > target_s or vp.y / BoardDiorama.WORLD_H > target_s:
-			target_s = maxf(vp.x / BoardDiorama.WORLD_W, vp.y / BoardDiorama.WORLD_H)
-		vw = clampf(roundf(vp.x / target_s), 200.0, BoardDiorama.WORLD_W)
-		vh = clampf(roundf(vp.y / target_s), 120.0, BoardDiorama.WORLD_H)
-		var ox := clampf(roundf(213.0 - vw * 0.5), 0.0, maxf(0.0, BoardDiorama.WORLD_W - vw))
-		var oy := clampf(roundf(16.0 - (vh - 180.0) * 0.35), 0.0, maxf(0.0, BoardDiorama.WORLD_H - vh))
-		origin = Vector2(ox, oy)
-	var sig := "%d|%d|%d|%d|%d" % [int(is_title), int(vw), int(vh), int(origin.x), int(origin.y)]
+	var vw := int(BoardDiorama.WORLD_W)
+	var vh := int(BoardDiorama.WORLD_H)
+	var sig := "%d|%d|%d" % [int(is_title), vw, vh]
 	if not force and sig == _last_framing_sig:
 		return
 	_last_framing_sig = sig
-	_view_origin = origin
-	_world_viewport.size = Vector2i(int(vw), int(vh))
-	_world_viewport.canvas_transform = Transform2D(0.0, -origin)
+	_view_origin = Vector2.ZERO
+	_world_viewport.size = Vector2i(vw, vh)
+	_world_viewport.canvas_transform = Transform2D.IDENTITY
+
+
+func _get_player_total_zoom() -> float:
+	var is_title := (board_diorama != null and board_diorama.title_showcase_mode)
+	return (1.0 if is_title else GAMEPLAY_BASE_ZOOM) * _camera_zoom
 
 
 func _get_world_display_transform() -> Dictionary:
@@ -618,11 +616,17 @@ func _get_world_display_transform() -> Dictionary:
 	var vw := float(_world_viewport.size.x) if (_world_viewport != null and _world_viewport.size.x > 0) else BoardDiorama.WORLD_W
 	var vh := float(_world_viewport.size.y) if (_world_viewport != null and _world_viewport.size.y > 0) else BoardDiorama.WORLD_H
 	if vp.x <= 1.0 or vp.y <= 1.0:
-		return { "scale": 4.0, "offset": Vector2.ZERO, "origin": _view_origin }
-	var s := maxf(vp.x / vw, vp.y / vh)
-	var drawn := Vector2(vw * s, vh * s)
-	var off := (vp - drawn) * 0.5
-	return { "scale": s, "offset": off, "origin": _view_origin }
+		return { "scale": 3.0, "offset": Vector2.ZERO, "origin": _view_origin }
+	var base_s := maxf(vp.x / vw, vp.y / vh)
+	var drawn := Vector2(vw * base_s, vh * base_s)
+	var base_off := (vp - drawn) * 0.5
+	var view_center := Vector2(vw, vh) * 0.5
+	var pz := _get_player_total_zoom()
+	return {
+		"scale": base_s * pz,
+		"offset": base_off + view_center * (1.0 - pz) * base_s,
+		"origin": _view_origin,
+	}
 
 
 func world_to_screen(wpos: Vector2) -> Vector2:
@@ -1731,6 +1735,10 @@ func _on_continue_saved_run() -> void:
 	_end_screen_shown = false
 	_paused = false
 	_sim_accum = 0.0
+	_camera_zoom = 1.0
+	_camera_zoom_target = 1.0
+	_parallax_cur = Vector2.ZERO
+	_parallax_target = Vector2.ZERO
 	_tut_step = 2
 	_tut_slowmo_nudge = false
 	_btn_skip_tut.visible = false
@@ -1836,6 +1844,10 @@ func _exit_tree() -> void:
 		_screen_overlay.rotation = 0.0
 		_screen_overlay.scale = Vector2.ONE
 	_cam_zoom = 1.0
+	_camera_zoom = 1.0
+	_camera_zoom_target = 1.0
+	_parallax_cur = Vector2.ZERO
+	_parallax_target = Vector2.ZERO
 	_cam_pan = Vector2.ZERO
 	clear_toasts()
 	_last_oc_badge_rects.clear()
@@ -1887,6 +1899,10 @@ func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 	_end_screen_shown = false
 	_paused = false
 	_sim_accum = 0.0
+	_camera_zoom = 1.0
+	_camera_zoom_target = 1.0
+	_parallax_cur = Vector2.ZERO
+	_parallax_target = Vector2.ZERO
 	_combat_log_lines.clear()
 	_wave_roster_pinned = false
 	_wave_chip_hovered = false
@@ -1945,13 +1961,36 @@ func _process(delta: float) -> void:
 	_decal_cooldown = maxf(0.0, _decal_cooldown - delta)
 	_hover_sfx_cooldown = maxf(0.0, _hover_sfx_cooldown - cam_dt)
 
-	# Frame-rate-independent camera zoom smoothing + bounds-clamped pan + pixel-snapped shake & roll
-	var target_zoom := 1.0
+	# Smooth tactical player zoom (0.94..1.28) + transient impact juice zoom + 2.5D parallax
+	_camera_zoom = lerpf(_camera_zoom, _camera_zoom_target, 1.0 - exp(-14.0 * cam_dt))
+	if absf(_camera_zoom - _camera_zoom_target) <= 0.0002:
+		_camera_zoom = _camera_zoom_target
+
+	var target_juice_zoom := 1.0
 	if not juice.reduce_camera_motion:
-		target_zoom = 1.0 + clampf(juice.zoom_offset * (juice.shake_strength if juice.shake_enabled else 0.0), 0.0, JuiceController.ZOOM_OFFSET_MAX)
-	_cam_zoom = lerpf(_cam_zoom, target_zoom, 1.0 - exp(-18.0 * cam_dt))
-	if absf(_cam_zoom - 1.0) <= 0.0001 and absf(target_zoom - 1.0) <= 0.0001:
+		target_juice_zoom = 1.0 + clampf(juice.zoom_offset * (juice.shake_strength if juice.shake_enabled else 0.0), 0.0, JuiceController.ZOOM_OFFSET_MAX)
+	_cam_zoom = lerpf(_cam_zoom, target_juice_zoom, 1.0 - exp(-18.0 * cam_dt))
+	if absf(_cam_zoom - 1.0) <= 0.0001 and absf(target_juice_zoom - 1.0) <= 0.0001:
 		_cam_zoom = 1.0
+
+	var vp_sz := get_viewport_rect().size
+	if juice.shake_enabled and juice.shake_strength > 0.0 and not juice.reduce_camera_motion and _capture_mode == "" and vp_sz.x > 1.0 and vp_sz.y > 1.0:
+		var m_norm := ((get_viewport().get_mouse_position() / vp_sz) - Vector2(0.5, 0.5)) * 2.0
+		_parallax_target = Vector2(clampf(m_norm.x, -1.0, 1.0) * -4.5, clampf(m_norm.y, -1.0, 1.0) * -2.8)
+	else:
+		_parallax_target = Vector2.ZERO
+	_parallax_cur = _parallax_cur.lerp(_parallax_target, 1.0 - exp(-8.0 * cam_dt))
+	if board_diorama != null:
+		board_diorama.set_camera_parallax(_parallax_cur)
+
+	var player_total_zoom := _get_player_total_zoom()
+	if _world_viewport != null:
+		var vc := Vector2(float(_world_viewport.size.x), float(_world_viewport.size.y)) * 0.5
+		_world_viewport.canvas_transform = Transform2D(
+			Vector2(player_total_zoom, 0.0),
+			Vector2(0.0, player_total_zoom),
+			vc * (1.0 - player_total_zoom)
+		)
 	var max_pan := _world_display.size * maxf(0.0, (_cam_zoom - 1.0) * 0.5)
 	_cam_pan = Vector2(
 		clampf(_cam_pan.x, -max_pan.x, max_pan.x),
@@ -1959,21 +1998,22 @@ func _process(delta: float) -> void:
 	)
 	var clamped_shake := juice.shake_offset.clamp(Vector2(-14.0, -10.0), Vector2(14.0, 10.0))
 	var shake_add := Vector2(roundf(clamped_shake.x), roundf(clamped_shake.y))
-	var cam_scale_vec := Vector2.ONE if is_equal_approx(_cam_zoom, 1.0) else Vector2.ONE * _cam_zoom
+	var juice_scale_vec := Vector2.ONE if is_equal_approx(_cam_zoom, 1.0) else Vector2.ONE * _cam_zoom
 	var cam_rot := 0.0 if juice.reduce_camera_motion else juice.shake_roll
 	var cam_center := _world_display.size * 0.5
 	if cam_center.x <= 1.0 or cam_center.y <= 1.0:
-		cam_center = get_viewport_rect().size * 0.5
+		cam_center = vp_sz * 0.5
 	_world_display.pivot_offset = cam_center
-	_world_display.scale = cam_scale_vec
+	_world_display.scale = juice_scale_vec
 	_world_display.rotation = cam_rot
 	_world_display.position = _cam_pan + shake_add
+	# Screen overlay already applies player_total_zoom via world_to_screen(); layer ONLY transient juice scale/rot/shake!
 	_screen_overlay.rotation = cam_rot
-	_screen_overlay.scale = cam_scale_vec
-	if is_equal_approx(cam_rot, 0.0) and cam_scale_vec == Vector2.ONE and _cam_pan == Vector2.ZERO and shake_add == Vector2.ZERO:
+	_screen_overlay.scale = juice_scale_vec
+	if is_equal_approx(cam_rot, 0.0) and juice_scale_vec == Vector2.ONE and _cam_pan == Vector2.ZERO and shake_add == Vector2.ZERO:
 		_screen_overlay.position = Vector2.ZERO
 	else:
-		_screen_overlay.position = cam_center + _cam_pan + shake_add - (cam_center * cam_scale_vec).rotated(cam_rot)
+		_screen_overlay.position = cam_center + _cam_pan + shake_add - (cam_center * juice_scale_vec).rotated(cam_rot)
 	juice.position = _cam_pan + shake_add
 
 	var modal_active := overlays.visible
@@ -2528,11 +2568,39 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
+	if event is InputEventKey and event.pressed and not event.echo:
+		var kc := (event as InputEventKey).keycode
+		if kc == KEY_EQUAL or kc == KEY_KP_ADD:
+			_camera_zoom_target = clampf(_camera_zoom_target + 0.10, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
+			get_viewport().set_input_as_handled()
+			return
+		if kc == KEY_MINUS or kc == KEY_KP_SUBTRACT:
+			_camera_zoom_target = clampf(_camera_zoom_target - 0.10, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
+			get_viewport().set_input_as_handled()
+			return
+		if kc == KEY_0 or kc == KEY_KP_0:
+			_camera_zoom_target = 1.0
+			get_viewport().set_input_as_handled()
+			return
+		if kc == KEY_C and board_diorama != null:
+			board_diorama.cycle_camera_pitch()
+			get_viewport().set_input_as_handled()
+			return
+
 	if event is InputEventMouseMotion:
 		_handle_board_hover(event.position)
 
 	elif event is InputEventMouseButton:
 		var in_board_playfield := not _is_point_over_hud_chrome(event.position)
+		if event.pressed and in_board_playfield and not _wave_roster_pinned and not _log_expanded:
+			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+				_camera_zoom_target = clampf(_camera_zoom_target + 0.08, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
+				get_viewport().set_input_as_handled()
+				return
+			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				_camera_zoom_target = clampf(_camera_zoom_target - 0.08, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
+				get_viewport().set_input_as_handled()
+				return
 		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 			_cancel_card_selection()
 			_select_tower(-1)

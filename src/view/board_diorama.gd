@@ -23,23 +23,42 @@ const TILE_W: float = 34.0
 const TILE_H: float = 17.0
 const SLAB_DEPTH: float = 7.0
 const FOUNDATION_LIFT: float = 3.0
+const VIADUCT_HEIGHT: float = 22.0
+
+# Selectable Isometric Camera Pitch Presets (hotkey C)
+const PITCH_MODES: Array[Dictionary] = [
+	{ "tile_h": 17.0, "iso_squash": 0.56, "deg": 26 },
+	{ "tile_h": 19.5, "iso_squash": 0.62, "deg": 30 },
+	{ "tile_h": 22.0, "iso_squash": 0.68, "deg": 34 },
+]
+
+# 4 Carved Corner Sanctuary Fire-Braziers (tucked clear of rail handles!)
+const BRAZIER_COORDS: Array[Vector2] = [
+	Vector2(-0.18, -0.18),
+	Vector2(6.18, -0.18),
+	Vector2(-0.18, 6.18),
+	Vector2(6.18, 6.18),
+]
 
 # Physical Depth Projection Constants (30-deg elevation: depth = y*cos(E) + z*sin(E))
 const COS_E: float = 0.8660254
 const SIN_E: float = 0.5000000
 
-# Highland Bastion Palette (Obsidian & Antique Gold harmonizing with Twilight Sanctuary Meadow)
-const COL_PATH_TOP := Color("#1B212E")
-const COL_PATH_SIDE_L := Color("#121620")
-const COL_PATH_SIDE_R := Color("#0B0E16")
-const COL_PATH_EDGE := Color("#364258")
-const COL_FOUND_TOP := Color("#283144")
-const COL_FOUND_SIDE_L := Color("#1A202E")
-const COL_FOUND_SIDE_R := Color("#121722")
-const COL_FOUND_EDGE := Color("#5A6B88")
-const COL_ANCHOR_TOP := Color("#3E4A60")
-const COL_MOSS_TRIM := Color("#264A40")
+# Highland Bastion Palette (Strong [PATH] trench vs raised [HIGH] obsidian pedestal contrast!)
+const COL_PATH_TOP := Color("#131822")
+const COL_PATH_COBBLE := Color("#1B2230")
+const COL_PATH_GROOVE := Color("#0A0D14")
+const COL_PATH_SIDE_L := Color("#0E121A")
+const COL_PATH_SIDE_R := Color("#080B11")
+const COL_PATH_EDGE := Color("#3B4860")
+const COL_FOUND_TOP := Color("#2C374C")
+const COL_FOUND_SIDE_L := Color("#1D2535")
+const COL_FOUND_SIDE_R := Color("#121824")
+const COL_FOUND_EDGE := Color("#6C7D9C")
+const COL_ANCHOR_TOP := Color("#414E66")
+const COL_MOSS_TRIM := Color("#244A3F")
 const COL_BRASS := Color("#C89B3C")
+const COL_BRASS_DARK := Color("#6E5222")
 const COL_AMBER := Color("#FF9E2C")
 const COL_TEAL := Color("#2EE6D6")
 const COL_DANGER := Color("#E63946")
@@ -105,8 +124,8 @@ const MEADOW_PROPS: Array[Dictionary] = [
 	{ "id": "pine_sw", "model": "prop_pine_tree", "pos": Vector2(124.0, 168.0), "yaw": 1.80 },
 	{ "id": "pine_se", "model": "prop_pine_tree", "pos": Vector2(288.0, 170.0), "yaw": 2.75 },
 	{ "id": "pine_title_l", "model": "prop_pine_tree", "pos": Vector2(32.0, 56.0), "yaw": 0.90 },
-	{ "id": "windsock_l", "model": "prop_windsock", "pos": Vector2(94.0, 98.0), "yaw": 0.15, "is_windsock": true },
-	{ "id": "windsock_r", "model": "prop_windsock", "pos": Vector2(332.0, 102.0), "yaw": 0.18, "is_windsock": true },
+	{ "id": "windsock_l", "model": "prop_windsock", "pos": Vector2(76.0, 96.0), "yaw": 0.15, "is_windsock": true },
+	{ "id": "windsock_r", "model": "prop_windsock", "pos": Vector2(350.0, 96.0), "yaw": 0.18, "is_windsock": true },
 ]
 
 var sim: SimEngine
@@ -120,6 +139,12 @@ var reduce_flashing: bool = false
 var reduce_camera_motion: bool = false
 var flash_gate: Callable = Callable()
 var _xray_stretch: float = 1.0
+
+# Interactive Isometric Camera Pitch & 2.5D Parallax State
+var camera_pitch_mode: int = 1
+var _cur_tile_h: float = 19.5
+var _cur_iso_squash: float = 0.62
+var _camera_parallax: Vector2 = Vector2.ZERO
 
 # Interaction / Preview state driven by MainGame (all in 426x240 logical pixel coords!)
 var hover_cell: int = -1
@@ -288,16 +313,19 @@ func _ready() -> void:
 			_sakura_prop_indices.append(idx)
 	assert(_sakura_prop_indices.size() == SAKURA_PROP_COUNT, "Expected %d sakura props in MEADOW_PROPS, got %d" % [SAKURA_PROP_COUNT, _sakura_prop_indices.size()])
 
-	# Seed 36 drifting airborne cherry blossom petals across the highland valley
-	for _i in range(36):
+	# Seed 10 restrained drifting petals strictly around outer sakura canopies (zero board confetti!)
+	for i in range(10):
+		var src_i: int = _sakura_prop_indices[i % _sakura_prop_indices.size()] if not _sakura_prop_indices.is_empty() else -1
+		var sp := (MEADOW_PROPS[src_i]["pos"] as Vector2) if src_i >= 0 else Vector2(46.0, 96.0)
 		_petals.append({
-			"x": randf_range(20.0, WORLD_W - 20.0),
-			"y": randf_range(16.0, WORLD_H - 20.0),
-			"z": randf_range(6.0, 34.0),
-			"vz": randf_range(-2.2, -0.7),
+			"x": sp.x + randf_range(-16.0, 16.0),
+			"y": sp.y + randf_range(-8.0, 12.0),
+			"z": randf_range(8.0, 24.0),
+			"vz": randf_range(-1.8, -0.7),
 			"phase": randf() * TAU,
-			"sz": 2.0 if randf() > 0.45 else 1.5,
+			"sz": 1.5,
 		})
+	snap_camera_pitch()
 
 
 func _exit_tree() -> void:
@@ -308,14 +336,34 @@ func _exit_tree() -> void:
 
 
 func get_board_origin() -> Vector2:
-	# Centered inside the 426x240 logical pixel canvas, balanced cleanly between HUD bars!
-	return Vector2(213.0, 44.0)
+	# Keep 6x6 board center (3, 3) anchored cleanly at (213, 91) across all 3 pitch angles!
+	return Vector2(213.0, 91.0 - 3.0 * _cur_tile_h)
+
+
+func cycle_camera_pitch() -> int:
+	camera_pitch_mode = (camera_pitch_mode + 1) % PITCH_MODES.size()
+	return get_camera_pitch_degrees()
+
+
+func get_camera_pitch_degrees() -> int:
+	var mode: Dictionary = PITCH_MODES[clampi(camera_pitch_mode, 0, PITCH_MODES.size() - 1)]
+	return int(mode.get("deg", 30))
+
+
+func snap_camera_pitch() -> void:
+	var mode: Dictionary = PITCH_MODES[clampi(camera_pitch_mode, 0, PITCH_MODES.size() - 1)]
+	_cur_tile_h = float(mode.get("tile_h", 19.5))
+	_cur_iso_squash = float(mode.get("iso_squash", 0.62))
+
+
+func set_camera_parallax(p: Vector2) -> void:
+	_camera_parallax = Vector2(clampf(p.x, -4.5, 4.5), clampf(p.y, -3.0, 3.0))
 
 
 func grid_to_iso(fx: float, fy: float, elevation: float = 0.0) -> Vector2:
 	var orig := get_board_origin()
 	var sx := orig.x + (fx - fy) * (TILE_W * 0.5)
-	var sy := orig.y + (fx + fy) * (TILE_H * 0.5) - elevation
+	var sy := orig.y + (fx + fy) * (_cur_tile_h * 0.5) - elevation
 	return Vector2(sx, sy)
 
 
@@ -595,7 +643,7 @@ func screen_to_hit(world_pos: Vector2) -> Dictionary:
 			var idx := Board6x6.to_idx(x, y)
 			var center := cell_center_iso(idx, true)
 			var dx := absf(world_pos.x - center.x) / (TILE_W * 0.5)
-			var dy := absf(world_pos.y - center.y) / (TILE_H * 0.5)
+			var dy := absf(world_pos.y - center.y) / (_cur_tile_h * 0.5)
 			var manhattan := dx + dy
 			if manhattan <= 1.06 and manhattan < best_score:
 				best_score = manhattan
@@ -881,6 +929,8 @@ func reset_visuals() -> void:
 	_last_hover_cell = -1
 	_hover_cell_alpha = 0.0
 	_current_wave_mood = 0.0
+	_camera_parallax = Vector2.ZERO
+	snap_camera_pitch()
 	for node_v in _voxel_nodes.values():
 		var node := node_v as VoxelStackNode
 		if node != null:
@@ -888,6 +938,7 @@ func reset_visuals() -> void:
 			node.scale = Vector2.ONE
 	if _meadow_mat != null:
 		_meadow_mat.set_shader_parameter("wave_mood", 0.0)
+		_meadow_mat.set_shader_parameter("camera_parallax", Vector2.ZERO)
 	queue_redraw()
 	if _overlay_draw_node != null:
 		_overlay_draw_node.queue_redraw()
@@ -946,6 +997,17 @@ func tick_visuals(dt: float) -> void:
 
 	var target_xray := 2.15 if xray_slices_enabled else 1.0
 	_xray_stretch = lerpf(_xray_stretch, target_xray, 1.0 - exp(-10.0 * dt))
+
+	var pmode: Dictionary = PITCH_MODES[clampi(camera_pitch_mode, 0, PITCH_MODES.size() - 1)]
+	var target_th := float(pmode.get("tile_h", 19.5))
+	var target_sq := float(pmode.get("iso_squash", 0.62))
+	var pitch_k := 1.0 - exp(-11.0 * dt)
+	_cur_tile_h = lerpf(_cur_tile_h, target_th, pitch_k)
+	_cur_iso_squash = lerpf(_cur_iso_squash, target_sq, pitch_k)
+	if absf(_cur_tile_h - target_th) < 0.01:
+		_cur_tile_h = target_th
+	if absf(_cur_iso_squash - target_sq) < 0.002:
+		_cur_iso_squash = target_sq
 
 	var target_mood := _get_target_wave_mood()
 	_current_wave_mood = lerpf(_current_wave_mood, target_mood, 1.0 - exp(-2.4 * dt))
@@ -1142,6 +1204,9 @@ func _push_meadow_shader_uniforms() -> void:
 		return
 	_meadow_mat.set_shader_parameter("sim_time", _time)
 	_meadow_mat.set_shader_parameter("wave_mood", _current_wave_mood)
+	_meadow_mat.set_shader_parameter("board_origin", get_board_origin())
+	_meadow_mat.set_shader_parameter("tile_h", _cur_tile_h)
+	_meadow_mat.set_shader_parameter("camera_parallax", Vector2.ZERO if reduce_camera_motion else _camera_parallax)
 
 	# Gather up to 4 live wind eyes (plus gentle ambient swirl near active Overclock towers)
 	var eye_slots: Array[Vector4] = [
@@ -1173,7 +1238,8 @@ func _push_meadow_shader_uniforms() -> void:
 	# Subtle warm campfire-gold aura from the Bastion Core Citadel on the nearby highland grass!
 	if fi < 4 and sim != null:
 		var core_p := cell_center_iso(Board6x6.to_idx(Board6x6.GOAL_CELL.x, Board6x6.GOAL_CELL.y), false)
-		fire_slots[fi] = Vector4(core_p.x, core_p.y, 44.0, 0.85 + 0.15 * sin(_time * 3.8))
+		var core_flick := 0.85 if reduce_flashing else (0.85 + 0.15 * sin(_time * 3.8))
+		fire_slots[fi] = Vector4(core_p.x, core_p.y, 44.0, core_flick)
 		fi += 1
 	# Warm Pyro / Overclock tower glow onto nearby grass/stream
 	if fi < 4 and sim != null:
@@ -1190,6 +1256,10 @@ func _push_meadow_shader_uniforms() -> void:
 	for k in range(4):
 		_meadow_mat.set_shader_parameter("wind_eye_%d" % k, eye_slots[k])
 		_meadow_mat.set_shader_parameter("fire_light_%d" % k, fire_slots[k])
+		var bc: Vector2 = BRAZIER_COORDS[k]
+		var bp := grid_to_iso(bc.x, bc.y, FOUNDATION_LIFT + 2.0)
+		var flick := 0.72 if reduce_flashing else (0.76 + 0.14 * sin(_time * 6.2 + float(k) * 1.9) + 0.08 * sin(_time * 11.4 + float(k) * 3.1))
+		_meadow_mat.set_shader_parameter("brazier_light_%d" % k, Vector4(bp.x, bp.y, 38.0, flick))
 
 
 func _get_or_create_voxel(key: String, model_name: String) -> VoxelStackNode:
@@ -1200,6 +1270,8 @@ func _get_or_create_voxel(key: String, model_name: String) -> VoxelStackNode:
 		_voxel_layer.add_child(node)
 		_voxel_nodes[key] = node
 	node.setup_model(model_name)
+	if node._mat != null:
+		node._mat.set_shader_parameter("iso_squash", _cur_iso_squash)
 	node.visible = true
 	return node
 
@@ -1303,7 +1375,7 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 			if d < best_d and d <= 14.0:
 				best_d = d
 				var screen_dir := grid_to_iso(float(enemy["fx"]), float(enemy["fy"]), 0.0) - rest_tower_pos
-				target_yaw = atan2(screen_dir.y / 0.56, screen_dir.x) - PI * 0.5
+				target_yaw = atan2(screen_dir.y / maxf(0.1, _cur_iso_squash), screen_dir.x) - PI * 0.5
 		var cur_yaw := float(_tower_aim_yaws.get(tid, target_yaw))
 		cur_yaw = lerp_angle(cur_yaw, target_yaw, 1.0 - exp(-9.0 * dt))
 		_tower_aim_yaws[tid] = cur_yaw
@@ -1313,7 +1385,7 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 		if use_legend_model:
 			var k_leg := "legend_%d" % int(tid)
 			var vl := _get_or_create_voxel(k_leg, vox_id)
-			var lunge_dir := Vector2(cos(cur_yaw + PI * 0.5), sin(cur_yaw + PI * 0.5) * 0.56)
+			var lunge_dir := Vector2(cos(cur_yaw + PI * 0.5), sin(cur_yaw + PI * 0.5) * _cur_iso_squash)
 			var lunge_off := lunge_dir * (recoil * (3.2 if is_path_vanguard else -1.8))
 			var leg_screen := pos + Vector2(0.0, -drop_y) + lunge_off
 			var z_base := 1.5 if not is_path_vanguard else 0.8
@@ -1382,7 +1454,7 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 			var next_p := grid_to_iso(float(next_c.x) + 0.5, float(next_c.y) + 0.5, 1.0)
 			var delta_p := next_p - rest_pos
 			if delta_p.length() > 0.5:
-				target_eyaw = atan2(delta_p.y / 0.56, delta_p.x)
+				target_eyaw = atan2(delta_p.y / maxf(0.1, _cur_iso_squash), delta_p.x)
 		var cur_eyaw := lerp_angle(float(_enemy_yaws.get(eid, target_eyaw)), target_eyaw, 1.0 - exp(-10.0 * dt))
 		_enemy_yaws[eid] = cur_eyaw
 
@@ -1457,14 +1529,19 @@ func _sync_physical_vfx_buckets() -> void:
 	for bk in _vfx_bucket_nodes.values():
 		(bk as _PhysicalVfxBucket).items.clear()
 
-	# 1. Airborne Dusk-Blossom Sakura Petals (muted plum-rose in cloud shadow -> moonlit blush in light)
+	# 1. Restrained Outer-Valley Dusk-Blossom Petals (strictly skip inside the 6x6 viaduct diamond!)
+	var bc := get_board_origin() + Vector2(0.0, 3.0 * _cur_tile_h)
 	for pt in _petals:
 		var px := float(pt["x"])
 		var py := float(pt["y"])
 		var pz := float(pt["z"])
-		var in_shadow := sample_cloud_shadow(Vector2(px, py)) > 0.5
-		var col := Color("#8F496B") if in_shadow else Color("#E6C0D2")
 		var screen_p := Vector2(px, py - pz * 0.85)
+		var bd := absf(screen_p.x - bc.x) / 116.0 + absf(screen_p.y - bc.y) / maxf(40.0, _cur_tile_h * 3.4)
+		if bd < 1.15:
+			continue
+		var in_shadow := sample_cloud_shadow(Vector2(px, py)) > 0.5
+		var col := Color("#7D425F") if in_shadow else Color("#CCA4B8")
+		col.a = 0.65
 		var bz := int(round(float(phys_depth_z_index(py, pz)) / 20.0)) * 20
 		_push_vfx_bucket(bz, { "screen_pos": screen_p, "color": col, "size": float(pt["sz"]), "shape": 0 })
 
@@ -1504,7 +1581,10 @@ func _draw() -> void:
 	if sim == null:
 		return
 	_draw_board_shadow_and_rails()
+	_draw_viaduct_cutaway_architecture()
+	_draw_southern_waterfall()
 	_draw_slabs_back_to_front()
+	_draw_corner_braziers()
 	if not title_showcase_mode:
 		_draw_live_enemy_path()
 	_draw_boss_telegraph_ground()
@@ -1515,12 +1595,19 @@ func _draw() -> void:
 
 
 func _draw_board_shadow_and_rails() -> void:
-	# Crisp dark shadow cast onto the meadow & river beneath the stone viaduct!
+	# Deep layered chasm drop shadow cast lower-right beneath the suspended citadel viaduct!
+	var deep_off := Vector2(6.0, 4.0)
+	var s_top := grid_to_iso(0.0, 0.0, -SLAB_DEPTH - VIADUCT_HEIGHT - 4.0) + deep_off
+	var s_right := grid_to_iso(6.0, 0.0, -SLAB_DEPTH - VIADUCT_HEIGHT - 4.0) + deep_off
+	var s_bot := grid_to_iso(6.0, 6.0, -SLAB_DEPTH - VIADUCT_HEIGHT - 4.0) + deep_off
+	var s_left := grid_to_iso(0.0, 6.0, -SLAB_DEPTH - VIADUCT_HEIGHT - 4.0) + deep_off
+	draw_colored_polygon(PackedVector2Array([s_top, s_right, s_bot, s_left]), Color(0.02, 0.04, 0.07, 0.42))
+
 	var p_top := grid_to_iso(0.0, 0.0, -SLAB_DEPTH - 5.0)
 	var p_right := grid_to_iso(6.0, 0.0, -SLAB_DEPTH - 5.0)
 	var p_bot := grid_to_iso(6.0, 6.0, -SLAB_DEPTH - 5.0)
 	var p_left := grid_to_iso(0.0, 6.0, -SLAB_DEPTH - 5.0)
-	draw_colored_polygon(PackedVector2Array([p_top, p_right, p_bot, p_left]), Color(0.04, 0.09, 0.11, 0.56))
+	draw_colored_polygon(PackedVector2Array([p_top, p_right, p_bot, p_left]), Color(0.03, 0.06, 0.09, 0.56))
 
 	# Mechanical Brass / Teal Tectonic Rail Tracks spanning the mountain stream
 	for r: int in [0, 1, 3, 4, 5]:
@@ -1530,6 +1617,279 @@ func _draw_board_shadow_and_rails() -> void:
 		var rcol := Color(0.18, 0.92, 0.86, 0.92) if is_hl else Color(0.74, 0.58, 0.28, 0.65)
 		draw_line(ra, rb, Color(0.08, 0.10, 0.14, 0.72), 3.0)
 		draw_line(ra, rb, rcol, 1.5 if is_hl else 1.0)
+
+
+func _draw_viaduct_cutaway_architecture() -> void:
+	# Monumental carved obsidian-and-basalt viaduct piers & Gothic arched alcoves
+	# along front-left (y == 6.0) and front-right (x == 6.0) cliff edges!
+	var m1 := clampf(_current_wave_mood, 0.0, 1.0)
+	var m2 := clampf(_current_wave_mood - 1.0, 0.0, 1.0)
+	var mist_base := Color(0.09, 0.16, 0.20).lerp(Color(0.18, 0.13, 0.11), m1).lerp(Color(0.14, 0.07, 0.16), m2)
+
+	# 1. Front-Left Face (y == 6.0, lit by upper-left key light!)
+	var fl_wall := Color("#171F2C")
+	var fl_ashlar := Color("#232E41")
+	var fl_pier := Color("#1E2838")
+	var fl_pier_hi := Color("#3B4A64")
+	var fl_arch_void := Color("#080C12")
+	var fl_arch_rim := Color("#4B5B78")
+	var fl_mortar := Color("#0C1018")
+	var fl_moss := Color("#1F443A")
+
+	for x in range(Board6x6.SIZE):
+		var tl := grid_to_iso(float(x), 6.0, -SLAB_DEPTH)
+		var tr := grid_to_iso(float(x + 1), 6.0, -SLAB_DEPTH)
+		var bl := tl + Vector2(0.0, VIADUCT_HEIGHT)
+		var br := tr + Vector2(0.0, VIADUCT_HEIGHT)
+		draw_colored_polygon(PackedVector2Array([tl, tr, br, bl]), fl_wall)
+
+		# Ashlar stone block courses (3 staggered masonry layers)
+		for row_i in range(3):
+			var y0 := 3.0 + float(row_i) * 6.0
+			var y1 := y0 + 5.0
+			var ca_l := tl + Vector2(0.0, y0)
+			var ca_r := tr + Vector2(0.0, y0)
+			draw_line(ca_l, ca_r, fl_mortar, 1.0)
+			if row_i % 2 == 0:
+				draw_line(ca_l.lerp(ca_r, 0.08) + Vector2(0.0, 1.0), ca_l.lerp(ca_r, 0.44) + Vector2(0.0, 1.0), fl_ashlar, 1.0)
+				draw_line(ca_l.lerp(ca_r, 0.56) + Vector2(0.0, 1.0), ca_l.lerp(ca_r, 0.90) + Vector2(0.0, 1.0), fl_ashlar, 1.0)
+			else:
+				draw_line(ca_l.lerp(ca_r, 0.25) + Vector2(0.0, 1.0), ca_l.lerp(ca_r, 0.72) + Vector2(0.0, 1.0), fl_ashlar, 1.0)
+			# Subtle moss vein clinging to lower masonry courses
+			if row_i == 2 and (x == 0 or x == 1 or x == 4):
+				draw_line(tl.lerp(tr, 0.18) + Vector2(0.0, y0 + 1.0), tl.lerp(tr, 0.18) + Vector2(0.0, y1 + 3.0), fl_moss, 1.2)
+
+		# Recessed Gothic pointed arched alcove (bays 2 & 3 frame the river aqueduct!)
+		var is_sluice_bay := (x == 2 or x == 3)
+		var u0 := 0.20 if not is_sluice_bay else 0.16
+		var u1 := 0.80 if not is_sluice_bay else 0.84
+		var arch_top_y := 4.5 if not is_sluice_bay else 3.0
+		var arch_spring_y := 10.5
+		var a_l_top := tl.lerp(tr, u0) + Vector2(0.0, arch_spring_y)
+		var a_r_top := tl.lerp(tr, u1) + Vector2(0.0, arch_spring_y)
+		var a_peak := tl.lerp(tr, 0.5) + Vector2(0.0, arch_top_y)
+		var a_l_bot := tl.lerp(tr, u0) + Vector2(0.0, VIADUCT_HEIGHT)
+		var a_r_bot := tl.lerp(tr, u1) + Vector2(0.0, VIADUCT_HEIGHT)
+		draw_colored_polygon(PackedVector2Array([a_l_bot, a_l_top, a_peak, a_r_top, a_r_bot]), fl_arch_void)
+		# Crisp upper-left Gothic arch rim highlight + antique-brass keystone diamond
+		draw_line(a_l_bot, a_l_top, fl_arch_rim.darkened(0.25), 1.0)
+		draw_line(a_l_top, a_peak, fl_arch_rim, 1.0)
+		draw_line(a_peak, a_r_top, fl_arch_rim.darkened(0.18), 1.0)
+		draw_rect(Rect2(floorf(a_peak.x) - 1.0, floorf(a_peak.y) - 1.5, 2.0, 2.0), COL_BRASS if not is_sluice_bay else Color("#E8C97A"))
+		# Tiny recessed warm slit lantern inside alternating side alcoves
+		if not is_sluice_bay and (x == 1 or x == 4):
+			var slit_p := tl.lerp(tr, 0.5) + Vector2(0.0, 12.0)
+			var slit_a := 0.72 if reduce_flashing else (0.72 + 0.18 * sin(_time * 4.2 + float(x)))
+			draw_rect(Rect2(floorf(slit_p.x), floorf(slit_p.y), 1.5, 3.0), Color(0.98, 0.70, 0.24, slit_a))
+
+		# Projecting upper antique-bronze cornice trim beneath slabs
+		draw_line(tl + Vector2(0.0, 1.0), tr + Vector2(0.0, 1.0), COL_BRASS_DARK, 1.8)
+		draw_line(tl, tr, Color(0.84, 0.66, 0.30, 0.58), 1.0)
+
+	# 2. Front-Right Face (x == 6.0, cool shadowed basalt side!)
+	var fr_wall := Color("#0E131D")
+	var fr_ashlar := Color("#161D2B")
+	var fr_pier := Color("#121824")
+	var fr_pier_hi := Color("#263246")
+	var fr_arch_void := Color("#05070B")
+	var fr_arch_rim := Color("#2B384C")
+	var fr_mortar := Color("#070A10")
+	var fr_moss := Color("#14312B")
+
+	for y in range(Board6x6.SIZE - 1, -1, -1):
+		var tl := grid_to_iso(6.0, float(y + 1), -SLAB_DEPTH)
+		var tr := grid_to_iso(6.0, float(y), -SLAB_DEPTH)
+		var bl := tl + Vector2(0.0, VIADUCT_HEIGHT)
+		var br := tr + Vector2(0.0, VIADUCT_HEIGHT)
+		draw_colored_polygon(PackedVector2Array([tl, tr, br, bl]), fr_wall)
+
+		for row_i in range(3):
+			var y0 := 3.0 + float(row_i) * 6.0
+			var y1 := y0 + 5.0
+			var ca_l := tl + Vector2(0.0, y0)
+			var ca_r := tr + Vector2(0.0, y0)
+			draw_line(ca_l, ca_r, fr_mortar, 1.0)
+			draw_line(ca_l.lerp(ca_r, 0.18) + Vector2(0.0, 1.0), ca_l.lerp(ca_r, 0.62) + Vector2(0.0, 1.0), fr_ashlar, 1.0)
+			if row_i == 2 and (y == 1 or y == 4):
+				draw_line(tl.lerp(tr, 0.72) + Vector2(0.0, y0 + 1.0), tl.lerp(tr, 0.72) + Vector2(0.0, y1 + 3.0), fr_moss, 1.2)
+
+		var a_l_top := tl.lerp(tr, 0.22) + Vector2(0.0, 10.5)
+		var a_r_top := tl.lerp(tr, 0.78) + Vector2(0.0, 10.5)
+		var a_peak := tl.lerp(tr, 0.5) + Vector2(0.0, 4.8)
+		var a_l_bot := tl.lerp(tr, 0.22) + Vector2(0.0, VIADUCT_HEIGHT)
+		var a_r_bot := tl.lerp(tr, 0.78) + Vector2(0.0, VIADUCT_HEIGHT)
+		draw_colored_polygon(PackedVector2Array([a_l_bot, a_l_top, a_peak, a_r_top, a_r_bot]), fr_arch_void)
+		draw_line(a_l_top, a_peak, fr_arch_rim, 1.0)
+		draw_line(a_peak, a_r_top, fr_arch_rim.darkened(0.25), 1.0)
+		draw_rect(Rect2(floorf(a_peak.x) - 1.0, floorf(a_peak.y) - 1.5, 2.0, 2.0), COL_BRASS_DARK)
+
+		if y == 2 or y == 4:
+			var slit_p := tl.lerp(tr, 0.5) + Vector2(0.0, 12.0)
+			var slit_a := 0.52 if reduce_flashing else (0.52 + 0.14 * sin(_time * 3.8 + float(y) * 1.4))
+			draw_rect(Rect2(floorf(slit_p.x), floorf(slit_p.y), 1.5, 3.0), Color(0.82, 0.56, 0.22, slit_a))
+
+		draw_line(tl + Vector2(0.0, 1.0), tr + Vector2(0.0, 1.0), Color("#423117"), 1.6)
+
+	# 3. Carved Tapered Buttress Piers along both faces
+	for i in range(Board6x6.SIZE + 1):
+		var pl := grid_to_iso(float(i), 6.0, -SLAB_DEPTH)
+		var pw := 3.0 if i == 6 else 2.2
+		draw_colored_polygon(PackedVector2Array([
+			pl + Vector2(-pw, 0.0),
+			pl + Vector2(pw * 0.6, 0.0),
+			pl + Vector2(pw * 0.4, VIADUCT_HEIGHT),
+			pl + Vector2(-pw * 0.85, VIADUCT_HEIGHT),
+		]), fl_pier)
+		draw_line(pl + Vector2(-pw, 0.0), pl + Vector2(-pw * 0.85, VIADUCT_HEIGHT), fl_pier_hi, 1.0)
+
+		if i < Board6x6.SIZE:
+			var pr := grid_to_iso(6.0, float(i), -SLAB_DEPTH)
+			draw_colored_polygon(PackedVector2Array([
+				pr + Vector2(-1.4, 0.0),
+				pr + Vector2(2.0, 0.0),
+				pr + Vector2(1.6, VIADUCT_HEIGHT),
+				pr + Vector2(-1.2, VIADUCT_HEIGHT),
+			]), fr_pier)
+			draw_line(pr + Vector2(-1.4, 0.0), pr + Vector2(-1.2, VIADUCT_HEIGHT), fr_pier_hi, 1.0)
+
+	# Heavy Reinforced Southern Corner Bastion Pier at (6, 6) with vertical brass strap
+	var corner_p := grid_to_iso(6.0, 6.0, -SLAB_DEPTH)
+	draw_colored_polygon(PackedVector2Array([
+		corner_p + Vector2(-3.2, 0.0),
+		corner_p + Vector2(0.0, 0.0),
+		corner_p + Vector2(0.0, VIADUCT_HEIGHT + 1.0),
+		corner_p + Vector2(-2.6, VIADUCT_HEIGHT + 1.0),
+	]), fl_pier.lightened(0.06))
+	draw_colored_polygon(PackedVector2Array([
+		corner_p + Vector2(0.0, 0.0),
+		corner_p + Vector2(3.2, 0.0),
+		corner_p + Vector2(2.6, VIADUCT_HEIGHT + 1.0),
+		corner_p + Vector2(0.0, VIADUCT_HEIGHT + 1.0),
+	]), fr_pier)
+	draw_line(corner_p, corner_p + Vector2(0.0, VIADUCT_HEIGHT + 1.0), COL_BRASS, 1.0)
+
+	# 4. Soft Atmospheric Twilight Mist Fade along the bottom 6px of both viaduct faces!
+	var l0 := grid_to_iso(0.0, 6.0, -SLAB_DEPTH) + Vector2(0.0, VIADUCT_HEIGHT)
+	var lc := grid_to_iso(6.0, 6.0, -SLAB_DEPTH) + Vector2(0.0, VIADUCT_HEIGHT)
+	var lr := grid_to_iso(6.0, 0.0, -SLAB_DEPTH) + Vector2(0.0, VIADUCT_HEIGHT)
+	for band_i in range(3):
+		var h_up := float(6 - band_i * 2)
+		var alpha := 0.12 + float(band_i) * 0.12
+		var mc := Color(mist_base.r, mist_base.g, mist_base.b, alpha)
+		draw_colored_polygon(PackedVector2Array([l0 + Vector2(0.0, -h_up), lc + Vector2(0.0, -h_up), lc + Vector2(0.0, 1.0), l0 + Vector2(0.0, 1.0)]), mc)
+		draw_colored_polygon(PackedVector2Array([lc + Vector2(0.0, -h_up), lr + Vector2(0.0, -h_up), lr + Vector2(0.0, 1.0), lc + Vector2(0.0, 1.0)]), mc)
+
+
+func _draw_southern_waterfall() -> void:
+	# Crisp pixel-aligned cascading waterfall pouring straight out of the southern river culvert
+	# (centered at fx = 3.05, fy = 6.0 -> aligned dead-center over highland_meadow stream_center_x!)
+	var m1 := clampf(_current_wave_mood, 0.0, 1.0)
+	var m2 := clampf(_current_wave_mood - 1.0, 0.0, 1.0)
+	var lip := grid_to_iso(3.05, 6.0, -SLAB_DEPTH - 6.0)
+	var wx := floorf(lip.x) - 7.0
+	var wy := floorf(lip.y)
+	var ww := 14.0
+	var wh := 24.0
+
+	var col_deep := Color("#164352").lerp(Color("#2D2B38"), m1).lerp(Color("#1A1A36"), m2)
+	var col_mid := Color("#2B7487").lerp(Color("#5C463B"), m1).lerp(Color("#362E5C"), m2)
+	var col_bright := Color("#74C7D1").lerp(Color("#B88E68"), m1).lerp(Color("#7E6AA8"), m2)
+	var col_foam := Color("#C8F4F2").lerp(Color("#E6C8A0"), m1).lerp(Color("#B69EE0"), m2)
+
+	# Recessed dark arched stone culvert spillway + bronze lip framing the waterfall crest
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(wx - 2.0, wy + 2.0),
+		Vector2(wx - 2.0, wy - 2.0),
+		Vector2(wx + ww * 0.5, wy - 5.0),
+		Vector2(wx + ww + 2.0, wy - 2.0),
+		Vector2(wx + ww + 2.0, wy + 2.0),
+	]), Color("#090C12"))
+	draw_rect(Rect2(wx - 1.0, wy - 1.0, ww + 2.0, 2.0), COL_BRASS_DARK)
+	draw_rect(Rect2(wx, wy - 1.0, ww, 1.0), Color("#E8C97A"))
+
+	# Main vertical water curtain base with soft feathered side edges
+	draw_rect(Rect2(wx + 1.0, wy, ww - 2.0, wh), col_deep)
+	draw_rect(Rect2(wx, wy + 1.0, 1.0, wh - 3.0), Color(col_deep.r, col_deep.g, col_deep.b, 0.72))
+	draw_rect(Rect2(wx + ww - 1.0, wy + 1.0, 1.0, wh - 3.0), Color(col_deep.r, col_deep.g, col_deep.b, 0.72))
+	draw_rect(Rect2(wx + 2.0, wy, ww - 4.0, wh), col_mid)
+
+	# Animated downward-scrolling integer-snapped teal/cyan vertical streaks
+	var scroll := 0.0 if reduce_flashing else (_time * 28.0)
+	for sx_i in range(6):
+		var col_x := wx + 1.0 + float(sx_i) * 2.0
+		var speed_mul := 0.85 if (sx_i % 2 == 0) else 1.25
+		var seg_off := fposmod(scroll * speed_mul + float(sx_i) * 5.0, wh)
+		for seg_k in range(2):
+			var sy := floorf(wy + fposmod(seg_off + float(seg_k) * 12.0, wh - 2.0))
+			var sh := minf(6.0, (wy + wh) - sy)
+			if sh > 0.5:
+				var streak_c := col_bright if (sx_i == 2 or sx_i == 3) else col_foam
+				draw_rect(Rect2(col_x, sy, 1.0, sh), Color(streak_c.r, streak_c.g, streak_c.b, 0.78 if (sx_i % 2 == 1) else 0.52))
+
+	# Crisp sunlit mint-white crest rim right over the bronze lip
+	draw_rect(Rect2(wx + 1.0, wy, ww - 2.0, 2.0), col_foam)
+
+	# Rounded churning whitewater foam basin + downstream wake ripples
+	var pool_y := wy + wh
+	var churn := 0.0 if reduce_flashing else sin(_time * 8.0)
+	var pool_pts := PackedVector2Array()
+	for k in range(14):
+		var a := float(k) / 14.0 * TAU
+		pool_pts.append(Vector2(wx + ww * 0.5 + cos(a) * (11.5 + churn * 0.9), pool_y + sin(a) * 4.8))
+	draw_colored_polygon(pool_pts, Color(col_bright.r, col_bright.g, col_bright.b, 0.38))
+	var inner_foam_w := 12.0 + floorf(churn * 2.0)
+	draw_rect(Rect2(floorf(wx + ww * 0.5 - inner_foam_w * 0.5), floorf(pool_y - 3.0), inner_foam_w, 2.0), Color(col_foam.r, col_foam.g, col_foam.b, 0.62))
+	var foam_w := 16.0 + floorf(churn * 2.0)
+	draw_rect(Rect2(floorf(wx + ww * 0.5 - foam_w * 0.5), floorf(pool_y - 1.0), foam_w, 2.5), Color(col_foam.r, col_foam.g, col_foam.b, 0.88))
+	# Spray droplets flanking the plunge pool
+	draw_rect(Rect2(floorf(wx - 2.0), floorf(pool_y + 1.0 + churn * 0.5), 2.0, 1.5), Color(col_foam.r, col_foam.g, col_foam.b, 0.72))
+	draw_rect(Rect2(floorf(wx + ww), floorf(pool_y + 1.5 - churn * 0.5), 2.0, 1.5), Color(col_foam.r, col_foam.g, col_foam.b, 0.72))
+	# Soft downstream river wake chevrons drifting into the mountain stream
+	var wake_off := 0.0 if reduce_flashing else fposmod(_time * 12.0, 6.0)
+	draw_rect(Rect2(floorf(wx + 2.0 - wake_off * 0.25), floorf(pool_y + 4.0 + wake_off * 0.5), 4.0, 1.0), Color(col_bright.r, col_bright.g, col_bright.b, 0.45))
+	draw_rect(Rect2(floorf(wx + ww - 6.0 - wake_off * 0.25), floorf(pool_y + 5.0 + wake_off * 0.5), 4.0, 1.0), Color(col_bright.r, col_bright.g, col_bright.b, 0.40))
+
+	# 3 soft translucent rising pixel mist puffs drifting around the plunge pool
+	for mi in range(3):
+		var mt := (0.32 + float(mi) * 0.25) if reduce_flashing else fposmod(_time * 0.48 + float(mi) * 0.33, 1.0)
+		var mx := floorf(wx + 2.0 + float(mi) * 5.0 + sin(_time * 1.6 + float(mi) * 2.1) * 1.5)
+		var my := floorf(pool_y - 2.0 - mt * 9.0)
+		var ma := sin(mt * PI) * 0.32
+		var msz := 4.0 + floorf(mt * 3.0)
+		draw_rect(Rect2(mx - msz * 0.5, my - 1.5, msz, 3.0), Color(col_foam.r, col_foam.g, col_foam.b, ma))
+
+
+func _draw_corner_braziers() -> void:
+	# 4 sculpted obsidian-and-brass corner sanctuary fire-braziers (warm/cool contrast!)
+	for bi in range(BRAZIER_COORDS.size()):
+		var bc: Vector2 = BRAZIER_COORDS[bi]
+		var bp := grid_to_iso(bc.x, bc.y, FOUNDATION_LIFT + 0.5)
+		var bx := floorf(bp.x)
+		var by := floorf(bp.y)
+
+		# Contact shadow + warm localized firelight halo on stone corner
+		_draw_iso_shadow(Vector2(bx, by + 1.5), 4.5, 2.2, 0.52)
+		var flick := 0.0 if reduce_flashing else sin(_time * 8.4 + float(bi) * 2.1)
+		var halo_r := 9.0 + flick * 1.1
+		var hpts := PackedVector2Array()
+		for k in range(12):
+			var a := float(k) / 12.0 * TAU
+			hpts.append(Vector2(bx + cos(a) * halo_r, by - 4.0 + sin(a) * (halo_r * 0.55)))
+		draw_colored_polygon(hpts, Color(1.0, 0.58, 0.16, 0.16 if reduce_flashing else (0.18 + 0.05 * flick)))
+
+		# Stepped obsidian plinth & riveted brass brazier bowl
+		draw_rect(Rect2(bx - 3.0, by - 1.0, 6.0, 2.0), Color("#111622"))
+		draw_rect(Rect2(bx - 2.0, by - 5.0, 4.0, 4.0), Color("#1E2636"))
+		draw_rect(Rect2(bx - 2.0, by - 5.0, 1.0, 4.0), Color("#46546E"))
+		draw_rect(Rect2(bx - 3.0, by - 6.0, 6.0, 2.0), COL_BRASS_DARK)
+		draw_rect(Rect2(bx - 3.0, by - 6.0, 3.0, 1.0), Color("#E8C97A"))
+
+		# Crisp integer-snapped animated 2px pixel flame tongue
+		var sway := 0.0 if reduce_flashing else floorf(sin(_time * 10.2 + float(bi) * 1.7) * 0.9)
+		var fh := 4.0 if reduce_flashing else (4.0 + (1.0 if sin(_time * 13.5 + float(bi) * 2.9) > 0.25 else 0.0))
+		draw_rect(Rect2(bx - 2.0, by - 8.0, 4.0, 2.0), Color("#FF5A1F"))
+		draw_rect(Rect2(bx - 1.0 + sway, by - 6.0 - fh, 2.0, fh), Color("#FF9E2C"))
+		draw_rect(Rect2(bx - 1.0, by - 8.0, 2.0, 2.0), Color("#FFF2C2"))
 
 
 func _draw_slabs_back_to_front() -> void:
@@ -1573,7 +1933,7 @@ func _draw_single_slab(x: int, y: int, idx: int, in_shift_preview: bool) -> void
 
 	var c := grid_to_iso(float(x) + 0.5, float(y) + 0.5, lift) + offset
 	var hw := TILE_W * 0.48
-	var hh := TILE_H * 0.48
+	var hh := _cur_tile_h * 0.48
 	var pt_n := c + Vector2(0.0, -hh)
 	var pt_e := c + Vector2(hw, 0.0)
 	var pt_s := c + Vector2(0.0, hh)
@@ -1647,8 +2007,14 @@ func _draw_single_slab(x: int, y: int, idx: int, in_shift_preview: bool) -> void
 	draw_colored_polygon(PackedVector2Array([pt_s, pt_e, pt_e + d_vec, pt_s + d_vec]), side_r)
 	if is_raised:
 		var mid_d := Vector2(0.0, 2.5)
-		draw_line(pt_w + mid_d, pt_s + mid_d, Color(0.84, 0.66, 0.28, 0.45), 1.0)
-		draw_line(pt_s + mid_d, pt_e + mid_d, Color(0.62, 0.46, 0.18, 0.38), 1.0)
+		draw_line(pt_w + mid_d, pt_s + mid_d, Color(0.88, 0.70, 0.30, 0.62), 1.0)
+		draw_line(pt_s + mid_d, pt_e + mid_d, Color(0.62, 0.46, 0.18, 0.44), 1.0)
+		# Crisp pedestal chamfer skirt right at the base seam against adjacent recessed [PATH] tiles
+		var base_l_a := pt_w + Vector2(0.0, FOUNDATION_LIFT)
+		var base_s := pt_s + Vector2(0.0, FOUNDATION_LIFT)
+		var base_e := pt_e + Vector2(0.0, FOUNDATION_LIFT)
+		draw_line(base_l_a, base_s, Color(0.05, 0.07, 0.11, 0.85), 1.0)
+		draw_line(base_s, base_e, Color(0.03, 0.04, 0.08, 0.90), 1.0)
 	# Crisp 1px highland moss accent on outer stone rim for organic meadow integration
 	if (x == 0 or y == 5) and heat == 0:
 		draw_line(pt_w + Vector2(2, 1), pt_s + Vector2(-4, -1), COL_MOSS_TRIM, 1.0)
@@ -1656,10 +2022,42 @@ func _draw_single_slab(x: int, y: int, idx: int, in_shift_preview: bool) -> void
 
 	# Top Beveled Diamond Face
 	draw_colored_polygon(PackedVector2Array([pt_n, pt_e, pt_s, pt_w]), top_col)
-	draw_line(pt_w, pt_n, edge_col.lightened(0.24), 1.0)
-	draw_line(pt_n, pt_e, edge_col, 1.0)
-	draw_line(pt_e, pt_s, edge_col.darkened(0.22), 1.0)
-	draw_line(pt_s, pt_w, edge_col.darkened(0.14), 1.0)
+
+	# Distinct [HIGH] bastion vs recessed [PATH] cobblestone trench readability!
+	if is_raised:
+		# Burnished antique-gold upper-left catch edge + corner rivets on elevated [HIGH] pedestals
+		draw_line(pt_w, pt_n, Color("#E8C97A") if heat == 0 else edge_col.lightened(0.28), 1.2)
+		draw_line(pt_n, pt_e, edge_col.lightened(0.16), 1.0)
+		draw_line(pt_e, pt_s, edge_col.darkened(0.24), 1.0)
+		draw_line(pt_s, pt_w, edge_col.darkened(0.12), 1.0)
+		draw_rect(Rect2(floorf(pt_n.x) - 0.5, floorf(pt_n.y) + 1.5, 1.5, 1.5), Color("#E8C97A"))
+	else:
+		# Sunken cobblestone grooves inside [PATH] trench tiles
+		draw_line(pt_w.lerp(pt_n, 0.5), pt_s.lerp(pt_e, 0.5), COL_PATH_GROOVE, 1.0)
+		draw_line(pt_n.lerp(pt_e, 0.5), pt_w.lerp(pt_s, 0.5), COL_PATH_GROOVE, 1.0)
+		draw_line(pt_w.lerp(pt_e, 0.28) + Vector2(0.0, -hh * 0.20), pt_w.lerp(pt_e, 0.52) + Vector2(0.0, -hh * 0.20), COL_PATH_COBBLE, 1.0)
+		draw_line(pt_w.lerp(pt_e, 0.46) + Vector2(0.0, hh * 0.22), pt_w.lerp(pt_e, 0.72) + Vector2(0.0, hh * 0.22), COL_PATH_COBBLE, 1.0)
+		# Crisp hard-edged cast shadow from adjacent elevated [HIGH] bastion slabs (upper-left key light!)
+		var has_high_left := (x > 0 and (sim.board.kinds[Board6x6.to_idx(x - 1, y)] == Board6x6.SlabKind.FOUNDATION or sim.board.kinds[Board6x6.to_idx(x - 1, y)] == Board6x6.SlabKind.ANCHOR_PILLAR))
+		var has_high_up := (y > 0 and (sim.board.kinds[Board6x6.to_idx(x, y - 1)] == Board6x6.SlabKind.FOUNDATION or sim.board.kinds[Board6x6.to_idx(x, y - 1)] == Board6x6.SlabKind.ANCHOR_PILLAR))
+		if has_high_left:
+			draw_colored_polygon(PackedVector2Array([
+				pt_w,
+				pt_n,
+				pt_n.lerp(pt_e, 0.26),
+				pt_w.lerp(pt_s, 0.26),
+			]), Color(0.02, 0.03, 0.06, 0.52))
+		if has_high_up:
+			draw_colored_polygon(PackedVector2Array([
+				pt_n,
+				pt_e,
+				pt_e.lerp(pt_s, 0.28),
+				pt_n.lerp(pt_w, 0.28),
+			]), Color(0.02, 0.03, 0.06, 0.46))
+		draw_line(pt_w, pt_n, edge_col.lightened(0.08), 1.0)
+		draw_line(pt_n, pt_e, edge_col, 1.0)
+		draw_line(pt_e, pt_s, edge_col.darkened(0.28), 1.0)
+		draw_line(pt_s, pt_w, edge_col.darkened(0.20), 1.0)
 
 	# Highlight valid [PATH] Vanguard deployment tiles gently when dragging a [PATH] Legend!
 	if active_card_dragging and not active_card_is_shift_mode and String(active_card_def.get("deploy_slot", "")) == "PATH":
@@ -1874,7 +2272,7 @@ func _draw_shift_destination_ghosts() -> void:
 	var pivot_ctr := get_pivot_handle_pos(hover_pivot.x, hover_pivot.y) if is_pivot else Vector2.ZERO
 	var pulse := 0.78 if (reduce_flashing or reduce_camera_motion) else (0.55 + 0.45 * sin(_time * 9.0))
 	var hw := TILE_W * 0.43
-	var hh := TILE_H * 0.43
+	var hh := _cur_tile_h * 0.43
 
 	for old_k in remap.keys():
 		var from_idx := int(old_k)
@@ -2380,7 +2778,7 @@ func _draw_boss_telegraph_ground() -> void:
 	var bdr_col := Color(0.95, 0.20, 0.25, 0.90) if reduce_flashing else Color(1.0, 0.26, 0.28, 0.65 + 0.35 * pulse)
 	var scroll := 0.0 if reduce_flashing else fposmod(_time * 1.4, 1.0)
 	var hw := TILE_W * 0.46
-	var hh := TILE_H * 0.46
+	var hh := _cur_tile_h * 0.46
 
 	for x in range(Board6x6.SIZE):
 		var idx := Board6x6.to_idx(x, row)
@@ -2574,7 +2972,7 @@ func _draw_muzzle_flashes(canvas: CanvasItem) -> void:
 		var is_path_v := String(tower.get("deploy_slot", tower.get("placement", "HIGH"))) == "PATH"
 		var base_p := cell_center_iso(t_cell, not is_path_v) + _get_cell_shift_offset(t_cell) + Vector2(0.0, -13.0)
 		var yaw := float(_tower_aim_yaws.get(tid, 0.0))
-		var barrel_dir := Vector2(cos(yaw + PI * 0.5), sin(yaw + PI * 0.5) * 0.56)
+		var barrel_dir := Vector2(cos(yaw + PI * 0.5), sin(yaw + PI * 0.5) * _cur_iso_squash)
 		var mp := base_p + barrel_dir * 5.0
 		var mx := floorf(mp.x)
 		var my := floorf(mp.y)
