@@ -504,21 +504,44 @@ func _initialize() -> void:
 				await process_frame
 
 			# Open 360° Collector Inspector on L06 VESPERA!
-			ui.overlays.show_collector_inspector("L06", ui.binder, ui.sim.legend_defs, ui.sim.card_defs)
-			await process_frame
-			var i_foc := vp.gui_get_focus_owner()
-			if i_foc == null:
-				failed += 1
-				push_error("[FAIL] 360° Collector Inspector has NO focused control at %s!" % str(sz))
-			else:
-				print("  [PASS] %s 360° Collector Inspector focused!" % str(sz))
-			for ft_i in range(5):
-				if ui.overlays.find_child("FinishTierBtn%d" % ft_i, true, false) == null:
+			for lang_i in LOCALES:
+				if loc_node != null:
+					loc_node.set_language(lang_i)
+				ui.overlays.show_collector_inspector("L06", ui.binder, ui.sim.legend_defs, ui.sim.card_defs)
+				await process_frame
+				var i_foc := vp.gui_get_focus_owner()
+				if i_foc == null:
 					failed += 1
-					push_error("[FAIL] Missing FinishTierBtn%d in Inspector at %s!" % [ft_i, str(sz)])
-			for hit in _scan_forbidden_strings(ui.overlays, "Inspector[%s]" % str(sz)):
-				failed += 1
-				push_error("[FAIL] " + hit)
+					push_error("[FAIL] 360° Collector Inspector has NO focused control at %s (%s)!" % [str(sz), lang_i])
+				elif lang_i == "VI":
+					print("  [PASS] %s 360° Collector Inspector focused!" % str(sz))
+				for ft_i in range(5):
+					if ui.overlays.find_child("FinishTierBtn%d" % ft_i, true, false) == null:
+						failed += 1
+						push_error("[FAIL] Missing FinishTierBtn%d in Inspector at %s (%s)!" % [ft_i, str(sz), lang_i])
+				var mode_btn := ui.overlays.find_child("InspectorModeBtn", true, false) as Button
+				var flip_btn := ui.overlays.find_child("InspectorFlipBtn", true, false) as Button
+				if mode_btn == null or flip_btn == null:
+					failed += 1
+					push_error("[FAIL] InspectorModeBtn or InspectorFlipBtn missing at %s (%s)!" % [str(sz), lang_i])
+				else:
+					var ferr_i := _check_button_text_fits(flip_btn, "InspectorFlipBtn[%s/%s]" % [str(sz), lang_i])
+					if ferr_i != "":
+						failed += 1
+						push_error("[FAIL] " + ferr_i)
+					# Cycle to mode 1 (2D|3D COMPARE / SO SÁNH 2D|3D — longest label!) and check fit
+					mode_btn.pressed.emit()
+					await process_frame
+					var merr_i := _check_button_text_fits(mode_btn, "InspectorModeBtn(2D3D)[%s/%s]" % [str(sz), lang_i])
+					if merr_i != "":
+						failed += 1
+						push_error("[FAIL] " + merr_i)
+				for hit in _scan_forbidden_strings(ui.overlays, "Inspector[%s/%s]" % [str(sz), lang_i]):
+					failed += 1
+					push_error("[FAIL] " + hit)
+			if loc_node != null:
+				loc_node.set_language("VI")
+				await process_frame
 
 			# Verify Victory End Screen has ZERO dev telemetry jargon & ContinueEndlessButton fits cleanly across all 3 viewports!
 			ui.sim.telemetry["victory"] = true
@@ -653,6 +676,30 @@ func _initialize() -> void:
 					if not bwd_ok or cur_bwd != res_btn or bwd_seen.size() != 13:
 						failed += 1
 						push_error("[FAIL] Pause modal focus_previous ring broken at %s (%s): visited=%d closed=%s!" % [str(sz), lang, bwd_seen.size(), str(cur_bwd == res_btn)])
+					# Row-aware neighbor checks: sliders must NOT override left/right; all row neighbors stay inside overlays!
+					for sl_chk in [bgm_sl, sfx_sl, shk_sl]:
+						if not sl_chk.focus_neighbor_left.is_empty() or not sl_chk.focus_neighbor_right.is_empty():
+							failed += 1
+							push_error("[FAIL] Slider %s must NOT override focus_neighbor_left/right at %s (%s)!" % [sl_chk.name, str(sz), lang])
+					var rst_n := mot_btn.get_node_or_null(mot_btn.focus_neighbor_bottom) as Control
+					var ttl_n := rst_n.get_node_or_null(rst_n.focus_neighbor_right) as Control if rst_n != null else null
+					var row_checks: Array[Control] = [sfx_sl, shk_sl, fls_btn, mot_btn]
+					if rst_n != null:
+						row_checks.append(rst_n)
+					if ttl_n != null:
+						row_checks.append(ttl_n)
+					else:
+						failed += 1
+						push_error("[FAIL] Could not resolve Pause modal rst/ttl row neighbors at %s (%s)!" % [str(sz), lang])
+					for rc in row_checks:
+						var is_sl := rc is HSlider
+						var dirs := ["focus_neighbor_top", "focus_neighbor_bottom"] if is_sl else ["focus_neighbor_top", "focus_neighbor_bottom", "focus_neighbor_left", "focus_neighbor_right"]
+						for dn in dirs:
+							var np: NodePath = rc.get(dn)
+							var tgt_n := rc.get_node_or_null(np) if not np.is_empty() else null
+							if tgt_n == null or not ui.overlays.is_ancestor_of(tgt_n):
+								failed += 1
+								push_error("[FAIL] Pause control %s.%s escapes modal at %s (%s)!" % [rc.name, dn, str(sz), lang])
 
 					# Exercise sliders, SFX_Bus mix preservation, firelight reduce_flashing & accessibility toggles (on EN pass)
 					if lang == "EN":
@@ -692,6 +739,13 @@ func _initialize() -> void:
 							push_error("[FAIL] BoardDiorama.spawn_fire_light reduce_flashing mismatch at %s (norm=%.3f dim=%.3f)!" % [str(sz), fl_norm, fl_dim])
 
 						var s0: float = ui.juice.shake_strength
+						shk_sl.value = 0.05
+						await process_frame
+						var lbl_5pct: String = ui._btn_shake.text
+						var expected_half: String = String(loc_node.t("top_shake_half")) if loc_node != null else "Shk 50%"
+						if lbl_5pct != expected_half:
+							failed += 1
+							push_error("[FAIL] 5%% shake slider showed '%s' instead of '%s' at %s!" % [lbl_5pct, expected_half, str(sz)])
 						shk_sl.value = 0.50
 						var s1: float = ui.juice.shake_strength
 						var en1: bool = ui.juice.shake_enabled
@@ -759,27 +813,169 @@ func _initialize() -> void:
 				{ "id": "L04", "finish_tier": 3, "seal_id": "RESONANT", "serial_tag": "004/006" },
 				{ "id": "L06", "finish_tier": 2, "seal_id": "SWIFT", "serial_tag": "006/006" },
 			]
-			var picked_count: Array[int] = [0]
-			var pick_cb := func(_idx: int): picked_count[0] += 1
+			# Verify top-layer OverlayRevealFX sits above _root_container with MOUSE_FILTER_IGNORE & z_index 200
+			var fx_node := ui.overlays.find_child("OverlayRevealFX", true, false) as Control
+			if fx_node == null or fx_node.z_index != 200 or fx_node.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+				failed += 1
+				push_error("[FAIL] OverlayRevealFX missing or misconfigured!")
+
+			# 4c. Booster propagation + direct gui_input click + mid-flip guard + scale==ONE + post-flip claim!
+			var picked_indices: Array[int] = []
+			var rev_events: Array[Dictionary] = []
+			var pick_cb := func(idx: int): picked_indices.append(idx)
+			var rev_cb := func(pidx: int, ftier: int, gctr: Vector2): rev_events.append({ "idx": pidx, "tier": ftier, "pos": gctr })
 			ui.overlays.booster_picked.connect(pick_cb)
+			ui.overlays.booster_revealed.connect(rev_cb)
+			ui.overlays.setting_reduce_flash = true
+			ui.overlays.setting_reduce_motion = true
 			ui.overlays.show_booster_offer(1, test_pack, ui.sim.card_defs, ui.sim.legend_defs)
 			await process_frame
-			var rev_all_btn := ui.overlays.find_child("RevealAllButton", true, false) as Button
-			if rev_all_btn == null:
+			var cw0_rm := ui.overlays.find_child("BoosterCard_0", true, false) as CardWidget
+			if cw0_rm == null or not cw0_rm.reduce_flashing or not cw0_rm.reduce_camera_motion:
 				failed += 1
-				push_error("[FAIL] RevealAllButton missing from Booster overlay at %s!" % str(sz))
+				push_error("[FAIL] OverlaysUI did not propagate reduce_flashing & reduce_camera_motion to BoosterCard_0!")
+			elif cw0_rm.mouse_default_cursor_shape != Control.CURSOR_POINTING_HAND:
+				failed += 1
+				push_error("[FAIL] BoosterCard_0 should show CURSOR_POINTING_HAND!")
 			else:
-				rev_all_btn.pressed.emit()
-				await process_frame
-				rev_all_btn.pressed.emit()
-				await process_frame
-				if picked_count[0] != 0:
+				var mb_rm := InputEventMouseButton.new()
+				mb_rm.button_index = MOUSE_BUTTON_LEFT
+				mb_rm.pressed = true
+				cw0_rm.gui_input.emit(mb_rm)
+				var rm_t0 := Time.get_ticks_usec()
+				while Time.get_ticks_usec() - rm_t0 < 220_000:
+					await process_frame
+				if cw0_rm.show_card_back or cw0_rm.scale != Vector2.ONE or rev_events.size() != 1:
 					failed += 1
-					push_error("[FAIL] RevealAllButton must NEVER emit booster_picked (got %d)!" % picked_count[0])
+					push_error("[FAIL] Reduce-motion BoosterCard_0 flip bad (back=%s scale=%s rev=%d)!" % [str(cw0_rm.show_card_back), str(cw0_rm.scale), rev_events.size()])
+
+			# Standard 2-phase flip test (reduce_motion = false): double-click mid-flip blocked, exact Vector2.ONE after flip, claim works after!
+			picked_indices.clear()
+			rev_events.clear()
+			ui.overlays.setting_reduce_flash = false
+			ui.overlays.setting_reduce_motion = false
+			ui.overlays.show_booster_offer(1, test_pack, ui.sim.card_defs, ui.sim.legend_defs)
+			await process_frame
+			var cw0 := ui.overlays.find_child("BoosterCard_0", true, false) as CardWidget
+			var btn0 := ui.overlays.find_child("BoosterActionBtn_0", true, false) as Button
+			if cw0 == null or btn0 == null:
+				failed += 1
+				push_error("[FAIL] BoosterCard_0 or BoosterActionBtn_0 missing!")
+			else:
+				var mb := InputEventMouseButton.new()
+				mb.button_index = MOUSE_BUTTON_LEFT
+				mb.pressed = true
+				cw0.gui_input.emit(mb)
+				# Immediately try double-clicking card AND pressing action button while mid-flip!
+				cw0.gui_input.emit(mb)
+				btn0.pressed.emit()
+				if not picked_indices.is_empty():
+					failed += 1
+					push_error("[FAIL] Mid-flip double-click/claim prematurely emitted booster_picked: %s" % str(picked_indices))
+				var flip_t0 := Time.get_ticks_usec()
+				while Time.get_ticks_usec() - flip_t0 < 400_000:
+					await process_frame
+				if cw0.show_card_back or not cw0.scale.is_equal_approx(Vector2.ONE) or rev_events.size() != 1:
+					failed += 1
+					push_error("[FAIL] BoosterCard_0 2-phase flip bad (back=%s scale=%s rev=%d)!" % [str(cw0.show_card_back), str(cw0.scale), rev_events.size()])
+				btn0.pressed.emit()
+				await process_frame
+				if picked_indices.size() != 1 or picked_indices[0] != 0:
+					failed += 1
+					push_error("[FAIL] Clicking BoosterActionBtn_0 after reveal must emit booster_picked(0), got %s!" % str(picked_indices))
+				# Verify RevealAllButton on remaining fresh pack is idempotent (0 claims!)
+				picked_indices.clear()
+				rev_events.clear()
+				ui.overlays.show_booster_offer(1, test_pack, ui.sim.card_defs, ui.sim.legend_defs)
+				await process_frame
+				var rev_all_btn := ui.overlays.find_child("RevealAllButton", true, false) as Button
+				if rev_all_btn == null:
+					failed += 1
+					push_error("[FAIL] RevealAllButton missing from Booster overlay at %s!" % str(sz))
 				else:
-					print("  [PASS] %s Booster RevealAllButton idempotent (0 accidental claims) OK!" % str(sz))
+					rev_all_btn.pressed.emit()
+					var all_t0 := Time.get_ticks_usec()
+					while Time.get_ticks_usec() - all_t0 < 400_000:
+						await process_frame
+					rev_all_btn.pressed.emit()
+					await process_frame
+					if not picked_indices.is_empty():
+						failed += 1
+						push_error("[FAIL] RevealAllButton must NEVER emit booster_picked (got %s)!" % str(picked_indices))
+					else:
+						print("  [PASS] %s Booster Flip (gui_input, mid-flip guard, scale==ONE, reduce_motion, RevealAll, OverlayRevealFX) OK!" % str(sz))
 			ui.overlays.booster_picked.disconnect(pick_cb)
+			ui.overlays.booster_revealed.disconnect(rev_cb)
 			ui.overlays.hide_overlay()
+
+			# 4d. Non-destructive MainGame._load_user_prefs() test: EN startup with sim==null, legacy migration, v999 lock!
+			var orig_sim = ui.sim
+			var orig_settings: SettingsStore = ui.settings
+			var orig_prefs_path: String = ui.binder.prefs_path
+			var tmp_en := "user://_test_t4_en_settings.json"
+			var tmp_missing := "user://_test_t4_missing_settings.json"
+			var tmp_legacy := "user://_test_t4_legacy_prefs.json"
+			var tmp_v999 := "user://_test_t4_v999_settings.json"
+			var cleanup_paths := [tmp_en, tmp_missing, tmp_legacy, tmp_v999]
+			for cp in cleanup_paths:
+				BinderStore.remove_save_files(cp)
+
+			# (a) Saved lang == "EN" while ui.sim == null must NOT crash!
+			var st_en := SettingsStore.new(tmp_en)
+			st_en.lang = "EN"
+			st_en.bgm_volume = 0.40
+			st_en.shake_strength = 0.55
+			st_en.reduce_camera_motion = true
+			st_en.save_to_disk()
+			if loc_node != null:
+				loc_node.set_language("VI")
+			ui.sim = null
+			ui.settings = SettingsStore.new(tmp_en)
+			ui._load_user_prefs()
+			if loc_node == null or String(loc_node.lang) != "EN" or not is_equal_approx(ui.juice.shake_strength, 0.55) or not ui.juice.reduce_camera_motion:
+				failed += 1
+				push_error("[FAIL] _load_user_prefs() EN startup (sim==null) mismatch!")
+			ui.sim = orig_sim
+
+			# (b) Legacy prefs migration when settings file is NOT_FOUND
+			var leg_store := BinderStore.new("user://_test_t4_unused_binder.json", "user://_test_t4_unused_autosave.json", tmp_legacy)
+			leg_store.save_prefs({ "lang": "EN", "bgm_slider": 0.35, "sfx_slider": 0.60, "muted": false, "shake_enabled": true, "shake_strength": 0.45, "reduce_flashing": true, "slowmo_setting": 1 })
+			ui.binder.prefs_path = tmp_legacy
+			ui.settings = SettingsStore.new(tmp_missing)
+			ui.settings.save_locked_future_version = false
+			if loc_node != null:
+				loc_node.set_language("VI")
+			ui._load_user_prefs()
+			var leg_ok: bool = (is_equal_approx(ui.settings.bgm_volume, 0.35) and is_equal_approx(ui.settings.sfx_volume, 0.60) and is_equal_approx(ui.settings.shake_strength, 0.45) and ui.settings.reduce_flashing and ui.settings.slowmo_mode == 1)
+			if not leg_ok:
+				failed += 1
+				push_error("[FAIL] _load_user_prefs() legacy migration failed!")
+
+			# (c) Future v999 settings file must lock save & MUST NOT fall back to legacy prefs!
+			var vf := FileAccess.open(tmp_v999, FileAccess.WRITE)
+			if vf != null:
+				vf.store_string("{\"version\":999,\"lang\":\"VI\"}")
+				vf.close()
+			ui.settings = SettingsStore.new(tmp_v999)
+			ui._load_user_prefs()
+			var v999_ok: bool = (ui.settings.save_locked_future_version and not ui.settings.save_to_disk() and not is_equal_approx(ui.settings.bgm_volume, 0.35))
+			if not ui.settings.save_locked_future_version or ui.settings.save_to_disk():
+				failed += 1
+				push_error("[FAIL] _load_user_prefs() v999 future-version lock failed!")
+			elif is_equal_approx(ui.settings.bgm_volume, 0.35):
+				failed += 1
+				push_error("[FAIL] _load_user_prefs() must NOT migrate legacy prefs when SettingsStore hit FUTURE_VERSION!")
+			elif leg_ok and v999_ok:
+				print("  [PASS] _load_user_prefs() EN(sim=null), Legacy Migration & v999 Lock OK!")
+
+			# Restore original state & delete all temp files
+			ui.sim = orig_sim
+			ui.settings = orig_settings
+			ui.binder.prefs_path = orig_prefs_path
+			for cp in cleanup_paths:
+				BinderStore.remove_save_files(cp)
+			BinderStore.remove_save_files("user://_test_t4_unused_binder.json")
+			BinderStore.remove_save_files("user://_test_t4_unused_autosave.json")
 
 		# Restore defaults before next viewport size
 		if loc_node != null:

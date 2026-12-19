@@ -28,7 +28,6 @@ signal mute_toggle_requested()
 signal xray_toggle_requested()
 signal bgm_volume_changed(value: float)
 signal sfx_volume_changed(value: float)
-signal shake_strength_cycle_requested()
 signal shake_strength_changed(value: float)
 signal reduce_flash_toggle_requested()
 signal reduce_motion_toggle_requested()
@@ -63,7 +62,97 @@ var _return_screen_after_help: int = ScreenId.TITLE
 var _return_screen_after_binder: int = ScreenId.TITLE
 var _backdrop: ColorRect
 var _root_container: Control
+var _reveal_fx: _OverlayRevealFX
 var _last_binder_ref: BinderStore = null
+
+
+class _OverlayRevealFX extends Control:
+	var owner_ov: OverlaysUI = null
+	var _bursts: Array[Dictionary] = []
+	var _last_tick_usec: int = 0
+
+	func _ready() -> void:
+		_last_tick_usec = Time.get_ticks_usec()
+
+	func clear_fx() -> void:
+		_bursts.clear()
+		queue_redraw()
+
+	func spawn_fx(global_pos: Vector2, color: Color, high_tier: bool, flash_allowed: bool) -> void:
+		var local_pos := get_global_transform().affine_inverse() * global_pos if is_inside_tree() else global_pos
+		var spark_count := 18 if high_tier else 10
+		var sparks: Array[Dictionary] = []
+		for i in range(spark_count):
+			var ang := (TAU * float(i) / float(spark_count)) + randf_range(-0.16, 0.16)
+			var spd := randf_range(120.0, 265.0) if high_tier else randf_range(80.0, 175.0)
+			sparks.append({
+				"vel": Vector2(cos(ang), sin(ang)) * spd,
+				"size": randf_range(4.5, 8.5) if high_tier else randf_range(3.2, 5.8),
+			})
+		_bursts.append({
+			"pos": local_pos,
+			"color": color,
+			"high_tier": high_tier,
+			"flash_allowed": flash_allowed,
+			"age": 0.0,
+			"dur": 0.52 if high_tier else 0.38,
+			"sparks": sparks,
+		})
+		_last_tick_usec = Time.get_ticks_usec()
+		queue_redraw()
+
+	func _process(_delta: float) -> void:
+		var now_usec := Time.get_ticks_usec()
+		if _last_tick_usec == 0:
+			_last_tick_usec = now_usec
+		var dt := clampf(float(now_usec - _last_tick_usec) / 1_000_000.0, 0.0, 0.1)
+		_last_tick_usec = now_usec
+		if _bursts.is_empty():
+			return
+		var kept: Array[Dictionary] = []
+		for b in _bursts:
+			var next_age := float(b["age"]) + dt
+			if next_age < float(b["dur"]):
+				b["age"] = next_age
+				kept.append(b)
+		_bursts = kept
+		queue_redraw()
+
+	func _draw() -> void:
+		var reduce_flash := (owner_ov != null and owner_ov.setting_reduce_flash)
+		var alpha_cap := 0.35 if reduce_flash else 1.0
+		for b in _bursts:
+			var p: Vector2 = b["pos"]
+			var col: Color = b["color"]
+			var high_tier := bool(b["high_tier"])
+			var flash_ok := bool(b["flash_allowed"]) and not reduce_flash
+			var t := clampf(float(b["age"]) / maxf(0.01, float(b["dur"])), 0.0, 1.0)
+			var ease_out := 1.0 - pow(1.0 - t, 3.0)
+			var fade := (1.0 - t) * (1.0 - t)
+			# Expanding shockwave ring above the revealed card
+			var radius := lerpf(28.0, 152.0 if high_tier else 110.0, ease_out)
+			var ring_a := minf(alpha_cap, fade * (0.90 if high_tier else 0.72))
+			draw_arc(p, radius, 0.0, TAU, 40, Color(col.r, col.g, col.b, ring_a), lerpf(4.5, 1.0, t), true)
+			# Brief un-capped inner flash only when flash gate allows and Reduce Flash is OFF
+			if flash_ok and t < 0.24:
+				var f_a := (1.0 - t / 0.24) * (0.50 if high_tier else 0.30)
+				draw_circle(p, lerpf(16.0, 72.0 if high_tier else 52.0, t / 0.24), Color(1.0, 0.96, 0.85, f_a))
+			# Crisp diamond sparks radiating outward
+			var sparks: Array = b["sparks"]
+			for sp_var in sparks:
+				var sp: Dictionary = sp_var
+				var vel: Vector2 = sp["vel"]
+				var sz := float(sp["size"]) * (1.0 - t * 0.55)
+				var sp_pos := p + vel * (ease_out * 0.55)
+				var sp_a := minf(alpha_cap, fade * 0.95)
+				var sp_col := Color(col.r, col.g, col.b, sp_a)
+				var pts := PackedVector2Array([
+					sp_pos + Vector2(0.0, -sz),
+					sp_pos + Vector2(sz * 0.65, 0.0),
+					sp_pos + Vector2(0.0, sz),
+					sp_pos + Vector2(-sz * 0.65, 0.0),
+				])
+				draw_colored_polygon(pts, sp_col)
 var _last_legend_defs: Dictionary = {}
 var _last_card_defs: Dictionary = {}
 var _last_inspector_legend_id: String = ""
@@ -145,6 +234,19 @@ func _ready() -> void:
 	_root_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root_container)
 
+	_reveal_fx = _OverlayRevealFX.new()
+	_reveal_fx.name = "OverlayRevealFX"
+	_reveal_fx.owner_ov = self
+	_reveal_fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_reveal_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reveal_fx.z_index = 200
+	add_child(_reveal_fx)
+
+
+func spawn_reveal_fx(global_pos: Vector2, color: Color, high_tier: bool, flash_allowed: bool) -> void:
+	if _reveal_fx != null:
+		_reveal_fx.spawn_fx(global_pos, color, high_tier, flash_allowed)
+
 
 func hide_overlay() -> void:
 	current_screen = ScreenId.NONE
@@ -162,6 +264,8 @@ func _clear_root() -> void:
 	_pause_shake_pct = null
 	_pause_flash_btn = null
 	_pause_motion_btn = null
+	if _reveal_fx != null:
+		_reveal_fx.clear_fx()
 	for ch in _root_container.get_children():
 		ch.queue_free()
 
@@ -280,7 +384,7 @@ func _create_centered_modal(min_sz: Vector2, border_col: Color = ShiftwardTheme.
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = min_sz
 	var tint := Color(1.06, 0.89, 0.89, 1.0) if border_col == ShiftwardTheme.COL_DANGER else Color.WHITE
-	panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_modal_panel(pad, tint, 52.0))
+	panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_modal_panel(pad, tint, 40.0))
 	center.add_child(panel)
 
 	var vb := VBoxContainer.new()
@@ -324,7 +428,7 @@ func show_title_screen() -> void:
 
 	var top_pill := PanelContainer.new()
 	top_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	top_pill.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.05, 0.06, 0.09, 0.92), ShiftwardTheme.COL_BRASS, 6, 8, false, 20.0))
+	top_pill.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.96, 0.97, 1.0, 0.96), 14.0, 6.0))
 	var tp_lbl := Label.new()
 	tp_lbl.text = Loc.t("title_pill_top")
 	tp_lbl.add_theme_color_override("font_color", ShiftwardTheme.COL_GOLD_BRIGHT)
@@ -371,7 +475,7 @@ func show_title_screen() -> void:
 	bot_row.add_child(xray_preview_btn)
 
 	var badge_pill := PanelContainer.new()
-	badge_pill.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.05, 0.06, 0.09, 0.90), ShiftwardTheme.COL_BRASS_DIM, 6, 8, false, 20.0))
+	badge_pill.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.94, 0.95, 0.98, 0.94), 14.0, 6.0))
 	var badge := Label.new()
 	badge.text = Loc.t("title_badge_bot")
 	badge.add_theme_color_override("font_color", Color("#D8CCB2"))
@@ -385,7 +489,7 @@ func show_title_screen() -> void:
 
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(404, 0)
-	card.add_theme_stylebox_override("panel", ShiftwardTheme.make_modal_panel(18, Color.WHITE, 52.0))
+	card.add_theme_stylebox_override("panel", ShiftwardTheme.make_modal_panel(18, Color.WHITE, 40.0))
 	right_center.add_child(card)
 
 	var vb := VBoxContainer.new()
@@ -397,7 +501,7 @@ func show_title_screen() -> void:
 		var crest_rect := TextureRect.new()
 		crest_rect.name = "TitleCrestIcon"
 		crest_rect.texture = crest_tex
-		crest_rect.custom_minimum_size = Vector2(240, 42)
+		crest_rect.custom_minimum_size = Vector2(220, 34)
 		crest_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		crest_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		crest_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -417,7 +521,7 @@ func show_title_screen() -> void:
 	title.add_theme_color_override("font_color", Color("#F0D484"))
 	title.add_theme_color_override("font_shadow_color", Color(0.02, 0.02, 0.04, 0.85))
 	title.add_theme_constant_override("shadow_offset_y", 2)
-	title.add_theme_font_size_override("font_size", 38)
+	title.add_theme_font_size_override("font_size", 36)
 	title.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
 	vb.add_child(title)
 
@@ -456,15 +560,18 @@ func show_title_screen() -> void:
 	var haz_btns: Array[Button] = []
 	for h_i in range(4):
 		var is_sel := (selected_hazard_level == h_i)
-		var hb := _make_cta(
-			Loc.t("haz_%d" % h_i),
-			ShiftwardTheme.COL_AMBER if is_sel else Color("#141923"),
-			ShiftwardTheme.COL_AMBER_LIGHT if is_sel else ShiftwardTheme.COL_BRASS_DIM,
-			ShiftwardTheme.COL_OBSIDIAN_INK if is_sel else Color("#D8CCB2"),
-			Vector2(64 if h_i == 0 else 44, 30),
-			false,
-			true
-		)
+		var hb := Button.new()
+		hb.text = Loc.t("haz_%d" % h_i)
+		hb.custom_minimum_size = Vector2(64 if h_i == 0 else 44, 30)
+		hb.focus_mode = Control.FOCUS_ALL
+		var hb_styles := ShiftwardTheme.make_compact_metal_chip_styles(is_sel)
+		for sk in hb_styles.keys():
+			hb.add_theme_stylebox_override(sk, hb_styles[sk])
+		var hb_tc := ShiftwardTheme.COL_OBSIDIAN_INK if is_sel else Color("#E8DEC8")
+		hb.add_theme_color_override("font_color", hb_tc)
+		hb.add_theme_color_override("font_hover_color", ShiftwardTheme.COL_OBSIDIAN_INK if is_sel else ShiftwardTheme.COL_AMBER_LIGHT)
+		hb.add_theme_color_override("font_focus_color", ShiftwardTheme.COL_OBSIDIAN_INK if is_sel else ShiftwardTheme.COL_AMBER_LIGHT)
+		hb.add_theme_color_override("font_pressed_color", hb_tc)
 		hb.name = "HazardBtn%d" % h_i
 		hb.tooltip_text = Loc.t("haz_tip_%d" % h_i)
 		hb.add_theme_font_size_override("font_size", 11)
@@ -474,18 +581,13 @@ func show_title_screen() -> void:
 			selected_hazard_level = cap_h
 			for bi in range(haz_btns.size()):
 				var sel := (bi == selected_hazard_level)
-				var st_map := ShiftwardTheme.make_cta_button_styles(
-					ShiftwardTheme.COL_AMBER if sel else Color("#141923"),
-					ShiftwardTheme.COL_AMBER_LIGHT if sel else ShiftwardTheme.COL_BRASS_DIM,
-					false,
-					true
-				)
+				var st_map := ShiftwardTheme.make_compact_metal_chip_styles(sel)
 				for sk in st_map.keys():
 					haz_btns[bi].add_theme_stylebox_override(sk, st_map[sk])
-				var tc := ShiftwardTheme.COL_OBSIDIAN_INK if sel else Color("#D8CCB2")
+				var tc := ShiftwardTheme.COL_OBSIDIAN_INK if sel else Color("#E8DEC8")
 				haz_btns[bi].add_theme_color_override("font_color", tc)
-				haz_btns[bi].add_theme_color_override("font_hover_color", tc)
-				haz_btns[bi].add_theme_color_override("font_focus_color", tc)
+				haz_btns[bi].add_theme_color_override("font_hover_color", ShiftwardTheme.COL_OBSIDIAN_INK if sel else ShiftwardTheme.COL_AMBER_LIGHT)
+				haz_btns[bi].add_theme_color_override("font_focus_color", ShiftwardTheme.COL_OBSIDIAN_INK if sel else ShiftwardTheme.COL_AMBER_LIGHT)
 				haz_btns[bi].add_theme_color_override("font_pressed_color", tc)
 			hazard_selected.emit(cap_h)
 		)
@@ -603,7 +705,7 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 		slot_panel.custom_minimum_size = Vector2(248, 366)
 		var bcol := Color("#FFE28A") if is_h else (ShiftwardTheme.COL_GOLD_BRIGHT if fin >= 3 else ShiftwardTheme.COL_BRASS_DIM)
 		var sbg := Color("#1F180D") if is_h else (Color("#161926") if fin >= 3 else Color("#121722"))
-		slot_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(sbg, bcol, 8, 12, true, 34.0))
+		slot_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(sbg, bcol, 8, 12, true))
 		hbox.add_child(slot_panel)
 
 		var cvb := VBoxContainer.new()
@@ -612,10 +714,12 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 		slot_panel.add_child(cvb)
 
 		var cw := CardWidget.new()
+		cw.name = "BoosterCard_%d" % i
 		cw.custom_minimum_size = Vector2(166, 236)
 		cw.size = Vector2(166, 236)
 		cw.showcase_mode = true
 		cw.show_card_back = true # Sealed foil pack until player clicks to tear open!
+		cw.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		cw.reduce_flashing = setting_reduce_flash
 		cw.reduce_camera_motion = setting_reduce_motion
 		cw.setup(8000 + i, cdef, entry, ldef)
@@ -635,6 +739,7 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 		cvb.add_child(meta_lbl)
 
 		var action_btn := _make_cta(Loc.t("pack_sealed_tap").replace("\n", " "), Color("#151A26"), ShiftwardTheme.COL_BRASS, Color("#EFE6D5"), Vector2(214, 36))
+		action_btn.name = "BoosterActionBtn_%d" % i
 		if first_focus == null:
 			first_focus = action_btn
 		cvb.add_child(action_btn)
@@ -819,7 +924,7 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 
 	if _binder_tab == 1:
 		var c_bar := PanelContainer.new()
-		c_bar.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#10151F"), ShiftwardTheme.COL_BRASS, 6, 8, false, 20.0))
+		c_bar.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.98, 0.97, 0.94, 0.98), 16.0, 7.0))
 		var top_haz := int(binder.career.get("highest_hazard", -1))
 		var top_haz_str := Loc.t("haz_%d" % clampi(top_haz, 0, 3)) if top_haz >= 0 else Loc.t("career_haz_none")
 		var c_lbl := Label.new()
@@ -853,7 +958,7 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 			m_card.custom_minimum_size = Vector2(490, 62)
 			var m_bg := Color("#1E180F") if is_done else Color("#111722")
 			var m_bd := Color("#FFE28A") if is_done else ShiftwardTheme.COL_BRASS_DIM
-			m_card.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(m_bg, m_bd, 6, 8, false, 24.0))
+			m_card.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(m_bg, m_bd, 6, 10, false))
 
 			var mvb := VBoxContainer.new()
 			mvb.add_theme_constant_override("separation", 2)
@@ -924,7 +1029,7 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 		var cell := PanelContainer.new()
 		cell.custom_minimum_size = Vector2(154, 240)
 		var bcol := Color("#FFE28A") if best_fin == 4 else (ShiftwardTheme.COL_BRASS if owned else ShiftwardTheme.COL_SLATE_BORDER)
-		cell.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121622"), bcol, 6, 8, true, 30.0))
+		cell.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121622"), bcol, 6, 10, true))
 		grid.add_child(cell)
 
 		var cvb := VBoxContainer.new()
@@ -1022,7 +1127,8 @@ func show_collector_inspector(legend_id: String, binder: BinderStore, legend_def
 	var ctrl_row := HBoxContainer.new()
 	ctrl_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	ctrl_row.add_theme_constant_override("separation", 8)
-	var flip_btn := _make_cta(Loc.t("btn_flip_card"), Color("#151A26"), ShiftwardTheme.COL_BRASS, ShiftwardTheme.COL_GOLD_BRIGHT, Vector2(148, 32), false, true)
+	var flip_btn := _make_cta(Loc.t("btn_flip_card"), Color("#151A26"), ShiftwardTheme.COL_BRASS, ShiftwardTheme.COL_GOLD_BRIGHT, Vector2(168, 32), false, true)
+	flip_btn.name = "InspectorFlipBtn"
 	flip_btn.add_theme_font_size_override("font_size", 11)
 	flip_btn.pressed.connect(func(): big_card.show_card_back = not big_card.show_card_back)
 	ctrl_row.add_child(flip_btn)
@@ -1030,7 +1136,8 @@ func show_collector_inspector(legend_id: String, binder: BinderStore, legend_def
 	var clay_lbl := Loc.t("mode_clay_sculpt")
 	var mode_names := ["3D HOLO", Loc.t("insp_compare_2d3d"), clay_lbl]
 	var mode_prefix := Loc.t("insp_mode_prefix")
-	var mode_btn := _make_cta(mode_prefix + mode_names[0], Color("#151A26"), ShiftwardTheme.COL_BRASS_DIM, Color("#EFE6D5"), Vector2(148, 32), false, true)
+	var mode_btn := _make_cta(mode_prefix + mode_names[0], Color("#151A26"), ShiftwardTheme.COL_BRASS_DIM, Color("#EFE6D5"), Vector2(168, 32), false, true)
+	mode_btn.name = "InspectorModeBtn"
 	mode_btn.add_theme_font_size_override("font_size", 11)
 	mode_btn.pressed.connect(func():
 		var next_m := (big_card.debug_mode + 1) % 3
@@ -1493,7 +1600,7 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 	for p in pillars:
 		var box := PanelContainer.new()
 		box.custom_minimum_size = Vector2(246, 260)
-		box.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121722"), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true, 32.0))
+		box.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121722"), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true))
 		var bvb := VBoxContainer.new()
 		bvb.add_theme_constant_override("separation", 6)
 		box.add_child(bvb)
@@ -1524,7 +1631,7 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 		cols.add_child(box)
 
 	var hk_panel := PanelContainer.new()
-	hk_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#0C1018"), ShiftwardTheme.COL_BRASS_DIM, 6, 8, false, 24.0))
+	hk_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#0C1018"), ShiftwardTheme.COL_BRASS_DIM, 6, 10, false))
 	var hk_vb := VBoxContainer.new()
 	hk_vb.add_theme_constant_override("separation", 2)
 	hk_panel.add_child(hk_vb)
@@ -1599,7 +1706,7 @@ func show_relic_offer(relic_ids: Array[String], relic_defs: Dictionary) -> void:
 		var rcol := Color(String(rdef.get("color", "#E8C97A")))
 		var panel := PanelContainer.new()
 		panel.custom_minimum_size = Vector2(220, 276)
-		panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121722"), ShiftwardTheme.COL_BRASS, 7, 14, true, 34.0))
+		panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121722"), ShiftwardTheme.COL_BRASS, 7, 14, true))
 
 		var rvb := VBoxContainer.new()
 		rvb.add_theme_constant_override("separation", 8)
@@ -1679,7 +1786,7 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 	# Permanent 24K Gold Heirloom Engraving Bar on Wave 5 Victory!
 	if victory and not mvp_candidates.is_empty():
 		var h_panel := PanelContainer.new()
-		h_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#1C160C"), Color("#FFE28A"), 7, 12, true, 34.0))
+		h_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#1C160C"), Color("#FFE28A"), 7, 12, true))
 		var hvb := VBoxContainer.new()
 		hvb.add_theme_constant_override("separation", 8)
 		h_panel.add_child(hvb)

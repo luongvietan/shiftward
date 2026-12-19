@@ -409,7 +409,7 @@ const STRINGS: Dictionary = {
 		"EN": "Drop a card onto its matching Shift rail (Row <> or 2x2 Pivot; VESPERA fits ANY) mid-wave. Sliding slabs drag pinned foes alongside your Vanguards into Overclock killzones.",
 		"VI": "Kéo thẻ vào Ray Trượt tương ứng (Ray Hàng <> hoặc Xoay 2x2; riêng VESPERA trượt tự do) ngay giữa trận. Khi hàng đá trượt, Tiên Phong kéo theo nhóm quái đang ghìm vào vùng Quá Tải.",
 	},
-	"htp_p3_title": { "EN": "3. OVERCLOCK x3–6 & 24K HEIRLOOM", "VI": "3. QUÁ TẢI x3–6 & DI SẢN 24K" },
+	"htp_p3_title": { "EN": "3. OVERCLOCK ×3–6 & 24K HEIRLOOM", "VI": "3. QUÁ TẢI ×3–6 & DI SẢN 24K" },
 	"htp_p3_body": {
 		"EN": "Shift 3 different Elements into a Line or L-Triad (AETHER VESPERA = Wildcard) for Overclock ×3.0–6.0 and Ultimate Cut-In. Clear Wave 5 to engrave a 24K Gold Heirloom.",
 		"VI": "Trượt ghép cụm 3 Huyền Thoại khác Hệ (AETHER VESPERA là hệ vạn năng) để kích Quá Tải ×3.0–6.0 và Cut-In Tuyệt Kỹ. Thắng Đợt 5 để khắc vĩnh viễn Thẻ Di Sản Vàng 24K.",

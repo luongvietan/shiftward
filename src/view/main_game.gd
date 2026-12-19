@@ -171,7 +171,7 @@ class _ScreenTacticalOverlay extends Node2D:
 		if dio.xray_slices_enabled and not hide_for_title:
 			var loc_x := get_node_or_null("/root/Loc") if is_inside_tree() else null
 			var xtxt := String(loc_x.t("xray_banner")) if loc_x != null else "X-RAY LAYER VIEW (2.15×)  [PRESS V TO EXIT]"
-			_draw_pill(Vector2(cx, vp_h - 210.0), xtxt, Color(0.06, 0.16, 0.20, 0.94), COL_TEAL, 12, COL_TEAL)
+			_draw_pill(Vector2(cx, vp_h - 210.0), xtxt, Color(0.05, 0.11, 0.14, 0.95), Color("#A8F2E8"), 12, ShiftwardTheme.COL_BRASS)
 
 		if hide_for_title:
 			return
@@ -191,11 +191,11 @@ class _ScreenTacticalOverlay extends Node2D:
 			if valid:
 				if bool(dio.shift_preview.get("will_overclock", false)):
 					var oc_txt := String(loc_p.tf("call_overclock_ready", [float(dio.shift_preview.get("overclock_mult", 3.0))])) if loc_p != null else ("OVERCLOCK ×%.1f READY!" % float(dio.shift_preview.get("overclock_mult", 3.0)))
-					_draw_pill(Vector2(cx, banner_y), oc_txt, COL_AMBER, Color("#0E1117"), 13, COL_OC_GOLD)
+					_draw_pill(Vector2(cx, banner_y), oc_txt, Color(0.14, 0.09, 0.03, 0.95), Color("#FFF0BC"), 13, ShiftwardTheme.COL_GOLD_BRIGHT)
 				else:
 					var extra_e := int(dio.shift_preview.get("extra_energy", 0))
 					var msg := (String(loc_p.t("call_shift_ready_heat")) if extra_e > 0 else String(loc_p.t("call_shift_ready_free"))) if loc_p != null else ("SHIFT READY (+1E HEATED)" if extra_e > 0 else "SHIFT READY (0E FREE)")
-					_draw_pill(Vector2(cx, banner_y), msg, Color("#122B33"), COL_TEAL, 12, COL_TEAL)
+					_draw_pill(Vector2(cx, banner_y), msg, Color(0.05, 0.11, 0.14, 0.95), Color("#A8F2E8"), 12, ShiftwardTheme.COL_BRASS)
 			else:
 				var reason := String(dio.shift_preview.get("reason", "BLOCKED"))
 				var reason_disp := String(loc_p.reason_text(reason)) if loc_p != null else reason.replace("_", " ")
@@ -206,7 +206,7 @@ class _ScreenTacticalOverlay extends Node2D:
 			if dio.build_preview_ok:
 				var cname := String(loc_p.card_name(dio.active_card_def)).to_upper() if loc_p != null else String(dio.active_card_def.get("name", "")).to_upper()
 				var lbl := String(loc_p.t("awaken_arrow_lbl")) if (dio.build_preview_merge and loc_p != null) else (String(loc_p.tf("call_cast_prefix", [cname])) if loc_p != null else ("CAST " + cname))
-				_draw_pill(cp + Vector2(0.0, -56.0), lbl, COL_AMBER, Color("#0E1117"), 12, COL_OC_GOLD)
+				_draw_pill(cp + Vector2(0.0, -56.0), lbl, Color(0.14, 0.09, 0.03, 0.95), Color("#FFF0BC"), 12, ShiftwardTheme.COL_GOLD_BRIGHT)
 			elif dio.build_preview_reason != "":
 				var b_reason := String(loc_p.reason_text(dio.build_preview_reason)) if loc_p != null else dio.build_preview_reason.replace("_", " ")
 				_draw_pill(cp + Vector2(0.0, -56.0), "× " + b_reason, COL_DANGER, Color.WHITE, 11, COL_OC_GOLD)
@@ -288,7 +288,7 @@ func _load_user_prefs() -> void:
 		settings = SettingsStore.new()
 	_loading_prefs = true
 	var loaded := settings.load_from_disk()
-	if not loaded and not settings.save_locked_future_version and binder != null:
+	if not loaded and settings.last_load_error == "NOT_FOUND" and not settings.save_locked_future_version and binder != null:
 		var legacy := binder.load_prefs()
 		if not legacy.is_empty():
 			settings.apply_dict({
@@ -301,6 +301,8 @@ func _load_user_prefs() -> void:
 				"reduce_flashing": legacy.get("reduce_flashing", settings.reduce_flashing),
 				"slowmo_mode": legacy.get("slowmo_setting", settings.slowmo_mode),
 			})
+			if DisplayServer.get_name() != "headless" and _capture_mode == "":
+				settings.save_to_disk()
 	if Loc != null:
 		Loc.set_language(settings.lang)
 	if AudioManager != null:
@@ -473,7 +475,6 @@ func _build_scene_hierarchy() -> void:
 	overlays.xray_toggle_requested.connect(_toggle_xray_slices)
 	overlays.bgm_volume_changed.connect(_on_bgm_volume_changed)
 	overlays.sfx_volume_changed.connect(_on_sfx_volume_changed)
-	overlays.shake_strength_cycle_requested.connect(_cycle_shake_strength)
 	overlays.shake_strength_changed.connect(_on_shake_strength_changed)
 	overlays.reduce_flash_toggle_requested.connect(_toggle_reduce_flashing)
 	overlays.reduce_motion_toggle_requested.connect(_toggle_reduce_camera_motion)
@@ -639,7 +640,7 @@ func _build_top_bar() -> void:
 
 	_btn_lang = _make_hud_btn("VI" if Loc.lang == "VI" else "EN", 30, ShiftwardTheme.COL_AETHER)
 	_btn_lang.pressed.connect(_on_toggle_language)
-	_apply_compact_btn_margins(_btn_lang, 4)
+	_apply_compact_chip(_btn_lang, false)
 	hbox.add_child(_btn_lang)
 
 	_btn_binder_hud = _make_hud_btn(Loc.t("btn_binder_short"), 52, ShiftwardTheme.COL_AETHER)
@@ -653,9 +654,12 @@ func _build_top_bar() -> void:
 	_apply_compact_btn_margins(_btn_xray_slices, 6)
 	hbox.add_child(_btn_xray_slices)
 
-	_btn_speed_1 = _make_hud_btn("1x", 24)
-	_btn_speed_2 = _make_hud_btn("2x", 24)
-	_btn_speed_3 = _make_hud_btn("3x", 24)
+	_btn_speed_1 = _make_hud_btn("1x", 26)
+	_btn_speed_2 = _make_hud_btn("2x", 26)
+	_btn_speed_3 = _make_hud_btn("3x", 26)
+	_apply_compact_chip(_btn_speed_1, false)
+	_apply_compact_chip(_btn_speed_2, false)
+	_apply_compact_chip(_btn_speed_3, false)
 	_btn_speed_1.pressed.connect(func(): _set_speed(1.0))
 	_btn_speed_2.pressed.connect(func(): _set_speed(2.0))
 	_btn_speed_3.pressed.connect(func(): _set_speed(3.0))
@@ -663,7 +667,8 @@ func _build_top_bar() -> void:
 	hbox.add_child(_btn_speed_2)
 	hbox.add_child(_btn_speed_3)
 
-	_btn_pause = _make_hud_btn("||", 24)
+	_btn_pause = _make_hud_btn("||", 26)
+	_apply_compact_chip(_btn_pause, false)
 	_btn_pause.pressed.connect(_toggle_pause)
 	hbox.add_child(_btn_pause)
 	_refresh_speed_pause_visuals()
@@ -699,8 +704,8 @@ func _build_boss_hp_banner() -> void:
 	_hud_root.add_child(holder)
 
 	_boss_bar_panel = PanelContainer.new()
-	_boss_bar_panel.custom_minimum_size = Vector2(440, 40)
-	_boss_bar_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.14, 0.05, 0.07, 0.95), COL_DANGER, 6, 7, true, 22.0))
+	_boss_bar_panel.custom_minimum_size = Vector2(448, 42)
+	_boss_bar_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(1.08, 0.78, 0.80, 0.98), 16.0, 6.0))
 	_boss_bar_panel.visible = false
 	holder.add_child(_boss_bar_panel)
 
@@ -734,13 +739,13 @@ func _build_left_sidebar() -> void:
 	vbox.offset_right = 232.0
 	vbox.offset_top = 56.0
 	vbox.offset_bottom = -196.0
-	vbox.add_theme_constant_override("separation", 8)
+	vbox.add_theme_constant_override("separation", 6)
 	_hud_root.add_child(vbox)
 
 	var p_wave := PanelContainer.new()
-	p_wave.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.055, 0.068, 0.098, 0.94), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true, 32.0))
+	p_wave.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.055, 0.068, 0.098, 0.94), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true))
 	var wv := VBoxContainer.new()
-	wv.add_theme_constant_override("separation", 4)
+	wv.add_theme_constant_override("separation", 3)
 	p_wave.add_child(wv)
 
 	_lbl_wave_title = Label.new()
@@ -752,7 +757,7 @@ func _build_left_sidebar() -> void:
 	_lbl_wave_roster.bbcode_enabled = true
 	_lbl_wave_roster.fit_content = true
 	_lbl_wave_roster.scroll_active = false
-	_lbl_wave_roster.custom_minimum_size = Vector2(198, 56)
+	_lbl_wave_roster.custom_minimum_size = Vector2(190, 52)
 	_lbl_wave_roster.add_theme_font_size_override("normal_font_size", 11)
 	wv.add_child(_lbl_wave_roster)
 
@@ -763,7 +768,7 @@ func _build_left_sidebar() -> void:
 	_lbl_next_wave = Label.new()
 	_lbl_next_wave.name = "NextWavePreviewLabel"
 	_lbl_next_wave.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_lbl_next_wave.custom_minimum_size = Vector2(198, 28)
+	_lbl_next_wave.custom_minimum_size = Vector2(190, 26)
 	_lbl_next_wave.add_theme_color_override("font_color", Color("#94E8DF"))
 	_lbl_next_wave.add_theme_font_size_override("font_size", 10)
 	wv.add_child(_lbl_next_wave)
@@ -772,9 +777,9 @@ func _build_left_sidebar() -> void:
 	# Compact Relics & Triad Synergy Card (unified obsidian-gold frame!)
 	_synergy_panel = PanelContainer.new()
 	_synergy_panel.name = "SynergyPanel"
-	_synergy_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.055, 0.068, 0.098, 0.94), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true, 32.0))
+	_synergy_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.055, 0.068, 0.098, 0.94), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true))
 	var syn_vb := VBoxContainer.new()
-	syn_vb.add_theme_constant_override("separation", 5)
+	syn_vb.add_theme_constant_override("separation", 4)
 	_synergy_panel.add_child(syn_vb)
 
 	_lbl_synergy_hdr = Label.new()
@@ -786,7 +791,7 @@ func _build_left_sidebar() -> void:
 
 	_relic_icons_row = HBoxContainer.new()
 	_relic_icons_row.name = "RelicIconsRow"
-	_relic_icons_row.add_theme_constant_override("separation", 4)
+	_relic_icons_row.add_theme_constant_override("separation", 3)
 	_relic_icons_row.visible = false
 	syn_vb.add_child(_relic_icons_row)
 
@@ -794,7 +799,7 @@ func _build_left_sidebar() -> void:
 	_lbl_synergy_body.bbcode_enabled = true
 	_lbl_synergy_body.fit_content = true
 	_lbl_synergy_body.scroll_active = false
-	_lbl_synergy_body.custom_minimum_size = Vector2(198, 52)
+	_lbl_synergy_body.custom_minimum_size = Vector2(190, 48)
 	_lbl_synergy_body.add_theme_font_size_override("normal_font_size", 10)
 	syn_vb.add_child(_lbl_synergy_body)
 	vbox.add_child(_synergy_panel)
@@ -821,7 +826,7 @@ func _build_right_sidebar() -> void:
 	_hud_root.add_child(vbox)
 
 	var p_insp := PanelContainer.new()
-	p_insp.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.055, 0.068, 0.098, 0.94), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true, 32.0))
+	p_insp.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.055, 0.068, 0.098, 0.94), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true))
 	p_insp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_lbl_inspector = RichTextLabel.new()
 	_lbl_inspector.bbcode_enabled = true
@@ -834,7 +839,7 @@ func _build_right_sidebar() -> void:
 	_legend_action_pill = PanelContainer.new()
 	_legend_action_pill.name = "LegendActionPill"
 	_legend_action_pill.visible = false
-	_legend_action_pill.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.075, 0.11, 0.95), ShiftwardTheme.COL_GOLD_BRIGHT, 6, 8, true, 26.0))
+	_legend_action_pill.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.075, 0.11, 0.95), ShiftwardTheme.COL_GOLD_BRIGHT, 6, 8, true))
 	var pill_vb := VBoxContainer.new()
 	pill_vb.add_theme_constant_override("separation", 5)
 	_legend_action_pill.add_child(pill_vb)
@@ -848,23 +853,23 @@ func _build_right_sidebar() -> void:
 	_lbl_legend_pill_hdr.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
 	pill_vb.add_child(_lbl_legend_pill_hdr)
 
-	_btn_legend_targeting = _make_hud_btn("", 196, ShiftwardTheme.COL_BRASS)
+	_btn_legend_targeting = _make_hud_btn("", 190, ShiftwardTheme.COL_BRASS)
 	_btn_legend_targeting.name = "LegendTargetingBtn"
-	_btn_legend_targeting.custom_minimum_size = Vector2(196, 28)
+	_btn_legend_targeting.custom_minimum_size = Vector2(190, 28)
 	_btn_legend_targeting.add_theme_font_size_override("font_size", 10)
 	_btn_legend_targeting.pressed.connect(_on_legend_targeting_pressed)
 	pill_vb.add_child(_btn_legend_targeting)
 
-	_btn_legend_recall = _make_hud_btn("", 196, ShiftwardTheme.COL_AMBER)
+	_btn_legend_recall = _make_hud_btn("", 190, ShiftwardTheme.COL_AMBER)
 	_btn_legend_recall.name = "LegendRecallBtn"
-	_btn_legend_recall.custom_minimum_size = Vector2(196, 28)
+	_btn_legend_recall.custom_minimum_size = Vector2(190, 28)
 	_btn_legend_recall.add_theme_font_size_override("font_size", 10)
 	_btn_legend_recall.pressed.connect(_on_legend_recall_pressed)
 	pill_vb.add_child(_btn_legend_recall)
 	vbox.add_child(_legend_action_pill)
 
 	var p_log := PanelContainer.new()
-	p_log.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.055, 0.068, 0.098, 0.94), ShiftwardTheme.COL_BRASS_DIM, 6, 10, false, 32.0))
+	p_log.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.055, 0.068, 0.098, 0.94), ShiftwardTheme.COL_BRASS_DIM, 6, 10, false))
 	p_log.custom_minimum_size = Vector2(222, 130)
 	_lbl_log = RichTextLabel.new()
 	_lbl_log.bbcode_enabled = true
@@ -894,7 +899,7 @@ func _build_bottom_dock() -> void:
 
 	var res_panel := PanelContainer.new()
 	res_panel.custom_minimum_size = Vector2(246, 166)
-	res_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121824"), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true, 32.0))
+	res_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121824"), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true))
 	row.add_child(res_panel)
 
 	var rv := VBoxContainer.new()
@@ -2358,7 +2363,7 @@ func _refresh_synergy_panel() -> void:
 				var rdef_ic: Dictionary = sim.relic_defs.get(rid, {})
 				var r_rect := TextureRect.new()
 				r_rect.texture = rtex
-				r_rect.custom_minimum_size = Vector2(22, 22)
+				r_rect.custom_minimum_size = Vector2(20, 20)
 				r_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 				r_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 				r_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -2510,23 +2515,49 @@ func _refresh_speed_pause_visuals() -> void:
 	_set_btn_accent(_btn_pause, COL_AMBER if _paused else ShiftwardTheme.COL_SLATE_BORDER)
 
 
+func _apply_compact_chip(btn: Button, is_active_gold: bool) -> void:
+	if btn == null:
+		return
+	var chip_styles := ShiftwardTheme.make_compact_metal_chip_styles(is_active_gold)
+	for sk in chip_styles.keys():
+		btn.add_theme_stylebox_override(sk, chip_styles[sk])
+	var tc := ShiftwardTheme.COL_OBSIDIAN_INK if is_active_gold else Color("#EFE6D5")
+	var th := ShiftwardTheme.COL_OBSIDIAN_INK if is_active_gold else ShiftwardTheme.COL_AMBER_LIGHT
+	btn.add_theme_color_override("font_color", tc)
+	btn.add_theme_color_override("font_hover_color", th)
+	btn.add_theme_color_override("font_focus_color", th)
+	btn.add_theme_color_override("font_pressed_color", tc)
+
+
 func _set_btn_accent(btn: Button, border_col: Color) -> void:
 	if btn == null:
 		return
 	var sb: StyleBox = btn.get_theme_stylebox("normal")
+	if sb is StyleBoxFlat:
+		_apply_compact_chip(btn, border_col == COL_AMBER)
+		return
 	if sb is StyleBoxTexture:
-		var st := sb as StyleBoxTexture
+		var base_tint := Color(0.96, 0.97, 1.00, 1.0)
+		var fcol := Color("#D8CCB2")
 		if border_col == COL_AMBER:
-			st.modulate_color = Color(1.30, 1.18, 0.90, 1.0)
-			btn.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER_LIGHT)
+			base_tint = Color(1.30, 1.18, 0.90, 1.0)
+			fcol = ShiftwardTheme.COL_AMBER_LIGHT
 		elif border_col == COL_TEAL:
-			st.modulate_color = Color(0.95, 1.14, 1.10, 1.0)
-			btn.add_theme_color_override("font_color", Color("#EFE6D5"))
-		else:
-			st.modulate_color = Color(0.96, 0.97, 1.00, 1.0)
-			btn.add_theme_color_override("font_color", Color("#D8CCB2"))
-	elif sb is StyleBoxFlat:
-		(sb as StyleBoxFlat).border_color = border_col
+			base_tint = Color(0.95, 1.14, 1.10, 1.0)
+			fcol = Color("#EFE6D5")
+		var hov_tint := Color(minf(1.42, base_tint.r * 1.18), minf(1.36, base_tint.g * 1.14), minf(1.24, base_tint.b * 1.05), 1.0)
+		var foc_tint := Color(minf(1.46, base_tint.r * 1.22), minf(1.40, base_tint.g * 1.18), minf(1.26, base_tint.b * 1.06), 1.0)
+		var st_n := sb as StyleBoxTexture
+		st_n.modulate_color = base_tint
+		var sb_h: StyleBox = btn.get_theme_stylebox("hover")
+		if sb_h is StyleBoxTexture:
+			(sb_h as StyleBoxTexture).modulate_color = hov_tint
+		var sb_f: StyleBox = btn.get_theme_stylebox("focus")
+		if sb_f is StyleBoxTexture:
+			(sb_f as StyleBoxTexture).modulate_color = foc_tint
+		btn.add_theme_color_override("font_color", fcol)
+		btn.add_theme_color_override("font_hover_color", ShiftwardTheme.COL_AMBER_LIGHT if border_col == COL_AMBER else Color("#FFF2C2"))
+		btn.add_theme_color_override("font_focus_color", ShiftwardTheme.COL_AMBER_LIGHT if border_col == COL_AMBER else Color("#FFF2C2"))
 
 
 func _cycle_slowmo_mode() -> void:
@@ -2543,20 +2574,6 @@ func _toggle_shake() -> void:
 	_save_user_prefs()
 
 
-func _cycle_shake_strength() -> void:
-	if juice.shake_strength > 0.70:
-		juice.shake_strength = 0.50
-		juice.shake_enabled = true
-	elif juice.shake_strength > 0.05:
-		juice.shake_strength = 0.0
-		juice.shake_enabled = false
-	else:
-		juice.shake_strength = SettingsStore.DEFAULT_SHAKE_STRENGTH
-		juice.shake_enabled = true
-	_sync_overlay_setting_labels()
-	_save_user_prefs()
-
-
 func _on_shake_strength_changed(val: float) -> void:
 	var clamped := clampf(val, 0.0, 1.0)
 	juice.shake_strength = clamped
@@ -2568,7 +2585,7 @@ func _on_shake_strength_changed(val: float) -> void:
 func _update_shake_hud_button() -> void:
 	if _btn_shake == null:
 		return
-	if not juice.shake_enabled or juice.shake_strength <= 0.05:
+	if not juice.shake_enabled or juice.shake_strength <= 0.001:
 		_btn_shake.text = Loc.t("top_shake_off")
 		_set_btn_accent(_btn_shake, ShiftwardTheme.COL_SLATE_BORDER)
 	elif juice.shake_strength <= 0.75:
@@ -2595,11 +2612,13 @@ func _toggle_reduce_camera_motion() -> void:
 
 
 func _on_booster_revealed(_pack_index: int, finish_tier: int, global_center: Vector2) -> void:
-	if juice == null:
-		return
-	var tier := JuiceController.FeedbackTier.LARGE if finish_tier >= 3 else JuiceController.FeedbackTier.MEDIUM
-	var col := CardWidget.COL_GOLD_24K if finish_tier >= 3 else ShiftwardTheme.COL_TEAL
-	juice.feedback(tier, global_center, col, { "skip_hit_stop": true, "no_zoom": true })
+	var high_tier := finish_tier >= 3
+	var reveal_col := CardWidget.COL_GOLD_24K if high_tier else ShiftwardTheme.COL_TEAL
+	var allow_flash := (juice != null and not juice.reduce_flashing and juice.try_consume_large_flash())
+	if overlays != null:
+		overlays.spawn_reveal_fx(global_center, reveal_col, high_tier, allow_flash)
+	if juice != null and high_tier and not juice.reduce_camera_motion:
+		juice.add_trauma(0.14)
 
 
 func _on_bgm_volume_changed(val: float) -> void:
@@ -2859,6 +2878,8 @@ func _on_toggle_language() -> void:
 
 
 func _on_language_changed(_new_lang: String) -> void:
+	if _loading_prefs or sim == null:
+		return
 	if _btn_lang != null:
 		_btn_lang.text = "VI" if Loc.lang == "VI" else "EN"
 	if _btn_skip_tut != null:
