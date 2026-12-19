@@ -724,6 +724,8 @@ func _init() -> void:
 	var iter4_save_path := "user://_test_iter4_autosave.json"
 	for tp: String in [iter4_binder_path, iter4_save_path]:
 		BinderStore.remove_save_files(tp)
+		for ext: String in ["", ".bak", ".tmp"]:
+			_assert(not FileAccess.file_exists(tp + ext), "Temp test file cleaned up: %s%s" % [tp, ext])
 	var tb := BinderStore.new(iter4_binder_path, iter4_save_path)
 	_assert(not tb.has_active_run(), "Fresh temp BinderStore must have no active autosave")
 	_assert(tb.save_active_run(parsed_state as Dictionary) and tb.has_active_run(), "save_active_run() must persist autosave cleanly")
@@ -751,6 +753,8 @@ func _init() -> void:
 	_assert(int(tb_reloaded.career["runs_played"]) == 1 and int(tb_reloaded.career["victories"]) == 1 and int(tb_reloaded.career["highest_hazard"]) == 2 and tb_reloaded.milestones.size() == 10, "Career stats and milestones must persist cleanly across BinderStore reload")
 	for tp: String in [iter4_binder_path, iter4_save_path]:
 		BinderStore.remove_save_files(tp)
+		for ext: String in ["", ".bak", ".tmp"]:
+			_assert(not FileAccess.file_exists(tp + ext), "Temp test file cleaned up: %s%s" % [tp, ext])
 
 	# Test 24: AudioManager.set_music_intensity() headless safety
 	var am_node: Node = root.get_node_or_null("AudioManager")
@@ -807,6 +811,81 @@ func _init() -> void:
 	_assert(is_equal_approx(float(ct["overclock_timer"]), 0.0) and is_equal_approx(float(ct["cooldown"]), 0.0) and is_equal_approx(float(ct["hit_flash"]), 0.0), "Restored towers must sanitize overclock, cooldown, and hit_flash")
 	_assert(is_equal_approx(sim_clean.board.temp_lock_timers[Board6x6.to_idx(0, 4)], 0.0) and not sim_clean._r05_used_this_wave and sim_clean.triad_cooldowns.is_empty(), "Restored WAVE_PREP must clear boss row locks, R05 flag, and triad cooldowns")
 	_assert(sim_clean.current_relic_offers.size() == 2 and not sim_clean.current_relic_offers.has("R01"), "Restored relic offers must deduplicate and filter already-owned relics")
+
+	# Test 26: SettingsStore Pure Core Persistence, v1->v2 Migration & Sanitization
+	var test_settings_path := "user://_test_core_settings.json"
+	BinderStore.remove_save_files(test_settings_path)
+	var st := SettingsStore.new(test_settings_path)
+	_assert(is_equal_approx(SettingsStore.DEFAULT_SHAKE_STRENGTH, 0.80), "SettingsStore.DEFAULT_SHAKE_STRENGTH must be 0.80")
+	_assert(is_equal_approx(st.shake_strength, 0.80) and st.shake_enabled and not st.reduce_flashing and not st.reduce_camera_motion, "SettingsStore must initialize expected defaults")
+	st.shake_strength = 0.55
+	st.reduce_flashing = true
+	st.reduce_camera_motion = true
+	st.bgm_volume = 0.40
+	st.sfx_volume = 0.85
+	st.muted = true
+	st.slowmo_mode = 1
+	st.lang = "EN"
+	_assert(st.save_to_disk(), "SettingsStore.save_to_disk() must succeed to isolated temp file")
+	var st_reload := SettingsStore.new(test_settings_path)
+	_assert(st_reload.load_from_disk(), "SettingsStore.load_from_disk() must reload v2 JSON")
+	_assert(
+		is_equal_approx(st_reload.shake_strength, 0.55)
+		and st_reload.reduce_flashing and st_reload.reduce_camera_motion
+		and is_equal_approx(st_reload.bgm_volume, 0.40) and is_equal_approx(st_reload.sfx_volume, 0.85)
+		and st_reload.muted and st_reload.slowmo_mode == 1 and st_reload.lang == "EN",
+		"SettingsStore round-trip must preserve all settings fields"
+	)
+	st_reload.apply_dict({ "shake_strength": NAN, "bgm_volume": INF, "sfx_volume": -INF, "slowmo_mode": NAN })
+	_assert(
+		is_equal_approx(st_reload.shake_strength, 0.55)
+		and is_equal_approx(st_reload.bgm_volume, 0.40)
+		and is_equal_approx(st_reload.sfx_volume, 0.85)
+		and st_reload.slowmo_mode == 1,
+		"SettingsStore must reject NaN/Inf inputs without overwriting valid values"
+	)
+	st_reload.apply_dict({ "slowmo_mode": 1e30 })
+	_assert(st_reload.slowmo_mode == 2, "SettingsStore must clamp extreme finite float slowmo_mode to 2")
+	st_reload.apply_dict({ "slowmo_mode": -1e30 })
+	_assert(st_reload.slowmo_mode == 0, "SettingsStore must clamp negative extreme finite float slowmo_mode to 0")
+	var v1_migrated := SettingsStore.migrate_settings_dict({ "version": 1, "shake_enabled": false })
+	_assert(int(v1_migrated.get("version", 0)) == SettingsStore.SCHEMA_VERSION and is_equal_approx(float(v1_migrated.get("shake_strength", 1.0)), 0.0) and not bool(v1_migrated.get("reduce_camera_motion", true)), "SettingsStore v1->v2 migration must map disabled shake to 0.0 and default reduce_camera_motion=false")
+	BinderStore.remove_save_files(test_settings_path)
+	var bad_sf := FileAccess.open(test_settings_path, FileAccess.WRITE)
+	if bad_sf != null:
+		bad_sf.store_string("{invalid-settings-json")
+		bad_sf.close()
+	var st_corrupt := SettingsStore.new(test_settings_path)
+	_assert(not st_corrupt.load_from_disk(), "SettingsStore.load_from_disk() must return false cleanly on corrupt JSON")
+	BinderStore.remove_save_files(test_settings_path)
+	for ext: String in ["", ".bak", ".tmp"]:
+		_assert(not FileAccess.file_exists(test_settings_path + ext), "Temp settings file cleaned up: %s%s" % [test_settings_path, ext])
+
+	# Test 27: Automated src/core/ Zero-SceneTree Purity Gate
+	var core_dir := DirAccess.open("res://src/core")
+	_assert(core_dir != null, "Must be able to open res://src/core for purity scan")
+	var core_gd_count := 0
+	if core_dir != null:
+		core_dir.list_dir_begin()
+		var fname := core_dir.get_next()
+		while fname != "":
+			if not core_dir.current_is_dir() and fname.ends_with(".gd"):
+				core_gd_count += 1
+				var fpath := "res://src/core/" + fname
+				var src := FileAccess.get_file_as_string(fpath)
+				var extends_ref := false
+				var bad_extends := false
+				for line in src.split("\n"):
+					var trimmed := line.strip_edges()
+					if trimmed == "extends RefCounted":
+						extends_ref = true
+					elif trimmed.begins_with("extends ") and trimmed != "extends RefCounted":
+						bad_extends = true
+				_assert(extends_ref and not bad_extends, "src/core/%s must extend RefCounted only" % fname)
+				_assert(src.find("get_tree(") == -1, "src/core/%s must not call get_tree()" % fname)
+			fname = core_dir.get_next()
+		core_dir.list_dir_end()
+	_assert(core_gd_count >= 10, "Expected at least 10 pure .gd scripts in src/core/, scanned %d" % core_gd_count)
 
 	print("=== RESULTS: %d PASSED | %d FAILED ===" % [passed, failed])
 	quit(0 if failed == 0 else 1)
