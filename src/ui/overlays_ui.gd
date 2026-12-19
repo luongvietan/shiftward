@@ -958,7 +958,7 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 			m_card.custom_minimum_size = Vector2(490, 62)
 			var m_bg := Color("#1E180F") if is_done else Color("#111722")
 			var m_bd := Color("#FFE28A") if is_done else ShiftwardTheme.COL_BRASS_DIM
-			m_card.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(m_bg, m_bd, 6, 10, false))
+			m_card.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(1.02, 0.99, 0.92, 0.98) if m_bd == ShiftwardTheme.COL_BRASS else Color(0.96, 0.97, 1.0, 0.96), 14.0, 10.0))
 
 			var mvb := VBoxContainer.new()
 			mvb.add_theme_constant_override("separation", 2)
@@ -1207,7 +1207,7 @@ func show_collector_inspector(legend_id: String, binder: BinderStore, legend_def
 	# Full Lore & Tactical Stats Panel
 	var info_panel := PanelContainer.new()
 	info_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	info_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#0C1018"), ShiftwardTheme.COL_BRASS_DIM, 6, 14))
+	info_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.96, 0.97, 1.0, 0.98), 18.0, 14.0))
 	var rtl := RichTextLabel.new()
 	rtl.bbcode_enabled = true
 	rtl.scroll_active = true
@@ -1600,7 +1600,7 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 	for p in pillars:
 		var box := PanelContainer.new()
 		box.custom_minimum_size = Vector2(246, 260)
-		box.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121722"), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true))
+		box.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.96, 0.97, 1.0, 0.98), 14.0, 11.0))
 		var bvb := VBoxContainer.new()
 		bvb.add_theme_constant_override("separation", 6)
 		box.add_child(bvb)
@@ -1631,7 +1631,7 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 		cols.add_child(box)
 
 	var hk_panel := PanelContainer.new()
-	hk_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#0C1018"), ShiftwardTheme.COL_BRASS_DIM, 6, 10, false))
+	hk_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.96, 0.97, 1.0, 0.98), 14.0, 10.0))
 	var hk_vb := VBoxContainer.new()
 	hk_vb.add_theme_constant_override("separation", 2)
 	hk_panel.add_child(hk_vb)
@@ -1838,7 +1838,7 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 		vb.add_child(h_panel)
 
 	var grid_panel := PanelContainer.new()
-	grid_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#0C1018"), ShiftwardTheme.COL_BRASS_DIM, 6, 12))
+	grid_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.96, 0.97, 1.0, 0.98), 18.0, 14.0))
 
 	var builds := int(telemetry.get("build_uses", 0))
 	var shifts := int(telemetry.get("shift_uses", 0))

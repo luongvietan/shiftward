@@ -67,6 +67,7 @@ static func _load_tex_path(res_path: String) -> Texture2D:
 	if FileAccess.file_exists(res_path):
 		var img := Image.load_from_file(ProjectSettings.globalize_path(res_path))
 		if img != null and not img.is_empty():
+			img.generate_mipmaps()
 			var itex := ImageTexture.create_from_image(img)
 			_cache[res_path] = itex
 			return itex
