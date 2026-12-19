@@ -815,7 +815,8 @@ func _test_section_10_pass5_prewarm_and_cutin_nudge(main_game_scene: PackedScene
 	var mg := main_game_scene.instantiate()
 	root.add_child(mg)
 	var pw_node := mg.get_node_or_null("ShaderPrewarmContainer") as Control
-	var pw_valid := pw_node != null and pw_node.get_child_count() == 5 and pw_node.mouse_filter == Control.MOUSE_FILTER_IGNORE
+	var exp_pw: int = mg.PREWARM_SHADER_PATHS.size()
+	var pw_valid := pw_node != null and pw_node.get_child_count() == exp_pw and pw_node.mouse_filter == Control.MOUSE_FILTER_IGNORE
 	if pw_valid:
 		for ch in pw_node.get_children():
 			if not (ch is ColorRect):
@@ -825,7 +826,7 @@ func _test_section_10_pass5_prewarm_and_cutin_nudge(main_game_scene: PackedScene
 			if cr.size != Vector2(2.0, 2.0) or cr.mouse_filter != Control.MOUSE_FILTER_IGNORE or cr.material == null:
 				pw_valid = false
 				break
-	_assert(pw_valid, "10A: MainGame creates ShaderPrewarmContainer with 5 tiny 2x2 MOUSE_FILTER_IGNORE ColorRects on _ready()")
+	_assert(pw_valid, "10A: MainGame creates ShaderPrewarmContainer with %d tiny 2x2 MOUSE_FILTER_IGNORE ColorRects on _ready()" % exp_pw)
 
 	await _wait_frames(4)
 	_assert(

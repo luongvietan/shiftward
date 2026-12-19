@@ -453,7 +453,10 @@ func _process(delta: float) -> void:
 		var effective_wave := -1.0 if reduce_flashing else reveal_wave
 		var d_amp := 0.064 if showcase_mode else 0.044
 		var c_scale := _calc_card_scale()
-		var static_sig := "%d|%.2f|%.3f|%.3f|%.3f|%.3f|%d|%d" % [finish_tier, f_str, effective_wave, d_amp, p_amt, c_scale, debug_mode, int(reduce_flashing)]
+		# Lossless WebGL2 optimization: when an un-hovered hand card has zero tilt, skip 14-step POM raymarch!
+		var active_tilt := showcase_mode or is_hovered or is_selected or _hover_tilt.length() > 0.025 or shift_morph > 0.05
+		var eff_pom := global_pom_quality if active_tilt else 0
+		var static_sig := "%d|%.2f|%.3f|%.3f|%.3f|%.3f|%d|%d|%d" % [finish_tier, f_str, effective_wave, d_amp, p_amt, c_scale, debug_mode, int(reduce_flashing), eff_pom]
 		if static_sig != _last_shader_static_sig:
 			_last_shader_static_sig = static_sig
 			_holo_mat.set_shader_parameter("finish_tier", finish_tier)
@@ -462,6 +465,7 @@ func _process(delta: float) -> void:
 			_holo_mat.set_shader_parameter("depth_amp", d_amp)
 			_holo_mat.set_shader_parameter("perspective_amt", p_amt)
 			_holo_mat.set_shader_parameter("card_scale", c_scale)
+			_holo_mat.set_shader_parameter("pom_quality", eff_pom)
 			_holo_mat.set_shader_parameter("debug_mode", debug_mode)
 			if _frame_mat != null:
 				_frame_mat.set_shader_parameter("finish_tier", finish_tier)
@@ -474,7 +478,7 @@ func _process(delta: float) -> void:
 				_popout_mat.set_shader_parameter("depth_amp", d_amp)
 				_popout_mat.set_shader_parameter("perspective_amt", p_amt)
 				_popout_mat.set_shader_parameter("card_scale", c_scale)
-				_popout_mat.set_shader_parameter("pom_quality", global_pom_quality)
+				_popout_mat.set_shader_parameter("pom_quality", eff_pom)
 				_popout_mat.set_shader_parameter("debug_mode", debug_mode)
 	elif _fallback_mat != null:
 		_fallback_mat.set_shader_parameter("tilt_x", _hover_tilt.x)
@@ -744,22 +748,26 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 			c.draw_string(_font_bold, l1_pos, line1, HORIZONTAL_ALIGNMENT_LEFT, -1, f1, Color("#F5D98E"))
 			c.draw_string(_font_bold, l2_pos, line2, HORIZONTAL_ALIGNMENT_LEFT, -1, f2, Color("#F2F5FA"))
 
-		# 4. Dynamic In-Run Tectonic Seal Lapel Strip (tucked cleanly under top-right rarity header y=0.178, clear of SR/SSR & face!)
-		var lapel_y := s.y * 0.178
+		# 4. Dynamic In-Run Tectonic Seal Lapel Strip (refined rounded antique-brass badge tucked below rarity header)
+		var lapel_y := s.y * 0.188
 		var right_edge := s.x - 10.5 * sc
-		var seal_h := 11.8 * sc
+		var seal_h := 11.4 * sc
 		if seal_id != "":
 			var scol := _seal_color(seal_id)
 			var seal_txt := String(loc_c.seal_short(seal_id)) if loc_c != null else seal_id
-			var max_seal_w := s.x * 0.365
-			var pad_x := 3.6 * sc
-			var f_s := _fit_font_size(_font_bold, seal_txt, max_seal_w - pad_x * 2.0, int(round(7.0 * sc)), 5)
+			var max_seal_w := s.x * 0.36
+			var pad_x := 4.2 * sc
+			var f_s := _fit_font_size(_font_bold, seal_txt, max_seal_w - pad_x * 2.0, int(round(6.8 * sc)), 5)
 			var ssz := _font_bold.get_string_size(seal_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_s)
 			var chip_w := minf(max_seal_w, ssz.x + pad_x * 2.0)
 			var sp := Vector2(right_edge - chip_w, lapel_y)
-			c.draw_rect(Rect2(sp, Vector2(chip_w, seal_h)), Color(0.05, 0.07, 0.11, 0.94))
-			c.draw_rect(Rect2(sp, Vector2(chip_w, seal_h)), Color(scol.r, scol.g, scol.b, 0.90), false, maxf(1.0, 1.0 * sc))
-			c.draw_string(_font_bold, sp + Vector2((chip_w - ssz.x) * 0.5, seal_h * 0.77), seal_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_s, scol)
+			var sb_seal := StyleBoxFlat.new()
+			sb_seal.bg_color = Color(0.06, 0.07, 0.11, 0.90)
+			sb_seal.border_color = COL_BRASS.lerp(scol, 0.42)
+			sb_seal.set_border_width_all(1)
+			sb_seal.set_corner_radius_all(maxi(2, int(round(3.0 * sc))))
+			c.draw_style_box(sb_seal, Rect2(sp, Vector2(chip_w, seal_h)))
+			c.draw_string(_font_bold, sp + Vector2((chip_w - ssz.x) * 0.5, seal_h * 0.77), seal_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_s, scol.lerp(Color("#F6E7C1"), 0.30))
 
 		# 5. Awaken Level Chip (ONLY when merged to Lv2 or Lv3 SSR; stacks cleanly under Seal lapel!)
 		if awaken_lv >= 2:
@@ -805,26 +813,30 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 			c.draw_rect(Rect2(bp, Vector2(bw_buf, sill_h)), Color("#9E7834").lerp(COL_TEAL, 0.55), false, 1.0)
 			c.draw_string(_font_bold, bp + Vector2((bw_buf - busz.x) * 0.5, sill_h * 0.76), b_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_bu, Color("#A7F3EC"))
 
-		# 7. Dual-Cast Shift Drag Mode Indicator (ONLY when dragging toward a Shift rail — vector double-arrows!)
+		# 7. Dual-Cast Shift Drag Mode Indicator (docked cleanly at lower plaque y=0.77 — NEVER slices character face!)
 		if shift_morph > 0.25:
 			var loc_n := _get_autoload("Loc")
 			var sv := String(card_def.get("shift_vector", "ROW_SLIDE"))
 			var sv_lbl := (String(loc_n.t("vec_pivot")) if sv == "PIVOT_2X2" else (String(loc_n.t("vec_any")) if sv == "ANY" else String(loc_n.t("vec_row")))) if loc_n != null else sv
 			var sh_txt := "%s: %s" % [String(loc_n.t("mode_shift")) if loc_n != null else "SHIFT", sv_lbl]
-			var f_sh := _fit_font_size(_font_bold, sh_txt, s.x - 36.0 * sc, int(round(9.2 * sc)), 7)
+			var f_sh := _fit_font_size(_font_bold, sh_txt, s.x - 36.0 * sc, int(round(8.8 * sc)), 7)
 			var shsz := _font_bold.get_string_size(sh_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_sh)
-			var bar_r := Rect2(Vector2(6.0 * sc, s.y * 0.45), Vector2(s.x - 12.0 * sc, 20.0 * sc))
-			var sh_col := Color("#9D4EDD").lerp(Color("#46C8DC"), 0.58)
-			c.draw_rect(bar_r, Color(0.06, 0.05, 0.12, 0.94 * shift_morph))
-			c.draw_rect(bar_r, Color("#C89B3C").lerp(sh_col, 0.55), false, 1.5)
+			var bar_r := Rect2(Vector2(7.0 * sc, s.y * 0.775), Vector2(s.x - 14.0 * sc, 18.5 * sc))
+			var sh_col := Color("#9D4EDD").lerp(Color("#46C8DC"), 0.52)
+			var sb_sh := StyleBoxFlat.new()
+			sb_sh.bg_color = Color(0.05, 0.06, 0.11, 0.94 * shift_morph)
+			sb_sh.border_color = Color("#C89B3C").lerp(sh_col, 0.45)
+			sb_sh.set_border_width_all(1)
+			sb_sh.set_corner_radius_all(maxi(2, int(round(4.0 * sc))))
+			c.draw_style_box(sb_sh, bar_r)
 			var cy_sh := bar_r.position.y + bar_r.size.y * 0.5
-			var ah := 3.6 * sc
-			var aw := 4.4 * sc
+			var ah := 3.2 * sc
+			var aw := 4.0 * sc
 			var lx := bar_r.position.x + 8.0 * sc
 			var rx := bar_r.end.x - 8.0 * sc
 			c.draw_colored_polygon(PackedVector2Array([Vector2(lx - aw * 0.5, cy_sh), Vector2(lx + aw * 0.5, cy_sh - ah), Vector2(lx + aw * 0.5, cy_sh + ah)]), Color("#E8C97A"))
 			c.draw_colored_polygon(PackedVector2Array([Vector2(rx + aw * 0.5, cy_sh), Vector2(rx - aw * 0.5, cy_sh - ah), Vector2(rx - aw * 0.5, cy_sh + ah)]), Color("#E8C97A"))
-			c.draw_string(_font_bold, Vector2((s.x - shsz.x) * 0.5, bar_r.position.y + 13.8 * sc), sh_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_sh, Color("#E4F2F8"))
+			c.draw_string(_font_bold, Vector2((s.x - shsz.x) * 0.5, bar_r.position.y + 12.8 * sc), sh_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_sh, Color("#F2EDE0"))
 
 		# 7. Dim overlay ONLY when unplayable in hand (cached StyleBoxFlat)
 		if not showcase_mode and not playable_build and not playable_shift:

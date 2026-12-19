@@ -15,6 +15,9 @@ const PREWARM_SHADER_PATHS: Array[String] = [
 	"res://src/shaders/tactical_vignette.gdshader",
 	"res://src/shaders/highland_meadow.gdshader",
 	"res://src/shaders/voxel_slice_lit.gdshader",
+	"res://src/shaders/hd2d_diorama_post.gdshader",
+	"res://src/shaders/hd2d_sprite_lit.gdshader",
+	"res://src/shaders/astral_swirl.gdshader",
 ]
 
 const COL_AMBER := ShiftwardTheme.COL_AMBER
@@ -31,6 +34,8 @@ var _loading_prefs: bool = false
 var _world_viewport: SubViewport
 var _world_display: TextureRect
 var _world_post_mat: ShaderMaterial
+var _world_logical_size: Vector2 = Vector2(BoardDiorama.WORLD_W, BoardDiorama.WORLD_H)
+var _world_render_scale: float = 2.0
 var board_diorama: BoardDiorama
 var _screen_overlay: _ScreenTacticalOverlay
 var juice: JuiceController
@@ -375,18 +380,18 @@ class _ScreenTacticalOverlay extends Node2D:
 		var ov: OverlaysUI = owner_ctrl.overlays
 		var hide_for_title: bool = ov != null and ov.current_screen == OverlaysUI.ScreenId.TITLE
 
-		# 1. Crisp Native-Res SPAWN & CORE Badges (hidden during Title Screen so diorama stays pure art!)
+		# 1. Crisp Native-Res SPAWN & CORE Badges (tucked cleanly outside unit head-space — zero Morrigan/Boss occlusion!)
 		if not hide_for_title:
 			var loc_o := get_node_or_null("/root/Loc") if is_inside_tree() else null
 			var sp_lbl := String(loc_o.t("lbl_spawn")) if loc_o != null else "SPAWN"
 			var core_lbl := String(loc_o.tf("lbl_core_fmt", [sim_ref.core_hp, sim_ref.max_core_hp])) if loc_o != null else ("CORE %d/%d" % [sim_ref.core_hp, sim_ref.max_core_hp])
 			var sp_center: Vector2 = owner_ctrl.get_spawn_plaque_center()
-			_draw_pill(sp_center, sp_lbl, Color("#4B151B"), Color("#FF8A94"), 10)
+			_draw_pill(sp_center, sp_lbl, Color(0.11, 0.04, 0.07, 0.88), Color("#F2A8B4"), 9, Color("#A83248"))
 
 			var core_center: Vector2 = owner_ctrl.get_core_plaque_center()
 			var hp_ratio := float(sim_ref.core_hp) / maxf(1.0, float(sim_ref.max_core_hp))
 			var glow_col := COL_AMBER.lerp(COL_DANGER, 1.0 - hp_ratio)
-			_draw_pill(core_center, core_lbl, Color(0.05, 0.07, 0.11, 0.88), COL_OC_GOLD, 11, glow_col)
+			_draw_pill(core_center, core_lbl, Color(0.05, 0.07, 0.11, 0.88), COL_OC_GOLD, 10, glow_col)
 
 			# Clustered, exclusion-clamped Overclock micro-badges (clear BossBar +12px & SPAWN -6px)
 			var oc_badges: Array[Dictionary] = owner_ctrl.compute_overclock_badge_layout(sim_ref, dio, _font)
@@ -397,13 +402,14 @@ class _ScreenTacticalOverlay extends Node2D:
 		else:
 			owner_ctrl._last_oc_badge_rects.clear()
 
-		# 2. Live 2.15x Vertical Slice X-Ray Mode Indicator Pill (bottom-center above dock — zero collision with Boss bar!)
+		# 2. Clean Tactical Blueprint & Elevation Contour Mode Banner (V key — replaces legacy Lego voxel X-Ray!)
 		var cx := get_viewport_rect().size.x * 0.5
 		var vp_h := get_viewport_rect().size.y
 		if dio.xray_slices_enabled and not hide_for_title:
 			var loc_x := get_node_or_null("/root/Loc") if is_inside_tree() else null
-			var xtxt := String(loc_x.t("xray_banner")) if loc_x != null else "X-RAY LAYER VIEW (2.15×)  [PRESS V TO EXIT]"
-			_draw_pill(Vector2(cx, vp_h - 190.0), xtxt, Color(0.05, 0.11, 0.14, 0.95), Color("#A8F2E8"), 12, ShiftwardTheme.COL_BRASS)
+			var is_vi_x := (loc_x != null and String(loc_x.lang) == "VI")
+			var xtxt := "BẢN ĐỒ CHIẾN THUẬT & ĐỘ CAO (X-RAY)  [NHẤN V ĐỂ TẮT]" if is_vi_x else "TACTICAL BLUEPRINT & ELEVATION VIEW  [PRESS V TO EXIT]"
+			_draw_pill(Vector2(cx, vp_h - 190.0), xtxt, Color(0.05, 0.09, 0.14, 0.94), Color("#B8EDE4"), 11, ShiftwardTheme.COL_BRASS)
 
 		if hide_for_title:
 			return
@@ -759,13 +765,13 @@ func _build_scene_hierarchy() -> void:
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 
-	# 2. Pure-2D Logical Pixel Canvas SubViewport (640x360 exact 2x upscale at 1280x720)
+	# 2. Native-Resolution Painted 2.5D Tabletop Diorama SubViewport (1280x720 HIGH / 960x540 MED / 640x360 LOW!)
 	_world_viewport = SubViewport.new()
 	_world_viewport.name = "PixelWorldViewport"
-	_world_viewport.size = Vector2i(int(BoardDiorama.WORLD_W), int(BoardDiorama.WORLD_H))
+	_world_viewport.size = Vector2i(int(BoardDiorama.WORLD_W * 2.0), int(BoardDiorama.WORLD_H * 2.0))
 	_world_viewport.transparent_bg = false
 	_world_viewport.handle_input_locally = false
-	_world_viewport.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	_world_viewport.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_world_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_world_viewport)
 
@@ -773,24 +779,24 @@ func _build_scene_hierarchy() -> void:
 	board_diorama.name = "BoardDiorama"
 	_world_viewport.add_child(board_diorama)
 
-	# Full-screen HD-2D Post-Processed Display (pixel-locked 6x6 board + outer Tilt-Shift DOF + selective bloom!)
+	# Full-screen Painted 2.5D Post-Processed Display (disabled completely on LOW preset for real WebGL2 speedup!)
 	_world_display = TextureRect.new()
 	_world_display.name = "PixelWorldDisplay"
 	_world_display.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_world_display.texture = _world_viewport.get_texture()
 	_world_display.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_world_display.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_world_display.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_world_display.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_world_display.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_world_post_mat = ShaderMaterial.new()
 	_world_post_mat.shader = Hd2dPostShader
-	_world_post_mat.set_shader_parameter("tex_size", Vector2(BoardDiorama.WORLD_W, BoardDiorama.WORLD_H))
+	_world_post_mat.set_shader_parameter("tex_size", Vector2(BoardDiorama.WORLD_W * 2.0, BoardDiorama.WORLD_H * 2.0))
 	_world_post_mat.set_shader_parameter("board_center_uv", Vector2(0.50, 0.43))
 	_world_post_mat.set_shader_parameter("board_radii_uv", Vector2(0.39, 0.31))
-	_world_post_mat.set_shader_parameter("dof_strength", 0.72)
-	_world_post_mat.set_shader_parameter("bloom_strength", 0.42)
-	_world_post_mat.set_shader_parameter("vignette_strength", 0.24)
-	_world_display.material = _world_post_mat
+	_world_post_mat.set_shader_parameter("dof_strength", 0.42)
+	_world_post_mat.set_shader_parameter("bloom_strength", 0.34)
+	_world_post_mat.set_shader_parameter("vignette_strength", 0.22)
+	_world_display.material = _world_post_mat if _graphics_quality >= 1 else null
 	add_child(_world_display)
 
 	# 3. Native-Resolution Board-Anchored Tactical Overlay (CanvasLayer 4, below HudRoot Layer 10)
@@ -905,6 +911,14 @@ func _on_viewport_size_changed() -> void:
 	_update_world_camera_framing(true)
 
 
+func _target_world_render_scale() -> float:
+	if _graphics_quality >= 2:
+		return 2.0
+	if _graphics_quality == 1:
+		return 1.5
+	return 1.0
+
+
 func _update_world_camera_framing(force: bool = false) -> void:
 	if _world_viewport == null:
 		return
@@ -913,15 +927,19 @@ func _update_world_camera_framing(force: bool = false) -> void:
 	var fit_s := maxf(0.5, minf(vp.x / BoardDiorama.WORLD_W, vp.y / BoardDiorama.WORLD_H)) if (vp.x > 1.0 and vp.y > 1.0) else 2.0
 	var vw := maxi(int(BoardDiorama.WORLD_W), int(round(vp.x / fit_s)))
 	var vh := maxi(int(BoardDiorama.WORLD_H), int(round(vp.y / fit_s)))
-	var sig := "%d|%d|%d" % [int(is_title), vw, vh]
+	var r_scale := _target_world_render_scale()
+	var sig := "%d|%d|%d|%.2f" % [int(is_title), vw, vh, r_scale]
 	if not force and sig == _last_framing_sig:
 		return
 	_last_framing_sig = sig
 	_view_origin = Vector2.ZERO
-	_world_viewport.size = Vector2i(vw, vh)
-	_world_viewport.canvas_transform = Transform2D.IDENTITY
+	_world_logical_size = Vector2(float(vw), float(vh))
+	_world_render_scale = r_scale
+	_world_viewport.size = Vector2i(maxi(64, int(round(float(vw) * r_scale))), maxi(64, int(round(float(vh) * r_scale))))
+	_world_viewport.canvas_transform = Transform2D.IDENTITY.scaled(Vector2(r_scale, r_scale))
 	if board_diorama != null:
-		board_diorama.set_world_size(Vector2(vw, vh))
+		board_diorama.set_world_size(_world_logical_size)
+		board_diorama.set_low_quality(_graphics_quality == 0)
 
 
 func _get_player_total_zoom() -> float:
@@ -931,8 +949,8 @@ func _get_player_total_zoom() -> float:
 
 func _get_world_display_transform() -> Dictionary:
 	var vp := get_viewport_rect().size
-	var vw := float(_world_viewport.size.x) if (_world_viewport != null and _world_viewport.size.x > 0) else BoardDiorama.WORLD_W
-	var vh := float(_world_viewport.size.y) if (_world_viewport != null and _world_viewport.size.y > 0) else BoardDiorama.WORLD_H
+	var vw := _world_logical_size.x if _world_logical_size.x > 0.0 else BoardDiorama.WORLD_W
+	var vh := _world_logical_size.y if _world_logical_size.y > 0.0 else BoardDiorama.WORLD_H
 	if vp.x <= 1.0 or vp.y <= 1.0:
 		return { "scale": 2.0, "offset": Vector2.ZERO, "origin": _view_origin }
 	var base_s := minf(vp.x / vw, vp.y / vh)
@@ -1664,7 +1682,7 @@ func _build_bottom_dock() -> void:
 
 	_btn_start_wave = Button.new()
 	_btn_start_wave.name = "StartWaveButton"
-	_btn_start_wave.custom_minimum_size = Vector2(198, 72)
+	_btn_start_wave.custom_minimum_size = Vector2(204, 78)
 	_btn_start_wave.focus_mode = Control.FOCUS_ALL
 	var cta := ShiftwardTheme.make_gothic_cta_button_styles()
 	for k in cta.keys():
@@ -1674,7 +1692,7 @@ func _build_bottom_dock() -> void:
 	_btn_start_wave.add_theme_color_override("font_focus_color", ShiftwardTheme.COL_OBSIDIAN_INK)
 	_btn_start_wave.add_theme_color_override("font_pressed_color", ShiftwardTheme.COL_OBSIDIAN_INK)
 	_btn_start_wave.add_theme_color_override("font_disabled_color", ShiftwardTheme.COL_TEXT)
-	_btn_start_wave.add_theme_font_size_override("font_size", 14)
+	_btn_start_wave.add_theme_font_size_override("font_size", 12)
 	_btn_start_wave.pressed.connect(_on_start_wave_pressed)
 	act_vb.add_child(_btn_start_wave)
 
@@ -1825,26 +1843,26 @@ func get_top_banner_positions() -> Dictionary:
 
 func get_spawn_plaque_center() -> Vector2:
 	if board_diorama == null:
-		return Vector2(504.0, 172.0)
+		return Vector2(458.0, 178.0)
 	var sp_p := world_to_screen(board_diorama.cell_center_iso(Board6x6.to_idx(Board6x6.SPAWN_CELL.x, Board6x6.SPAWN_CELL.y), false))
-	return sp_p + Vector2(0.0, -48.0)
+	# Tucked cleanly outside NW outer edge of Spawn slab so it NEVER occludes Morrigan or Boss silhouettes!
+	return sp_p + Vector2(-56.0, -34.0)
 
 
 func get_spawn_plaque_rect() -> Rect2:
 	var loc_o := get_node_or_null("/root/Loc") if is_inside_tree() else null
 	var sp_lbl := String(loc_o.t("lbl_spawn")) if loc_o != null else "SPAWN"
 	var f := ShiftwardTheme.get_font_bold()
-	var sz := f.get_string_size(sp_lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, 10) if f != null else Vector2(64.0, 14.0)
+	var sz := f.get_string_size(sp_lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, 9) if f != null else Vector2(58.0, 13.0)
 	var c := get_spawn_plaque_center()
-	return Rect2(c.x - sz.x * 0.5 - 12.5, c.y - sz.y * 0.5 - 6.0, sz.x + 25.0, sz.y + 12.0)
+	return Rect2(c.x - sz.x * 0.5 - 11.0, c.y - sz.y * 0.5 - 5.0, sz.x + 22.0, sz.y + 10.0)
 
 
 func get_core_plaque_center() -> Vector2:
 	if board_diorama == null:
 		return Vector2(844.0, 306.0)
 	var core_p := world_to_screen(board_diorama.cell_center_iso(Board6x6.to_idx(Board6x6.GOAL_CELL.x, Board6x6.GOAL_CELL.y), false))
-	var core_lift := -144.0 if board_diorama.xray_slices_enabled else -106.0
-	return core_p + Vector2(0.0, core_lift)
+	return core_p + Vector2(0.0, -96.0)
 
 
 func get_core_plaque_rect() -> Rect2:
@@ -2529,10 +2547,11 @@ func _process(delta: float) -> void:
 	var player_total_zoom := _get_player_total_zoom()
 	if _world_viewport != null:
 		var vc := Vector2(float(_world_viewport.size.x), float(_world_viewport.size.y)) * 0.5
+		var total_s := player_total_zoom * _world_render_scale
 		_world_viewport.canvas_transform = Transform2D(
-			Vector2(player_total_zoom, 0.0),
-			Vector2(0.0, player_total_zoom),
-			vc * (1.0 - player_total_zoom)
+			Vector2(total_s, 0.0),
+			Vector2(0.0, total_s),
+			vc - (_world_logical_size * 0.5) * total_s
 		)
 	var max_pan := _world_display.size * maxf(0.0, (_cam_zoom - 1.0) * 0.5)
 	_cam_pan = Vector2(
@@ -2601,22 +2620,31 @@ func _process(delta: float) -> void:
 	_vignette_mat.set_shader_parameter("danger_pulse", juice.danger_vignette)
 	_vignette_mat.set_shader_parameter("reduce_flashing", 1.0 if juice.reduce_flashing else 0.0)
 
-	# Keep HD-2D Post-Process (outer Tilt-Shift DOF + selective warm/arcane bloom) locked to live 6x6 board bounds!
-	if _world_post_mat != null and _world_viewport != null and board_diorama != null:
-		var vws := Vector2(maxf(64.0, float(_world_viewport.size.x)), maxf(64.0, float(_world_viewport.size.y)))
-		var bc_world := board_diorama.get_board_origin() + Vector2(0.0, 3.0 * board_diorama._cur_tile_h)
-		var vc_w := vws * 0.5
-		var bc_zoomed := vc_w + (bc_world - vc_w) * player_total_zoom
-		var rad_x := (BoardDiorama.TILE_W * 3.25 * player_total_zoom) / vws.x
-		var rad_y := (board_diorama._cur_tile_h * 3.35 * player_total_zoom) / vws.y
-		_world_post_mat.set_shader_parameter("tex_size", vws)
-		_world_post_mat.set_shader_parameter("board_center_uv", bc_zoomed / vws)
-		_world_post_mat.set_shader_parameter("board_radii_uv", Vector2(maxf(0.18, rad_x), maxf(0.16, rad_y)))
-		var dof_q := 0.0 if (juice.reduce_camera_motion or _graphics_quality == 0) else (0.42 if _graphics_quality == 1 else 0.86)
-		var bloom_q := 0.0 if _graphics_quality == 0 else (0.16 if juice.reduce_flashing else (0.30 if _graphics_quality == 1 else 0.46))
-		_world_post_mat.set_shader_parameter("dof_strength", dof_q)
-		_world_post_mat.set_shader_parameter("bloom_strength", bloom_q)
-		_world_post_mat.set_shader_parameter("wave_mood", board_diorama._current_wave_mood)
+	# Real Quality Scaling: bypass fullscreen Post-Process completely on LOW preset for genuine WebGL2 speedup!
+	if _world_display != null and _world_viewport != null and board_diorama != null:
+		var want_post := (_graphics_quality >= 1)
+		if want_post:
+			if _world_display.material != _world_post_mat:
+				_world_display.material = _world_post_mat
+			if _world_post_mat != null:
+				var lws := _world_logical_size
+				var pws := Vector2(maxf(64.0, float(_world_viewport.size.x)), maxf(64.0, float(_world_viewport.size.y)))
+				var bc_world := board_diorama.get_board_origin() + Vector2(0.0, 3.0 * board_diorama._cur_tile_h)
+				var vc_w := lws * 0.5
+				var bc_zoomed := vc_w + (bc_world - vc_w) * player_total_zoom
+				var rad_x := (BoardDiorama.TILE_W * 3.25 * player_total_zoom) / lws.x
+				var rad_y := (board_diorama._cur_tile_h * 3.35 * player_total_zoom) / lws.y
+				_world_post_mat.set_shader_parameter("tex_size", pws)
+				_world_post_mat.set_shader_parameter("board_center_uv", bc_zoomed / lws)
+				_world_post_mat.set_shader_parameter("board_radii_uv", Vector2(maxf(0.18, rad_x), maxf(0.16, rad_y)))
+				var dof_q := 0.0 if (juice.reduce_camera_motion or _graphics_quality <= 1) else 0.42
+				var bloom_q := 0.14 if juice.reduce_flashing else (0.26 if _graphics_quality == 1 else 0.36)
+				_world_post_mat.set_shader_parameter("dof_strength", dof_q)
+				_world_post_mat.set_shader_parameter("bloom_strength", bloom_q)
+				_world_post_mat.set_shader_parameter("wave_mood", board_diorama._current_wave_mood)
+		else:
+			if _world_display.material != null:
+				_world_display.material = null
 
 	if not modal_active and not _paused and not juice.is_hit_stopped() and sim.phase == SimEngine.Phase.WAVE_COMBAT:
 		var effective_dt := delta * _speed_mult * slowmo_scale
@@ -3811,9 +3839,15 @@ func _refresh_all_hud() -> void:
 		_set_btn_if_changed(_btn_start_wave, Loc.tf("combat_prog_fmt", [maxi(0, _wave_total_enemies - rem), _wave_total_enemies]))
 		_wave_pb.max_value = float(_wave_total_enemies)
 		_wave_pb.value = float(maxi(0, _wave_total_enemies - rem))
+	_sync_tutorial_highlights()
 
 
 func _sync_tutorial_highlights() -> void:
+	if not _tut_enabled:
+		board_diorama.tutorial_highlight_cell = -1
+		board_diorama.tutorial_highlight_rail_row = -1
+		board_diorama.tutorial_highlight_rail_dir = 0
+		return
 	if _tut_step == 0:
 		board_diorama.tutorial_highlight_cell = Board6x6.to_idx(3, 4)
 		board_diorama.tutorial_highlight_rail_row = -1
@@ -4386,6 +4420,7 @@ func _on_cycle_graphics_quality_pressed() -> void:
 	for cw in _card_widgets:
 		if is_instance_valid(cw):
 			cw.apply_pom_quality()
+	_update_world_camera_framing(true)
 	_sync_camera_controls_ui()
 	_save_user_prefs()
 

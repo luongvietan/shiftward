@@ -142,7 +142,7 @@ func setup_model(mname: String) -> void:
 	quad_h = ceil(float(slice_sz) * 2.38 + max_xy * 1.15 + 14.0)
 	anchor_local = Vector2(quad_w * 0.5, quad_h - max_xy * 0.52 - 5.0)
 
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	if _mat == null:
 		_mat = ShaderMaterial.new()
 		_mat.shader = VoxelSliceShader
@@ -161,14 +161,16 @@ func setup_model(mname: String) -> void:
 	_mat.set_shader_parameter("base_anchor", anchor_local)
 	_mat.set_shader_parameter("iso_squash", 0.56)
 
-	# Bind Nano Banana 3 HD-2D Pixel Sprite + Normal Map if available
+	# Bind Painted 2.5D Tabletop Miniature Sprite + Normal Map (auto-normalized cleanly from 64px..256px textures!)
 	var hd2d_bundle := ArtRegistry.get_hd2d_unit(mname)
 	if not hd2d_bundle.is_empty():
 		_hd2d_tex = hd2d_bundle.get("albedo") as Texture2D
 		_hd2d_nrm = hd2d_bundle.get("normal") as Texture2D
 		var tsz := _hd2d_tex.get_size()
 		var tune: Dictionary = HD2D_MODEL_TUNING.get(mname, { "scale": 0.88, "y_off": 4.0, "can_flip": true })
-		var sc := float(tune.get("scale", 0.88))
+		var max_dim := maxf(1.0, maxf(tsz.x, tsz.y))
+		var norm_s := 64.0 / max_dim if max_dim > 96.0 else 1.0
+		var sc := float(tune.get("scale", 0.88)) * norm_s
 		var y_off := float(tune.get("y_off", 4.0))
 		_hd2d_can_flip = bool(tune.get("can_flip", true))
 		_hd2d_quad_w = tsz.x * sc
@@ -258,8 +260,8 @@ func update_state(
 	var clamped_opacity := clampf(opacity_val, 0.0, 1.0)
 	var clamped_rim := clampf(hero_rim_boost_val, 0.0, 1.5)
 
-	# Seamlessly switch between Nano Banana HD-2D pixel sprite (default) and 2.15x Voxel X-Ray (V key)
-	var want_hd2d := (_hd2d_tex != null and _hd2d_mat != null and z_stretch_val <= 1.45)
+	# Always stay in unified Painted 2.5D miniature renderer (X-Ray V key now draws a clean tactical blueprint overlay — no Lego voxel swap!)
+	var want_hd2d := (_hd2d_tex != null and _hd2d_mat != null)
 	if want_hd2d != _using_hd2d:
 		_using_hd2d = want_hd2d
 		material = _hd2d_mat if _using_hd2d else _mat

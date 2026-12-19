@@ -31,8 +31,8 @@ vec3 extract_selective_emissive(vec3 c) {
 void fragment() {
 	vec2 safe_sz = max(tex_size, vec2(64.0, 64.0));
 	vec2 inv_tex = vec2(1.0) / safe_sz;
-	// Exact integer texel center for razor-sharp nearest-neighbor pixel art!
-	vec2 snap_uv = (floor(UV * safe_sz) + vec2(0.5)) * inv_tex;
+	// Smooth native HD sampling for Painted 2.5D Obsidian Tabletop Diorama (eliminates 640x360 pixel-snap crunch!)
+	vec2 snap_uv = UV;
 	vec4 base_sample = texture(TEXTURE, snap_uv);
 	vec3 col = base_sample.rgb;
 

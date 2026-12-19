@@ -32,12 +32,12 @@ const PITCH_MODES: Array[Dictionary] = [
 	{ "tile_h": 39.0, "iso_squash": 0.63, "deg": 34 },
 ]
 
-# 4 Carved Corner Sanctuary Fire-Braziers (tucked clear of rail handles!)
+# 4 Carved Corner Sanctuary Fire-Braziers (tucked clear of rail handles & southern tile corner!)
 const BRAZIER_COORDS: Array[Vector2] = [
 	Vector2(-0.22, -0.22),
 	Vector2(6.22, -0.22),
 	Vector2(-0.22, 6.22),
-	Vector2(6.22, 6.22),
+	Vector2(6.48, 6.48),
 ]
 
 # Physical Depth Projection Constants (30-deg elevation: depth = y*cos(E) + z*sin(E))
@@ -93,7 +93,18 @@ const TILE_BURST_WINDOW_SEC: float = 0.16
 
 # Ultra-crisp 3x5 bitmap glyphs for 426x240 nearest-neighbor pixel canvas badges
 const PIXEL_FONT_3X5: Dictionary = {
+	"0": ["111", "101", "101", "101", "111"],
 	"1": ["010", "110", "010", "010", "111"],
+	"2": ["111", "001", "111", "100", "111"],
+	"3": ["111", "001", "111", "001", "111"],
+	"4": ["101", "101", "111", "001", "001"],
+	"5": ["111", "100", "111", "001", "111"],
+	"6": ["111", "100", "111", "101", "111"],
+	"+": ["000", "010", "111", "010", "000"],
+	"C": ["011", "100", "100", "100", "011"],
+	"L": ["100", "100", "100", "100", "111"],
+	"O": ["111", "101", "101", "101", "111"],
+	"K": ["101", "101", "110", "101", "101"],
 	"S": ["011", "100", "010", "001", "110"],
 	"T": ["111", "010", "010", "010", "010"],
 	"M": ["101", "111", "101", "101", "101"],
@@ -301,16 +312,16 @@ class _BoardOverlayDraw extends Node2D:
 
 
 func _ready() -> void:
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	z_index = -500
 
-	# 1. Living Highland Wildflower Meadow + 5-Layer Pebbled Mountain Stream Shader Backdrop!
+	# 1. Painted Gothic Obsidian Sanctuary Backdrop + Depth/Normal Lighting!
 	_meadow_node = _MeadowQuadNode.new()
 	_meadow_node.name = "HighlandMeadowBackdrop"
 	_meadow_node.world_size = Vector2(world_w, world_h)
 	_meadow_node.z_as_relative = false
 	_meadow_node.z_index = -1000
-	_meadow_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_meadow_node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_meadow_mat = ShaderMaterial.new()
 	_meadow_mat.shader = MeadowShader
 	_meadow_mat.set_shader_parameter("world_size", Vector2(world_w, world_h))
@@ -328,7 +339,7 @@ func _ready() -> void:
 	_meadow_node.material = _meadow_mat
 	add_child(_meadow_node)
 
-	# Cache Nano Banana 3 HD-2D slabs, props & VFX textures once
+	# Cache Painted 2.5D slabs, props & VFX textures once
 	_tex_slab_path = ArtRegistry.get_hd2d_slab("slab_path_cobble")
 	_tex_slab_high = ArtRegistry.get_hd2d_slab("slab_high_pedestal")
 	_tex_slab_anchor = ArtRegistry.get_hd2d_slab("slab_anchor_pillar")
@@ -343,21 +354,26 @@ func _ready() -> void:
 		if vtex != null:
 			_tex_elem_vfx[etag] = vtex
 
-	# 2. Voxel Stack & Physical Depth Container (depth = y*cos(E) + z*sin(E) mapped to z_index!)
+	# 2. Unified Painted 2.5D Miniature Depth Container
 	_voxel_layer = Node2D.new()
 	_voxel_layer.name = "VoxelDepthLayer"
 	_voxel_layer.z_as_relative = false
-	_voxel_layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_voxel_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(_voxel_layer)
 
-	# 3. Foreground Tactical Overlay (Projectiles, Ghost Paths, Rail Handles, Tutorial Reticle)
+	# 3. Foreground Tactical Overlay (Projectiles, Ghost Paths, Rail Handles, Blueprint Contour Overlay)
 	_overlay_draw_node = _BoardOverlayDraw.new()
 	_overlay_draw_node.name = "TacticalForegroundOverlay"
 	_overlay_draw_node.owner_diorama = self
 	_overlay_draw_node.z_as_relative = false
 	_overlay_draw_node.z_index = 2200
-	_overlay_draw_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_overlay_draw_node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(_overlay_draw_node)
+
+
+func set_low_quality(enabled: bool) -> void:
+	if _meadow_mat != null:
+		_meadow_mat.set_shader_parameter("low_quality", 1.0 if enabled else 0.0)
 
 	# Collect sakura prop indices explicitly for petal respawning
 	_sakura_prop_indices.clear()
@@ -1576,26 +1592,7 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 		return
 	var active_keys: Dictionary = {}
 
-	# 1. Perimeter Living Highland Meadow Props (Sakura Trees, Pines, Red-and-White Windsocks!)
-	for prop in MEADOW_PROPS:
-		var pid := String(prop["id"])
-		var mname := String(prop["model"])
-		var ppos: Vector2 = _get_meadow_prop_pos(prop)
-		var is_sock := bool(prop.get("is_windsock", false))
-		var wind := sample_wind_vector(ppos)
-		var cloud := sample_cloud_shadow(ppos)
-		var fm := sample_firelight_irradiance(ppos)
-		var base_yaw := float(prop["yaw"])
-		# Windsock physically points along the live vector wind direction AND flutters!
-		var yaw := (atan2(wind.y, wind.x) + sin(_time * 7.0 + ppos.x) * 0.14) if is_sock else base_yaw
-		# Quadratic-spring sway deflection (roots fixed at z=0, canopy/flag bends gracefully!)
-		var bend := wind * (4.2 if is_sock else 2.6) + Vector2(sin(_time * 3.2 + ppos.x * 0.08) * 0.85, 0.0)
-		var vn := _get_or_create_voxel(pid, mname)
-		vn.base_pixel_scale = 1.25
-		# Ground outer sanctuary flora in cool gothic moonlight so foliage supports (never fights) the 6x6 citadel
-		var prop_cloud := maxf(cloud, 0.56 if not is_sock else 0.35)
-		vn.update_state(ppos, phys_depth_z_index(ppos.y, 0.0), yaw, _xray_stretch, bend, prop_cloud, fm)
-		active_keys[pid] = true
+	# 1. Floating perimeter pixel trees/windsocks intentionally omitted (sanctuary_bg_albedo owns painted surround!)
 
 	# 2. Anchor Keystone Landmark
 	var anc_idx := Board6x6.to_idx(Board6x6.ANCHOR_CELL.x, Board6x6.ANCHOR_CELL.y)
@@ -1909,7 +1906,6 @@ func _draw() -> void:
 		return
 	_draw_board_shadow_and_rails()
 	_draw_viaduct_cutaway_architecture()
-	_draw_southern_waterfall()
 	_draw_slabs_back_to_front()
 	_draw_corner_braziers()
 	if not title_showcase_mode:
@@ -1936,33 +1932,44 @@ func _draw_board_shadow_and_rails() -> void:
 	var p_left := grid_to_iso(0.0, 6.0, -SLAB_DEPTH - 8.0)
 	draw_colored_polygon(PackedVector2Array([p_top, p_right, p_bot, p_left]), Color(0.03, 0.06, 0.09, 0.56))
 
-	# Mechanical Brass / Teal Tectonic Rail Tracks spanning the mountain stream
+	# Recessed Mechanical Antique-Brass Geared Tectonic Rail Tracks spanning shifting rows
 	for r: int in [0, 1, 3, 4, 5]:
-		var ra := grid_to_iso(-0.36, float(r) + 0.5, -3.0)
-		var rb := grid_to_iso(6.36, float(r) + 0.5, -3.0)
+		var ra := grid_to_iso(-0.36, float(r) + 0.5, -2.5)
+		var rb := grid_to_iso(6.36, float(r) + 0.5, -2.5)
 		var is_hl: bool = (hover_rail_row == r) or (tutorial_highlight_rail_row == r)
-		var rcol := Color(0.18, 0.92, 0.86, 0.92) if is_hl else Color(0.74, 0.58, 0.28, 0.65)
-		draw_line(ra, rb, Color(0.08, 0.10, 0.14, 0.72), 4.5)
-		draw_line(ra, rb, rcol, 2.4 if is_hl else 1.6)
+		var rcol := Color(0.95, 0.80, 0.42, 0.92) if is_hl else Color(0.68, 0.54, 0.28, 0.52)
+		var rdir := (rb - ra).normalized()
+		var rperp := Vector2(-rdir.y, rdir.x)
+		# Dark recessed rail trough + twin parallel tarnished-brass guide rails
+		draw_line(ra, rb, Color(0.04, 0.05, 0.08, 0.82), 5.6)
+		draw_line(ra + rperp * 1.4, rb + rperp * 1.4, rcol, 1.3 if is_hl else 0.9)
+		draw_line(ra - rperp * 1.4, rb - rperp * 1.4, rcol, 1.3 if is_hl else 0.9)
+		if is_hl:
+			# Subtle machined brass gear teeth along the active sliding track!
+			for gi in range(18):
+				var gp := ra.lerp(rb, float(gi + 1) / 19.0)
+				draw_line(gp - rperp * 2.2, gp + rperp * 2.2, Color(0.96, 0.82, 0.44, 0.72), 1.0)
 
 
 func _draw_viaduct_cutaway_architecture() -> void:
-	# Monumental carved obsidian-and-basalt viaduct piers & Gothic arched alcoves
-	# along front-left (y == 6.0) and front-right (x == 6.0) cliff edges!
+	# Grounded Painted 2.5D Obsidian Viaduct Masonry Arches & Tarnished-Brass Gear Cornices
+	# (Removes loud flat yellow cartoon lancet slits & floating perimeter sentinel obelisks — D05!)
 	var m1 := clampf(_current_wave_mood, 0.0, 1.0)
 	var m2 := clampf(_current_wave_mood - 1.0, 0.0, 1.0)
-	var mist_base := Color(0.09, 0.16, 0.20).lerp(Color(0.18, 0.13, 0.11), m1).lerp(Color(0.14, 0.07, 0.16), m2)
+	var mist_base := Color(0.08, 0.11, 0.18).lerp(Color(0.16, 0.11, 0.11), m1).lerp(Color(0.12, 0.06, 0.14), m2)
 
-	# 1. Front-Left Face (y == 6.0, lit by upper-left key light!)
-	var fl_wall := Color("#121725")
-	var fl_ashlar := Color("#1D2539")
-	var fl_pier := Color("#182032")
-	var fl_pier_hi := Color("#364562")
-	var fl_arch_void := Color("#06080E")
-	var fl_arch_rim := Color("#465674")
-	var fl_mortar := Color("#090C14")
-	var fl_moss := Color("#231D38")
+	var fl_wall := Color("#151B28")
+	var fl_pier := Color("#1E2638")
+	var fl_pier_hi := Color("#394761")
+	var fl_arch_void := Color("#070910")
+	var fl_arch_rim := Color("#455470")
+	var fr_wall := Color("#0F1420")
+	var fr_pier := Color("#151C2B")
+	var fr_pier_hi := Color("#2B374E")
+	var fr_arch_void := Color("#05070C")
+	var fr_arch_rim := Color("#2D3A50")
 
+	# 1. Front-Left Face (y == 6.0, moonlit slate masonry arches)
 	for x in range(Board6x6.SIZE):
 		var tl := grid_to_iso(float(x), 6.0, -SLAB_DEPTH)
 		var tr := grid_to_iso(float(x + 1), 6.0, -SLAB_DEPTH)
@@ -1970,61 +1977,20 @@ func _draw_viaduct_cutaway_architecture() -> void:
 		var br := tr + Vector2(0.0, VIADUCT_HEIGHT)
 		draw_colored_polygon(PackedVector2Array([tl, tr, br, bl]), fl_wall)
 
-		# Ashlar stone block courses (3 staggered masonry layers)
-		for row_i in range(3):
-			var y0 := 3.5 + float(row_i) * 6.5
-			var y1 := y0 + 5.5
-			var ca_l := tl + Vector2(0.0, y0)
-			var ca_r := tr + Vector2(0.0, y0)
-			draw_line(ca_l, ca_r, fl_mortar, 1.2)
-			if row_i % 2 == 0:
-				draw_line(ca_l.lerp(ca_r, 0.08) + Vector2(0.0, 1.4), ca_l.lerp(ca_r, 0.44) + Vector2(0.0, 1.4), fl_ashlar, 1.4)
-				draw_line(ca_l.lerp(ca_r, 0.56) + Vector2(0.0, 1.4), ca_l.lerp(ca_r, 0.90) + Vector2(0.0, 1.4), fl_ashlar, 1.4)
-			else:
-				draw_line(ca_l.lerp(ca_r, 0.25) + Vector2(0.0, 1.4), ca_l.lerp(ca_r, 0.72) + Vector2(0.0, 1.4), fl_ashlar, 1.4)
-			# Subtle moss vein clinging to lower masonry courses
-			if row_i == 2 and (x == 0 or x == 1 or x == 4):
-				draw_line(tl.lerp(tr, 0.18) + Vector2(0.0, y0 + 1.0), tl.lerp(tr, 0.18) + Vector2(0.0, y1 + 2.0), fl_moss, 2.0)
-
-		# Recessed Gothic pointed arched alcove (bays 2 & 3 frame the river aqueduct!)
-		var is_sluice_bay := (x == 2 or x == 3)
-		var u0 := 0.20 if not is_sluice_bay else 0.16
-		var u1 := 0.80 if not is_sluice_bay else 0.84
-		var arch_top_y := 4.8 if not is_sluice_bay else 3.2
-		var arch_spring_y := 11.2
-		var a_l_top := tl.lerp(tr, u0) + Vector2(0.0, arch_spring_y)
-		var a_r_top := tl.lerp(tr, u1) + Vector2(0.0, arch_spring_y)
-		var a_peak := tl.lerp(tr, 0.5) + Vector2(0.0, arch_top_y)
-		var a_l_bot := tl.lerp(tr, u0) + Vector2(0.0, VIADUCT_HEIGHT)
-		var a_r_bot := tl.lerp(tr, u1) + Vector2(0.0, VIADUCT_HEIGHT)
+		# Recessed Gothic stone arch opening (deep shadowed void + carved chamfer rim, zero cartoon yellow slits!)
+		var a_l_top := tl.lerp(tr, 0.18) + Vector2(0.0, 11.5)
+		var a_r_top := tl.lerp(tr, 0.82) + Vector2(0.0, 11.5)
+		var a_peak := tl.lerp(tr, 0.5) + Vector2(0.0, 4.2)
+		var a_l_bot := tl.lerp(tr, 0.18) + Vector2(0.0, VIADUCT_HEIGHT)
+		var a_r_bot := tl.lerp(tr, 0.82) + Vector2(0.0, VIADUCT_HEIGHT)
 		draw_colored_polygon(PackedVector2Array([a_l_bot, a_l_top, a_peak, a_r_top, a_r_bot]), fl_arch_void)
-		# Crisp upper-left Gothic arch rim highlight + antique-brass keystone diamond
-		draw_line(a_l_bot, a_l_top, fl_arch_rim.darkened(0.25), 1.4)
-		draw_line(a_l_top, a_peak, fl_arch_rim, 1.4)
-		draw_line(a_peak, a_r_top, fl_arch_rim.darkened(0.18), 1.4)
-		draw_rect(Rect2(floorf(a_peak.x) - 1.5, floorf(a_peak.y) - 2.0, 3.0, 3.0), COL_BRASS if not is_sluice_bay else Color("#E8C97A"))
-		# Recessed warm glowing Gothic lancet lantern windows inside side alcoves (Octopath warm/cool glow!)
-		if not is_sluice_bay and (x == 0 or x == 1 or x == 4 or x == 5):
-			var slit_p := tl.lerp(tr, 0.5) + Vector2(0.0, 10.5)
-			var slit_a := 0.84 if reduce_flashing else (0.82 + 0.14 * sin(_time * 4.2 + float(x) * 1.7))
-			draw_rect(Rect2(floorf(slit_p.x) - 2.5, floorf(slit_p.y) - 1.0, 5.0, 8.0), Color(0.95, 0.52, 0.14, slit_a * 0.34))
-			draw_rect(Rect2(floorf(slit_p.x) - 1.5, floorf(slit_p.y), 3.0, 6.0), Color(1.0, 0.72, 0.24, slit_a))
-			draw_rect(Rect2(floorf(slit_p.x) - 0.5, floorf(slit_p.y) + 1.0, 1.5, 3.5), Color(1.0, 0.94, 0.72, slit_a))
+		draw_polyline(PackedVector2Array([a_l_bot, a_l_top, a_peak, a_r_top]), fl_arch_rim, 1.3)
+		# Sculpted antique-brass keystone & recessed cornice rail
+		draw_colored_polygon(_make_diamond_pts(a_peak + Vector2(0.0, -1.2), 2.2), COL_BRASS)
+		draw_line(tl + Vector2(0.0, 1.6), tr + Vector2(0.0, 1.6), COL_BRASS_DARK, 2.2)
+		draw_line(tl + Vector2(0.0, 0.4), tr + Vector2(0.0, 0.4), Color(0.78, 0.62, 0.30, 0.48), 1.1)
 
-		# Projecting upper antique-bronze cornice frieze trim beneath slabs
-		draw_line(tl + Vector2(0.0, 1.5), tr + Vector2(0.0, 1.5), COL_BRASS_DARK, 2.6)
-		draw_line(tl, tr, Color(0.84, 0.66, 0.30, 0.62), 1.5)
-
-	# 2. Front-Right Face (x == 6.0, cool shadowed basalt side!)
-	var fr_wall := Color("#0E131D")
-	var fr_ashlar := Color("#161D2B")
-	var fr_pier := Color("#121824")
-	var fr_pier_hi := Color("#263246")
-	var fr_arch_void := Color("#05070B")
-	var fr_arch_rim := Color("#2B384C")
-	var fr_mortar := Color("#070A10")
-	var fr_moss := Color("#14312B")
-
+	# 2. Front-Right Face (x == 6.0, shadowed basalt masonry arches)
 	for y in range(Board6x6.SIZE - 1, -1, -1):
 		var tl := grid_to_iso(6.0, float(y + 1), -SLAB_DEPTH)
 		var tr := grid_to_iso(6.0, float(y), -SLAB_DEPTH)
@@ -2032,47 +1998,27 @@ func _draw_viaduct_cutaway_architecture() -> void:
 		var br := tr + Vector2(0.0, VIADUCT_HEIGHT)
 		draw_colored_polygon(PackedVector2Array([tl, tr, br, bl]), fr_wall)
 
-		for row_i in range(3):
-			var y0 := 3.5 + float(row_i) * 6.5
-			var y1 := y0 + 5.5
-			var ca_l := tl + Vector2(0.0, y0)
-			var ca_r := tr + Vector2(0.0, y0)
-			draw_line(ca_l, ca_r, fr_mortar, 1.2)
-			draw_line(ca_l.lerp(ca_r, 0.18) + Vector2(0.0, 1.4), ca_l.lerp(ca_r, 0.62) + Vector2(0.0, 1.4), fr_ashlar, 1.4)
-			if row_i == 2 and (y == 1 or y == 4):
-				draw_line(tl.lerp(tr, 0.72) + Vector2(0.0, y0 + 1.0), tl.lerp(tr, 0.72) + Vector2(0.0, y1 + 2.0), fr_moss, 2.0)
-
-		var a_l_top := tl.lerp(tr, 0.22) + Vector2(0.0, 11.2)
-		var a_r_top := tl.lerp(tr, 0.78) + Vector2(0.0, 11.2)
-		var a_peak := tl.lerp(tr, 0.5) + Vector2(0.0, 5.2)
-		var a_l_bot := tl.lerp(tr, 0.22) + Vector2(0.0, VIADUCT_HEIGHT)
-		var a_r_bot := tl.lerp(tr, 0.78) + Vector2(0.0, VIADUCT_HEIGHT)
+		var a_l_top := tl.lerp(tr, 0.20) + Vector2(0.0, 11.5)
+		var a_r_top := tl.lerp(tr, 0.80) + Vector2(0.0, 11.5)
+		var a_peak := tl.lerp(tr, 0.5) + Vector2(0.0, 4.6)
+		var a_l_bot := tl.lerp(tr, 0.20) + Vector2(0.0, VIADUCT_HEIGHT)
+		var a_r_bot := tl.lerp(tr, 0.80) + Vector2(0.0, VIADUCT_HEIGHT)
 		draw_colored_polygon(PackedVector2Array([a_l_bot, a_l_top, a_peak, a_r_top, a_r_bot]), fr_arch_void)
-		draw_line(a_l_top, a_peak, fr_arch_rim, 1.4)
-		draw_line(a_peak, a_r_top, fr_arch_rim.darkened(0.25), 1.4)
-		draw_rect(Rect2(floorf(a_peak.x) - 1.5, floorf(a_peak.y) - 2.0, 3.0, 3.0), COL_BRASS_DARK)
+		draw_polyline(PackedVector2Array([a_l_top, a_peak, a_r_top]), fr_arch_rim, 1.2)
+		draw_colored_polygon(_make_diamond_pts(a_peak + Vector2(0.0, -1.0), 1.8), COL_BRASS_DARK)
+		draw_line(tl + Vector2(0.0, 1.6), tr + Vector2(0.0, 1.6), Color("#382A14"), 2.0)
 
-		if y == 1 or y == 2 or y == 4:
-			var slit_p := tl.lerp(tr, 0.5) + Vector2(0.0, 10.5)
-			var slit_a := 0.68 if reduce_flashing else (0.66 + 0.14 * sin(_time * 3.8 + float(y) * 1.4))
-			draw_rect(Rect2(floorf(slit_p.x) - 2.0, floorf(slit_p.y) - 1.0, 4.5, 7.5), Color(0.90, 0.48, 0.14, slit_a * 0.30))
-			draw_rect(Rect2(floorf(slit_p.x) - 1.2, floorf(slit_p.y), 2.5, 5.5), Color(0.96, 0.66, 0.24, slit_a))
-			draw_rect(Rect2(floorf(slit_p.x) - 0.5, floorf(slit_p.y) + 1.0, 1.2, 3.0), Color(1.0, 0.90, 0.66, slit_a))
-
-		draw_line(tl + Vector2(0.0, 1.5), tr + Vector2(0.0, 1.5), Color("#423117"), 2.4)
-
-	# 3. Carved Tapered Buttress Piers along both faces
+	# 3. Carved Tapered Stone Buttress Piers grounding the board cleanly into ravine mist
 	for i in range(Board6x6.SIZE + 1):
 		var pl := grid_to_iso(float(i), 6.0, -SLAB_DEPTH)
-		var pw := 4.8 if i == 6 else 3.4
+		var pw := 5.0 if (i == 0 or i == 6) else 3.2
 		draw_colored_polygon(PackedVector2Array([
 			pl + Vector2(-pw, 0.0),
 			pl + Vector2(pw * 0.6, 0.0),
-			pl + Vector2(pw * 0.4, VIADUCT_HEIGHT),
+			pl + Vector2(pw * 0.45, VIADUCT_HEIGHT),
 			pl + Vector2(-pw * 0.85, VIADUCT_HEIGHT),
 		]), fl_pier)
-		draw_line(pl + Vector2(-pw, 0.0), pl + Vector2(-pw * 0.85, VIADUCT_HEIGHT), fl_pier_hi, 1.4)
-
+		draw_line(pl + Vector2(-pw, 0.0), pl + Vector2(-pw * 0.85, VIADUCT_HEIGHT), fl_pier_hi, 1.1)
 		if i < Board6x6.SIZE:
 			var pr := grid_to_iso(6.0, float(i), -SLAB_DEPTH)
 			draw_colored_polygon(PackedVector2Array([
@@ -2081,57 +2027,27 @@ func _draw_viaduct_cutaway_architecture() -> void:
 				pr + Vector2(2.6, VIADUCT_HEIGHT),
 				pr + Vector2(-1.8, VIADUCT_HEIGHT),
 			]), fr_pier)
-			draw_line(pr + Vector2(-2.2, 0.0), pr + Vector2(-1.8, VIADUCT_HEIGHT), fr_pier_hi, 1.4)
+			draw_line(pr + Vector2(-2.2, 0.0), pr + Vector2(-1.8, VIADUCT_HEIGHT), fr_pier_hi, 1.0)
 
-	# Heavy Reinforced Southern Corner Bastion Pier at (6, 6) with vertical brass strap
+	# Reinforced Southern Corner Bastion Pier at (6, 6) with brass spine
 	var corner_p := grid_to_iso(6.0, 6.0, -SLAB_DEPTH)
 	draw_colored_polygon(PackedVector2Array([
-		corner_p + Vector2(-5.0, 0.0),
-		corner_p + Vector2(0.0, 0.0),
-		corner_p + Vector2(0.0, VIADUCT_HEIGHT + 1.5),
-		corner_p + Vector2(-4.0, VIADUCT_HEIGHT + 1.5),
+		corner_p + Vector2(-5.2, 0.0), corner_p, corner_p + Vector2(0.0, VIADUCT_HEIGHT + 1.5), corner_p + Vector2(-4.2, VIADUCT_HEIGHT + 1.5)
 	]), fl_pier.lightened(0.06))
 	draw_colored_polygon(PackedVector2Array([
-		corner_p + Vector2(0.0, 0.0),
-		corner_p + Vector2(5.0, 0.0),
-		corner_p + Vector2(4.0, VIADUCT_HEIGHT + 1.5),
-		corner_p + Vector2(0.0, VIADUCT_HEIGHT + 1.5),
+		corner_p, corner_p + Vector2(5.2, 0.0), corner_p + Vector2(4.2, VIADUCT_HEIGHT + 1.5), corner_p + Vector2(0.0, VIADUCT_HEIGHT + 1.5)
 	]), fr_pier)
-	draw_line(corner_p, corner_p + Vector2(0.0, VIADUCT_HEIGHT + 1.5), COL_BRASS, 1.6)
+	draw_line(corner_p, corner_p + Vector2(0.0, VIADUCT_HEIGHT + 1.5), COL_BRASS, 1.4)
 
-	# 4. Soft Atmospheric Twilight Mist Fade along the bottom 9px of both viaduct faces
+	# Soft atmospheric ravine mist blending piers seamlessly into the gorge backdrop
 	var l0 := grid_to_iso(0.0, 6.0, -SLAB_DEPTH) + Vector2(0.0, VIADUCT_HEIGHT)
 	var lc := grid_to_iso(6.0, 6.0, -SLAB_DEPTH) + Vector2(0.0, VIADUCT_HEIGHT)
 	var lr := grid_to_iso(6.0, 0.0, -SLAB_DEPTH) + Vector2(0.0, VIADUCT_HEIGHT)
-	for band_i in range(3):
-		var h_up := float(9 - band_i * 3)
-		var alpha := 0.14 + float(band_i) * 0.12
-		var mc := Color(mist_base.r, mist_base.g, mist_base.b, alpha)
-		draw_colored_polygon(PackedVector2Array([l0 + Vector2(0.0, -h_up), lc + Vector2(0.0, -h_up), lc + Vector2(0.0, 1.5), l0 + Vector2(0.0, 1.5)]), mc)
-		draw_colored_polygon(PackedVector2Array([lc + Vector2(0.0, -h_up), lr + Vector2(0.0, -h_up), lr + Vector2(0.0, 1.5), lc + Vector2(0.0, 1.5)]), mc)
-
-	# 5. Gothic Sanctuary Sentinel Obelisk Piers flanking NW Spawn Breach & SE Core Sanctum
-	# Rendered with Nano Banana 3 HD-2D prop_sentinel_obelisk.png (zero slab or tile overlap!)
-	var sentinel_specs := [
-		{ "gx": -1.25, "gy": 0.15, "tint": Color(1.06, 0.86, 0.96, 1.0), "glow": Color("#B83254") },
-		{ "gx": -1.25, "gy": 2.45, "tint": Color(0.96, 0.88, 1.08, 1.0), "glow": Color("#9D4EDD") },
-		{ "gx": 7.15, "gy": 2.55, "tint": Color(1.05, 0.98, 0.86, 1.0), "glow": Color("#D89A38") },
-		{ "gx": 7.15, "gy": 4.95, "tint": Color(1.05, 0.98, 0.86, 1.0), "glow": Color("#D89A38") },
-	]
-	for sp in sentinel_specs:
-		var sp_p := grid_to_iso(float(sp["gx"]), float(sp["gy"]), -4.0)
-		var sx := floorf(sp_p.x)
-		var sy := floorf(sp_p.y)
-		_draw_iso_shadow(Vector2(sx + 1.5, sy + 2.0), 8.5, 4.2, 0.48)
-		var glow_c: Color = sp["glow"]
-		var g_pulse := 0.85 if reduce_flashing else (0.78 + 0.22 * sin(_time * 3.4 + sx * 0.05))
-		draw_circle(Vector2(sx, sy - 14.0), 7.5, Color(glow_c.r, glow_c.g, glow_c.b, 0.22 * g_pulse))
-		if _tex_sentinel != null:
-			var sw := 24.0
-			var sh := 35.0
-			draw_texture_rect(_tex_sentinel, Rect2(sx - sw * 0.5, sy - sh + 3.0, sw, sh), false, sp["tint"] as Color)
-		else:
-			draw_rect(Rect2(sx - 4.0, sy - 16.0, 8.0, 14.0), Color("#192134"))
+	for band_i in range(2):
+		var h_up := float(10 - band_i * 5)
+		var mc := Color(mist_base.r, mist_base.g, mist_base.b, 0.24 + float(band_i) * 0.22)
+		draw_colored_polygon(PackedVector2Array([l0 + Vector2(0.0, -h_up), lc + Vector2(0.0, -h_up), lc + Vector2(0.0, 2.0), l0 + Vector2(0.0, 2.0)]), mc)
+		draw_colored_polygon(PackedVector2Array([lc + Vector2(0.0, -h_up), lr + Vector2(0.0, -h_up), lr + Vector2(0.0, 2.0), lc + Vector2(0.0, 2.0)]), mc)
 
 
 
@@ -2427,12 +2343,17 @@ func _draw_single_slab(x: int, y: int, idx: int, in_shift_preview: bool) -> void
 		draw_colored_polygon(oil_pts, Color(0.10, 0.07, 0.16, 0.90))
 		draw_polyline(oil_pts, Color(0.92, 0.58, 0.22, 0.85), 1.5)
 	elif rune == Board6x6.SlabRune.HASTE:
-		for dy in [-3.5, 1.8]:
-			draw_polyline(PackedVector2Array([
-				c + Vector2(-7.0, dy + 2.5),
-				c + Vector2(0.0, dy - 2.5),
-				c + Vector2(7.0, dy + 2.5),
-			]), Color(1.0, 0.85, 0.30, 0.92), 1.6)
+		# Subtle jade-emerald tailwind diamond rune (distinct color & geometry from antique-brass enemy path arrows!)
+		var h_pts := PackedVector2Array([
+			c + Vector2(0.0, -5.2),
+			c + Vector2(8.5, 0.0),
+			c + Vector2(0.0, 5.2),
+			c + Vector2(-8.5, 0.0),
+			c + Vector2(0.0, -5.2),
+		])
+		draw_colored_polygon(h_pts.slice(0, 4), Color(0.18, 0.72, 0.62, 0.16))
+		draw_polyline(h_pts, Color(0.36, 0.90, 0.78, 0.72), 1.3)
+		draw_line(c + Vector2(-3.5, 0.0), c + Vector2(3.5, 0.0), Color(0.68, 0.98, 0.90, 0.80), 1.2)
 
 	# Spawn Portal Arcane Crimson-Violet Breach Seal on floor
 	if is_spawn:
@@ -2496,37 +2417,41 @@ func _draw_live_enemy_path() -> void:
 	var path := sim.current_path
 	if path.size() < 2:
 		return
+	# Inlaid antique-brass & warm amber directional floor chevrons (Golden Gameplay Screen Plate 7!)
 	var pts := PackedVector2Array()
 	for ci in path:
-		pts.append(cell_center_iso(int(ci), false) + Vector2(0.0, -0.8))
+		var c_idx := int(ci)
+		pts.append(cell_center_iso(c_idx, false) + _get_cell_shift_offset(c_idx) + Vector2(0.0, -0.6))
 
-	draw_polyline(pts, Color(0.92, 0.26, 0.30, 0.28), 5.0)
-	draw_polyline(pts, Color(1.0, 0.58, 0.34, 0.72), 1.8)
-
+	# Draw recessed warm floor guide only between non-wrapped adjacent segments (fixes X-loop artifact D22!)
 	for i in range(pts.size() - 1):
 		var a := pts[i]
 		var b := pts[i + 1]
-		var frac := fposmod(_time * 1.35 + float(i) * 0.27, 1.0)
-		var pos := a.lerp(b, frac)
+		if a.distance_to(b) > TILE_W * 1.15:
+			continue
+		draw_line(a, b, Color(0.76, 0.52, 0.20, 0.24), 3.2)
+		draw_line(a, b, Color(0.95, 0.76, 0.38, 0.52), 1.2)
 		var dir := (b - a).normalized()
 		var perp := Vector2(-dir.y, dir.x)
-		draw_colored_polygon(PackedVector2Array([
-			pos + dir * 4.2,
-			pos - dir * 2.6 + perp * 3.0,
-			pos - dir * 2.6 - perp * 3.0,
-		]), Color(1.0, 0.84, 0.48, 0.90))
+		# Crisp inlaid double-chevron stone arrow gliding smoothly along the floor groove
+		var frac := 0.52 if reduce_flashing else fposmod(_time * 0.85 + float(i) * 0.23, 0.78) + 0.11
+		var pos := a.lerp(b, frac)
+		var col_chev := Color(0.96, 0.80, 0.44, 0.86)
+		draw_polyline(PackedVector2Array([
+			pos - dir * 2.8 + perp * 3.4,
+			pos + dir * 2.8,
+			pos - dir * 2.8 - perp * 3.4,
+		]), Color(0.06, 0.05, 0.04, 0.72), 2.8)
+		draw_polyline(PackedVector2Array([
+			pos - dir * 2.8 + perp * 3.4,
+			pos + dir * 2.8,
+			pos - dir * 2.8 - perp * 3.4,
+		]), col_chev, 1.5)
 
 
 func _draw_entity_ground_shadows_and_auras() -> void:
-	# Grounded 45° directional drop shadows (Thronefall benchmark) matching upper-left key light!
-	for prop in MEADOW_PROPS:
-		var pp: Vector2 = _get_meadow_prop_pos(prop)
-		if bool(prop.get("is_windsock", false)):
-			_draw_directional_drop_shadow(pp + Vector2(0.8, 1.5), 4.8, 2.4, 5.4, 2.7, 0.42)
-		else:
-			_draw_directional_drop_shadow(pp + Vector2(0.8, 2.2), 9.6, 4.8, 8.5, 4.2, 0.46)
-
-	# Landmark shadows (Anchor Keystone & floating Core Citadel)
+	# Grounded 45° directional drop shadows matching upper-left moonlit key light!
+	# Landmark shadows (Anchor Keystone & Core Sanctum)
 	var anc_idx := Board6x6.to_idx(Board6x6.ANCHOR_CELL.x, Board6x6.ANCHOR_CELL.y)
 	var anc_p := cell_center_iso(anc_idx, true)
 	_draw_directional_drop_shadow(anc_p + Vector2(0.0, 3.0), 14.0, 6.8, 7.0, 3.5, 0.56)
@@ -2552,11 +2477,12 @@ func _draw_entity_ground_shadows_and_auras() -> void:
 			draw_polyline(vpts, Color(vcol.r, vcol.g, vcol.b, 0.78), 1.8)
 
 		if is_oc:
-			var p := 0.94 if reduce_flashing else (0.88 + 0.12 * sin(_time * 10.0))
+			var p := 0.94 if reduce_flashing else (0.90 + 0.08 * sin(_time * 7.5))
 			if _tex_oc_sigil != null:
-				var sw := 46.0 * p
-				var sh := 23.0 * p
-				var oc_tint := Color(1.0, 0.94, 0.76, 0.62 if reduce_flashing else 0.88)
+				var sw := 40.0 * p
+				var sh := 20.0 * p
+				# Restrained floor rune alpha so Legend silhouettes stay razor-clear (fixes D15 whiteout!)
+				var oc_tint := Color(0.96, 0.84, 0.54, 0.32 if reduce_flashing else 0.42)
 				draw_texture_rect(_tex_oc_sigil, Rect2(pos.x - sw * 0.5, pos.y - sh * 0.5, sw, sh), false, oc_tint)
 			else:
 				var aura := PackedVector2Array()
@@ -2625,25 +2551,25 @@ func _draw_entity_ground_shadows_and_auras() -> void:
 
 		var aura_r := float(enemy.get("shield_aura_radius", 0.0))
 		if aura_r > 0.0:
-			var pulse_a := 0.78 if reduce_flashing else (0.65 + 0.35 * sin(_time * 4.2 + float(enemy["id"])))
-			var hex_pts := PackedVector2Array()
-			var rot_off := 0.0 if reduce_flashing else (_time * 0.35)
-			for k in range(7):
-				var ang := rot_off + float(k) * (TAU / 6.0)
-				hex_pts.append(grid_to_iso(float(enemy["fx"]) + cos(ang) * aura_r, float(enemy["fy"]) + sin(ang) * aura_r, 1.2) + shift_off)
-			draw_colored_polygon(hex_pts.slice(0, 6), Color(0.18, 0.90, 0.84, 0.11 * pulse_a))
-			draw_polyline(hex_pts, Color(0.18, 0.95, 0.88, 0.72 * pulse_a), 2.0)
+			# Restrained translucent sage-brass ward ring (replaces giant harsh 1px neon-teal hexagons D16!)
+			var pulse_a := 0.75 if reduce_flashing else (0.65 + 0.25 * sin(_time * 3.4 + float(enemy["id"])))
+			var ring_pts := PackedVector2Array()
+			for k in range(25):
+				var ang := float(k) * (TAU / 24.0)
+				ring_pts.append(grid_to_iso(float(enemy["fx"]) + cos(ang) * aura_r, float(enemy["fy"]) + sin(ang) * aura_r, 1.0) + shift_off)
+			draw_colored_polygon(ring_pts.slice(0, 24), Color(0.24, 0.74, 0.72, 0.055 * pulse_a))
+			draw_polyline(ring_pts, Color(0.42, 0.84, 0.80, 0.28 * pulse_a), 1.2)
 			var inner_pts := PackedVector2Array()
-			for k in range(7):
-				var ang := -rot_off + float(k) * (TAU / 6.0)
-				inner_pts.append(grid_to_iso(float(enemy["fx"]) + cos(ang) * 0.52, float(enemy["fy"]) + sin(ang) * 0.52, 1.5) + shift_off)
-			draw_polyline(inner_pts, Color(0.72, 1.0, 0.97, 0.85 * pulse_a), 1.5)
+			for k in range(17):
+				var ang := float(k) * (TAU / 16.0)
+				inner_pts.append(pos + Vector2(cos(ang) * 14.0, sin(ang) * 6.8))
+			draw_polyline(inner_pts, Color(0.68, 0.92, 0.88, 0.45 * pulse_a), 1.2)
 		elif float(enemy.get("aura_armor", 0.0)) > 0.0:
 			var s_pts := PackedVector2Array()
-			for k in range(7):
-				var ang := float(k) * (TAU / 6.0)
-				s_pts.append(pos + Vector2(cos(ang) * 12.2, sin(ang) * 6.0))
-			draw_polyline(s_pts, Color(0.18, 0.95, 0.88, 0.62), 1.5)
+			for k in range(13):
+				var ang := float(k) * (TAU / 12.0)
+				s_pts.append(pos + Vector2(cos(ang) * 11.5, sin(ang) * 5.6))
+			draw_polyline(s_pts, Color(0.45, 0.88, 0.82, 0.42), 1.2)
 
 
 func _draw_iso_shadow(pos: Vector2, rx: float, ry: float, alpha: float) -> void:
@@ -2836,24 +2762,28 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 	if sim == null:
 		return
 
-	# 1. Conduit & Faultline Overclock x3.0 Plasma Arcs
+	# 1. Ground-Plane Conduit & Overclock Resonance Filaments (kept at feet y=-2.5 so Legend silhouettes NEVER whiteout D15!)
 	for link in sim.passive_links:
 		var a_cell := int(link["a_cell"])
 		var b_cell := int(link["b_cell"])
-		var pa := cell_center_iso(a_cell, true) + _get_cell_shift_offset(a_cell) + Vector2(0.0, -14.0)
-		var pb := cell_center_iso(b_cell, true) + _get_cell_shift_offset(b_cell) + Vector2(0.0, -14.0)
+		var pa := cell_center_iso(a_cell, true) + _get_cell_shift_offset(a_cell) + Vector2(0.0, -2.5)
+		var pb := cell_center_iso(b_cell, true) + _get_cell_shift_offset(b_cell) + Vector2(0.0, -2.5)
 		var tid_a := int(link["a_tid"])
 		var tid_b := int(link["b_tid"])
 		var both_oc := sim.towers.has(tid_a) and sim.towers.has(tid_b) \
 			and float(sim.towers[tid_a]["overclock_timer"]) > 0.0 \
 			and float(sim.towers[tid_b]["overclock_timer"]) > 0.0
 		if both_oc:
-			_draw_jagged_arc(canvas, pa, pb, COL_AMBER, COL_AMBER.lightened(0.2) if reduce_flashing else COL_OC_GOLD, 5.5, 2.2, 4.0)
+			canvas.draw_line(pa, pb, Color(0.68, 0.34, 0.92, 0.28), 3.4)
+			canvas.draw_line(pa, pb, Color(0.95, 0.80, 0.44, 0.72), 1.3)
+			if not reduce_flashing:
+				var spark_p := pa.lerp(pb, fposmod(_time * 1.4, 1.0))
+				canvas.draw_circle(spark_p, 2.0, COL_OC_GOLD)
 		else:
-			canvas.draw_line(pa, pb, Color(0.18, 0.90, 0.84, 0.38), 4.0)
-			canvas.draw_line(pa, pb, Color(0.65, 0.98, 0.96, 0.92), 1.6)
-			var mid := pa.lerp(pb, fposmod(_time * 0.95, 1.0))
-			canvas.draw_rect(Rect2(floor(mid.x) - 1.5, floor(mid.y) - 1.5, 3.0, 3.0), COL_OC_GOLD)
+			canvas.draw_line(pa, pb, Color(0.28, 0.74, 0.78, 0.22), 2.4)
+			canvas.draw_line(pa, pb, Color(0.74, 0.94, 0.92, 0.56), 1.1)
+			var mid := pa.lerp(pb, fposmod(_time * 0.85, 1.0))
+			canvas.draw_circle(mid, 1.4, COL_OC_GOLD)
 
 	# 2. Row Magma Sweep Blasts
 	for row_blast in _row_blast_flashes:
@@ -2988,7 +2918,11 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 						chev_p - dir_s * 2.2 - perp_s * 2.4,
 					]), p_core)
 
-	# 6b. Isle of Arrows-inspired Glowing Isometric Tile Placement Wireframe!
+	# 6b. Clean Tactical Blueprint & Elevation Contour Overlay (User Decision #3 — X-Ray V key!)
+	if xray_slices_enabled and not title_showcase_mode:
+		_draw_tactical_blueprint_overlay(canvas)
+
+	# 6c. Isle of Arrows-inspired Glowing Isometric Tile Placement Wireframe!
 	_draw_tile_placement_wireframe(canvas)
 
 	# 7. Tactile Rail & Pivot Handles (hidden during pure Title Screen diorama showcase!)
@@ -3042,23 +2976,22 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 				var wing_b := hp - dir_v * back_off - perp * wing_off
 				canvas.draw_polyline(PackedVector2Array([wing_a, tip, wing_b]), arr_a, 1.7)
 
-	if active_card_dragging and (sv == "PIVOT_2X2" or sv == "ANY"):
+	# Only show 2x2 pivot dots when actively targeting a Shift zone (NEVER flood board with 15 cyan dots during Hero deploy — D11!)
+	var show_pivot_overlay := active_card_dragging and (sv == "PIVOT_2X2" or sv == "ANY") and (active_card_is_shift_mode or hover_pivot.x != -1 or not build_preview_ok)
+	if show_pivot_overlay:
 		for pv in PIVOT_COORDS:
 			var raw_pp := get_pivot_handle_pos(pv.x, pv.y)
 			var pp := Vector2(floorf(raw_pp.x), floorf(raw_pp.y))
 			var is_h := (hover_pivot == pv)
-			var pv_alpha := 0.34 if (dim_inactive_handles and not is_h) else 1.0
-			var pr := 7.6 if is_h else 5.8
-			var pv_bevel := COL_OC_GOLD if is_h else COL_TEAL
-			var pv_core := Color("#12363C") if is_h else Color("#111622")
-			var pv_hi := Color("#FFF2C2") if is_h else Color("#A5F3FC")
-			var pv_stud := Color("#FFF2C2") if is_h else Color("#E8C97A")
-			canvas.draw_colored_polygon(_make_octagon_pts(pp, pr + 1.6), Color(0.03, 0.04, 0.07, 0.88 * pv_alpha))
+			var pv_alpha := 1.0 if is_h else (0.28 if dim_inactive_handles else 0.56)
+			var pr := 7.2 if is_h else 4.2
+			var pv_bevel := COL_OC_GOLD if is_h else COL_BRASS
+			var pv_core := Color("#16464C") if is_h else Color("#121722")
+			var pv_stud := Color("#FFF2C2") if is_h else Color("#C8A054")
+			canvas.draw_colored_polygon(_make_octagon_pts(pp, pr + 1.2), Color(0.03, 0.04, 0.07, 0.80 * pv_alpha))
 			canvas.draw_colored_polygon(_make_octagon_pts(pp, pr), Color(pv_bevel.r, pv_bevel.g, pv_bevel.b, pv_bevel.a * pv_alpha))
-			canvas.draw_colored_polygon(_make_octagon_pts(pp, maxf(2.6, pr - 1.8)), Color(pv_core.r, pv_core.g, pv_core.b, pv_core.a * pv_alpha))
-			var ch := pr * 0.45
-			canvas.draw_line(pp + Vector2(-pr, -ch), pp + Vector2(-ch, -pr), Color(pv_hi.r, pv_hi.g, pv_hi.b, 0.88 * pv_alpha), 1.4)
-			canvas.draw_rect(Rect2(pp.x - 1.5, pp.y - 1.5, 3.0, 3.0), Color(pv_stud.r, pv_stud.g, pv_stud.b, pv_alpha))
+			canvas.draw_colored_polygon(_make_octagon_pts(pp, maxf(2.0, pr - 1.5)), Color(pv_core.r, pv_core.g, pv_core.b, pv_core.a * pv_alpha))
+			canvas.draw_circle(pp, 1.5 if is_h else 1.1, Color(pv_stud.r, pv_stud.g, pv_stud.b, pv_alpha))
 
 	# 8. Tutorial Pulse Reticles
 	var calm_reticle := reduce_flashing or reduce_camera_motion
@@ -3074,6 +3007,92 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 		var raw_rp := get_rail_handle_pos(tutorial_highlight_rail_row, tutorial_highlight_rail_dir)
 		var rp := Vector2(floorf(raw_rp.x), floorf(raw_rp.y))
 		canvas.draw_arc(rp, 12.5 + tp * 5.0, 0.0, TAU, 16, COL_TEAL.lerp(COL_OC_GOLD, tp), 2.2)
+
+
+func _draw_tactical_blueprint_overlay(canvas: CanvasItem) -> void:
+	# Clean Architectural Height-Contour & Tactical Blueprint Overlay (X-Ray V Key — User Decision #3!)
+	# Preserves unified Painted 2.5D miniatures while exposing elevation tiers, locked slabs, grid coords & ranges.
+	if sim == null:
+		return
+	var hw := TILE_W * 0.465
+	var hh := _cur_tile_h * 0.465
+	var col_path_line := Color(0.36, 0.78, 0.86, 0.56)
+	var col_high_line := Color(0.92, 0.76, 0.40, 0.72)
+	var col_lock_line := Color(0.92, 0.34, 0.44, 0.78)
+	var col_grid_lbl := Color(0.76, 0.88, 0.92, 0.82)
+
+	# 1. Architectural Shift-Axis Faultline Guide Rails
+	for r: int in [0, 1, 3, 4, 5]:
+		var ra := grid_to_iso(-0.18, float(r) + 0.5, 0.4)
+		var rb := grid_to_iso(6.18, float(r) + 0.5, 0.4)
+		var is_hot := sim.board.row_heat[r] >= 2
+		canvas.draw_line(ra, rb, col_lock_line if is_hot else Color(0.34, 0.72, 0.84, 0.24), 1.2)
+
+	# 2. Per-Tile Isometric Height Contour Rings & Elevation Indicators across all 36 tiles
+	for y in range(Board6x6.SIZE):
+		for x in range(Board6x6.SIZE):
+			var idx := Board6x6.to_idx(x, y)
+			var kind := sim.board.kinds[idx]
+			var is_raised := (kind == Board6x6.SlabKind.FOUNDATION or kind == Board6x6.SlabKind.ANCHOR_PILLAR)
+			var is_anchor := (kind == Board6x6.SlabKind.ANCHOR_PILLAR)
+			var is_locked := is_anchor or sim.board.temp_lock_timers[idx] > 0.0
+			var elev := FOUNDATION_LIFT if is_raised else 0.0
+			var c := grid_to_iso(float(x) + 0.5, float(y) + 0.5, elev + 0.4) + _get_cell_shift_offset(idx)
+			var pt_n := c + Vector2(0.0, -hh)
+			var pt_e := c + Vector2(hw, 0.0)
+			var pt_s := c + Vector2(0.0, hh)
+			var pt_w := c + Vector2(-hw, 0.0)
+			var loop := PackedVector2Array([pt_n, pt_e, pt_s, pt_w, pt_n])
+
+			if is_locked:
+				canvas.draw_colored_polygon(PackedVector2Array([pt_n, pt_e, pt_s, pt_w]), Color(0.76, 0.16, 0.28, 0.14))
+				canvas.draw_polyline(loop, col_lock_line, 1.4)
+				if sim.board.tower_ids[idx] == -1 and not is_anchor:
+					_draw_pixel_text(canvas, "LOCK", c + Vector2(-7.5, -2.5), Color(0.98, 0.56, 0.62, 0.86))
+			elif is_raised:
+				# Elevated +1 HIGH GROUND dual topographic terrace contour + subtle height drop ticks
+				canvas.draw_colored_polygon(PackedVector2Array([pt_n, pt_e, pt_s, pt_w]), Color(0.86, 0.68, 0.30, 0.09))
+				canvas.draw_polyline(loop, col_high_line, 1.3)
+				var in_loop := PackedVector2Array([
+					c + Vector2(0.0, -hh * 0.72),
+					c + Vector2(hw * 0.72, 0.0),
+					c + Vector2(0.0, hh * 0.72),
+					c + Vector2(-hw * 0.72, 0.0),
+					c + Vector2(0.0, -hh * 0.72),
+				])
+				canvas.draw_polyline(in_loop, Color(0.96, 0.84, 0.52, 0.38), 1.0)
+				# Vertical elevation drop guide line on south corner showing physical +1 terrace lift
+				var drop_s := pt_s + Vector2(0.0, FOUNDATION_LIFT)
+				canvas.draw_line(pt_s, drop_s, Color(0.92, 0.76, 0.40, 0.50), 1.0)
+				if sim.board.tower_ids[idx] == -1:
+					_draw_pixel_text(canvas, "+1", c + Vector2(-3.5, -2.5), Color(0.96, 0.86, 0.56, 0.82))
+			else:
+				canvas.draw_colored_polygon(PackedVector2Array([pt_n, pt_e, pt_s, pt_w]), Color(0.14, 0.46, 0.62, 0.08))
+				canvas.draw_polyline(loop, col_path_line, 1.1)
+				if sim.board.tower_ids[idx] == -1 and Vector2i(x, y) != Board6x6.SPAWN_CELL and Vector2i(x, y) != Board6x6.GOAL_CELL:
+					_draw_pixel_text(canvas, "0", c + Vector2(-1.5, -2.5), Color(0.56, 0.86, 0.92, 0.68))
+
+	# 3. Clean Outer Edge Architectural Blueprint Coordinates (C1..C6 & R1..R6)
+	for i in range(Board6x6.SIZE):
+		var cp_top := grid_to_iso(float(i) + 0.5, -0.22, 1.0)
+		_draw_pixel_text(canvas, "C%d" % (i + 1), cp_top + Vector2(-4.0, -3.0), col_grid_lbl)
+		var rp_left := grid_to_iso(-0.26, float(i) + 0.5, 1.0)
+		_draw_pixel_text(canvas, "R%d" % (i + 1), rp_left + Vector2(-4.0, -3.0), col_grid_lbl)
+
+	# 4. Subtle Firing-Range Blueprint Arcs for all deployed Legends
+	for tid in sim.towers.keys():
+		var t: Dictionary = sim.towers[tid]
+		var c_idx := int(t["cell_idx"])
+		var tc := Board6x6.from_idx(c_idx)
+		var is_path := String(t.get("deploy_slot", "HIGH")) == "PATH"
+		var elev := 0.5 if is_path else FOUNDATION_LIFT + 0.4
+		var r_tiles := _get_tower_effective_range(t)
+		var ec := Color(String(t.get("color", "#46C8DC")))
+		var rpts := PackedVector2Array()
+		for k in range(37):
+			var a := float(k) / 36.0 * TAU
+			rpts.append(grid_to_iso(float(tc.x) + 0.5 + cos(a) * r_tiles, float(tc.y) + 0.5 + sin(a) * r_tiles, elev) + _get_cell_shift_offset(c_idx))
+		canvas.draw_polyline(rpts, Color(ec.r, ec.g, ec.b, 0.34), 1.1)
 
 
 func _draw_tile_placement_wireframe(canvas: CanvasItem) -> void:
@@ -3332,13 +3351,13 @@ func _draw_boss_telegraph_overlay(canvas: CanvasItem) -> void:
 	var bx := floorf(badge_p.x)
 	var by := floorf(badge_p.y)
 
-	# Crisp "!" warning pill (filled outer border + inset fill for GL Compatibility crispness)
-	var pill_r := Rect2(bx - 7.5, by - 7.5, 15.0, 13.5)
-	var rim_col := COL_DANGER if reduce_flashing else COL_DANGER.lerp(COL_OC_GOLD, pulse)
-	canvas.draw_rect(pill_r.grow(1.5), Color(0.05, 0.04, 0.06, 0.92))
-	canvas.draw_rect(pill_r, rim_col)
-	canvas.draw_rect(pill_r.grow(-1.5), Color("#B51724"))
-	_draw_pixel_text(canvas, "!", Vector2(bx - 1.5, by - 3.0), COL_OC_GOLD if not reduce_flashing else Color("#FFD7C2"))
+	# Sculpted obsidian-and-brass diamond warning crest (replaces flat red square [!] — D18!)
+	var rim_col := COL_DANGER if reduce_flashing else COL_DANGER.lerp(COL_OC_GOLD, pulse * 0.65)
+	var bc := Vector2(bx, by)
+	canvas.draw_colored_polygon(_make_diamond_pts(bc, 10.5), Color(0.04, 0.03, 0.06, 0.92))
+	canvas.draw_colored_polygon(_make_diamond_pts(bc, 8.8), rim_col)
+	canvas.draw_colored_polygon(_make_diamond_pts(bc, 6.8), Color("#4A0E19"))
+	_draw_pixel_text(canvas, "!", Vector2(bx - 1.5, by - 2.5), COL_OC_GOLD if not reduce_flashing else Color("#FFD7C2"))
 
 	# Shrinking horizontal countdown bar beneath the "!" pip
 	var bar_w := 28.0
@@ -3707,15 +3726,12 @@ func _draw_element_attack_vfx(canvas: CanvasItem) -> void:
 		var atk_perp := Vector2(-atk_dir.y, atk_dir.x)
 		var atk_ang := atan2(atk_dir.y, atk_dir.x)
 
-		# Nano Banana 3 Crisp Pixel-Art Elemental Impact Burst Sprite (Tier-disciplined size so enemy intent stays clear!)
-		if _tex_elem_vfx.has(tag):
+		# Subtle crisp impact glint paired with directional elemental attack arcs (restored custom PYRO/CRYO/KINETIC/AETHER VFX!)
+		if _tex_elem_vfx.has(tag) and t < 0.35:
 			var vtex: Texture2D = _tex_elem_vfx[tag] as Texture2D
-			var pop_s := lerpf(0.68, 1.18, 1.0 - pow(1.0 - t, 2.5))
-			var base_sz := 32.0 if (tag == "AETHER" or tag == "PYRO") else 26.0
-			var sz := base_sz * pop_s
-			canvas.draw_texture_rect(vtex, Rect2(pb.x - sz * 0.5, pb.y - sz * 0.5, sz, sz), false, Color(1.0, 1.0, 1.0, alpha * 0.92))
-			if tag == "PYRO" or tag == "CRYO" or tag == "KINETIC" or tag == "AETHER":
-				continue
+			var pop_s := lerpf(0.50, 0.92, clampf(t / 0.35, 0.0, 1.0))
+			var sz := 22.0 * pop_s
+			canvas.draw_texture_rect(vtex, Rect2(pb.x - sz * 0.5, pb.y - sz * 0.5, sz, sz), false, Color(1.0, 1.0, 1.0, alpha * 0.52))
 
 		match tag:
 			"PYRO":

@@ -68,7 +68,8 @@ func _ready() -> void:
 	_swirl_ribbon.color = Color(1.0, 1.0, 1.0, 0.96)
 	_swirl_mat = ShaderMaterial.new()
 	_swirl_mat.shader = AstralSwirlShader
-	_swirl_mat.set_shader_parameter("diagonal_skew", 0.14)
+	# Exact slope alignment: ribbon height = band_h + 22 = 160px, slant = 22px -> 22/160 = 0.1375
+	_swirl_mat.set_shader_parameter("diagonal_skew", 0.1375)
 	_swirl_ribbon.material = _swirl_mat
 	add_child(_swirl_ribbon)
 
@@ -273,10 +274,13 @@ func _update_layout_and_shader() -> void:
 
 	var band_y := vp.y * 0.24
 	var band_h := 138.0
+	var slant := 22.0
 	if _swirl_ribbon != null:
-		_swirl_ribbon.position = Vector2(0.0, band_y - 12.0)
-		_swirl_ribbon.size = Vector2(vp.x, band_h + 24.0)
+		# Exact bounding box matching pts[0..3]: top_y from band_y+12 -> band_y-10, bot_y from band_y+150 -> band_y+128
+		_swirl_ribbon.position = Vector2(0.0, band_y - 10.0)
+		_swirl_ribbon.size = Vector2(vp.x, band_h + slant)
 		if _swirl_mat != null:
+			_swirl_mat.set_shader_parameter("diagonal_skew", slant / maxf(1.0, band_h + slant))
 			var swirl_accent := _accent.lerp(Color("#9D4EDD"), 0.45)
 			var escalate := clampf((_mult_val - 2.0) * 0.35, 0.55, 1.15)
 			_swirl_mat.set_shader_parameter("swirl_time", _age * 3.2)
@@ -334,14 +338,14 @@ func _draw() -> void:
 	var band_h := 138.0
 	var show_flash := _flash_allowed and not reduce_flashing
 
-	# Deep obsidian-ink ceremonial slash backing (subtle ground behind Astral Swirl ribbon)
+	# Deep obsidian-ink ceremonial slash backing (exact 0.0px match with AstralSwirl ribbon edges!)
 	var pts := PackedVector2Array([
 		Vector2(0.0, band_y + 12.0),
 		Vector2(vp.x, band_y - 10.0),
-		Vector2(vp.x, band_y + band_h - 12.0),
-		Vector2(0.0, band_y + band_h + 10.0),
+		Vector2(vp.x, band_y + band_h - 10.0),
+		Vector2(0.0, band_y + band_h + 12.0),
 	])
-	draw_colored_polygon(pts, Color(0.025, 0.028, 0.055, 0.42))
+	draw_colored_polygon(pts, Color(0.025, 0.028, 0.055, 0.38))
 
 	if show_flash:
 		# Multi-layer diagonal prism spotlight sweeping behind the portrait layers
@@ -399,19 +403,21 @@ func _draw() -> void:
 	draw_line(pts[0] + Vector2(0.0, -1.5), pts[1] + Vector2(0.0, -1.5), Color(_accent.r, _accent.g, _accent.b, glint_alpha), 1.2)
 	draw_line(pts[3] + Vector2(0.0, 1.5), pts[2] + Vector2(0.0, 1.5), Color(_accent.r, _accent.g, _accent.b, glint_alpha * 0.85), 1.2)
 
-	# Framed corner brackets around the portrait (halo suppressed under reduced flashing)
+	# Refined rounded portrait aura & antique-brass corner brackets (zero boxy draw_rect glow blocks!)
 	if _portrait.visible:
 		var p_size := _portrait.size * _portrait.scale
 		var p_center := _portrait.position + _portrait.pivot_offset
 		var pr := Rect2(p_center - p_size * 0.5, p_size)
-		if show_flash:
-			draw_rect(pr.grow(11.0), Color(ShiftwardTheme.COL_BRASS.r, ShiftwardTheme.COL_BRASS.g, ShiftwardTheme.COL_BRASS.b, 0.14), true)
-			draw_rect(pr.grow(6.5), Color(ShiftwardTheme.COL_GOLD_BRIGHT.r, ShiftwardTheme.COL_GOLD_BRIGHT.g, ShiftwardTheme.COL_GOLD_BRIGHT.b, 0.18), true)
-			draw_rect(pr.grow(2.5), Color(_accent.r, _accent.g, _accent.b, 0.28), true)
-		else:
-			draw_rect(pr.grow(2.5), Color(ShiftwardTheme.COL_BRASS.r, ShiftwardTheme.COL_BRASS.g, ShiftwardTheme.COL_BRASS.b, 0.35), false, 1.5)
+		var halo_sb := StyleBoxFlat.new()
+		halo_sb.set_corner_radius_all(12)
+		halo_sb.bg_color = Color(0.03, 0.04, 0.07, 0.72)
+		halo_sb.border_color = Color(ShiftwardTheme.COL_BRASS.r, ShiftwardTheme.COL_BRASS.g, ShiftwardTheme.COL_BRASS.b, 0.65 if show_flash else 0.38)
+		halo_sb.set_border_width_all(2)
+		halo_sb.shadow_color = Color(_accent.r, _accent.g, _accent.b, 0.32 if show_flash else 0.14)
+		halo_sb.shadow_size = 12 if show_flash else 6
+		draw_style_box(halo_sb, pr.grow(2.5))
 
-		var bk := pr.grow(5.5)
+		var bk := pr.grow(6.0)
 		var arm := 20.0
 		var brk_col := ShiftwardTheme.COL_GOLD_BRIGHT if show_flash else ShiftwardTheme.COL_BRASS
 		var brk_sub := ShiftwardTheme.COL_BRASS.lerp(_accent, 0.35)

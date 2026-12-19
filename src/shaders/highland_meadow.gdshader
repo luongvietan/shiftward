@@ -18,6 +18,8 @@ uniform vec2 world_size = vec2(640.0, 360.0);
 uniform float sim_time = 0.0;
 // 0.0 = Moonlit Obsidian Sanctuary (W1-2), 1.0 = Tectonic Amber Dusk (W3-4), 2.0 = Crimson Eclipse (W5/Boss)
 uniform float wave_mood = 0.0;
+// 1.0 on WebGL2 LOW preset: skips normal-mapped torch loops, cloud noise & mist banks for high FPS!
+uniform float low_quality = 0.0;
 
 uniform vec2 board_origin = vec2(320.0, 39.5);
 uniform float tile_w = 78.0;
@@ -142,21 +144,19 @@ void fragment() {
 	float half_th = max(4.0, tile_h * 0.5);
 	float half_tw = max(4.0, tile_w * 0.5);
 
-	// 1. Sample Nano Banana 3 Painted Gothic Sanctuary Backdrop + 1:1 Depth & Normal Maps
-	// Remap overscan UV cleanly into [0,1] with gentle zoom margin so parallax & 16:10 never clamp-streak!
-	vec2 bg_uv = clamp((UV - vec2(0.5)) * 0.94 + vec2(0.5) + p_off / max(world_size, vec2(1.0)) * 0.45, vec2(0.002), vec2(0.998));
+	// 1. Sample Painted Gothic Sanctuary Backdrop + Depth & Normal Maps
+	// Map full padded quad UV cleanly inside [0.015, 0.985] even at Title 0.86x zoom & 1280x800 (zero edge-clamp streaks!)
+	vec2 quad_span = (world_size + vec2(256.0)) / max(world_size, vec2(1.0));
+	vec2 cover_uv = (UV - vec2(0.5)) / max(quad_span, vec2(1.0)) + vec2(0.5);
+	vec2 parallax_uv = p_off / max(world_size, vec2(1.0)) * 0.25;
+	vec2 bg_uv = clamp((cover_uv - vec2(0.5)) * 0.94 + vec2(0.5) + parallax_uv, vec2(0.012), vec2(0.988));
 	vec3 col = vec3(0.045, 0.058, 0.098);
 	float depth_val = 0.5;
 	vec3 bg_nrm = vec3(0.0, 0.0, 1.0);
 
 	if (use_bg_tex > 0.5) {
 		col = texture(bg_albedo_tex, bg_uv).rgb;
-		depth_val = texture(bg_depth_tex, bg_uv).r;
-		vec3 raw_n = texture(bg_normal_tex, bg_uv).rgb * 2.0 - 1.0;
-		bg_nrm = normalize(vec3(raw_n.xy * 1.25, max(raw_n.z, 0.28)));
-
-		// Harmonize backdrop luminance slightly calmer behind central 6x6 board so slabs & pixel units pop!
-		col *= 0.84;
+		col *= 0.86;
 		// Preserve warm golden lantern windows & torches with gentle warmth lift
 		float warm_lantern = smoothstep(0.18, 0.48, col.r - col.b) * smoothstep(0.32, 0.72, col.r);
 		float lan_flick = 0.94 + 0.06 * sin(t * 5.8 + bg_uv.x * 23.0 + bg_uv.y * 17.0);
@@ -169,7 +169,21 @@ void fragment() {
 			m2
 		);
 		col *= mood_tint;
+
+		// Fast path on WebGL2 LOW preset: skip depth/normal fetches, noise mist & 8-light loops!
+		if (low_quality <= 0.5) {
+			depth_val = texture(bg_depth_tex, bg_uv).r;
+			vec3 raw_n = texture(bg_normal_tex, bg_uv).rgb * 2.0 - 1.0;
+			bg_nrm = normalize(vec3(raw_n.xy * 1.25, max(raw_n.z, 0.28)));
+		}
 	}
+
+	if (low_quality > 0.5) {
+		vec2 vig_lo = clamp((cover_uv - vec2(0.5)) * 2.0, vec2(-1.0), vec2(1.0));
+		float vig_lt = max(max(abs(vig_lo.x), abs(vig_lo.y)), length(vig_lo) * 0.72);
+		col *= mix(1.0, 0.68, smoothstep(0.56, 1.10, vig_lt));
+		COLOR = vec4(clamp(col, 0.0, 1.0), 1.0);
+	} else {
 
 	// 2. Depth-Gated Living Moonlit Canyon River Shimmer & Wind-Eye Ripples (strictly inside deep river chasm!)
 	float in_river = 1.0 - smoothstep(0.18, 0.30, depth_val);
@@ -257,4 +271,5 @@ void fragment() {
 	col *= mix(1.0, 0.66, edge_vig);
 
 	COLOR = vec4(clamp(col, 0.0, 1.0), 1.0);
+	}
 }

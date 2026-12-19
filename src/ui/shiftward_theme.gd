@@ -217,16 +217,16 @@ static func make_floating_dock_style(pad_x: float = 12.0, pad_top: float = 4.0, 
 
 
 static func make_gothic_cta_button_styles() -> Dictionary:
-	# Burnished antique bronze-gold sculpted plaque (replaces loud stretched flat yellow block!)
-	var n_tex := make_9slice("btn_gold_ornate", 46.0, 22.0, 46.0, 22.0, 18.0, 12.0, 18.0, 12.0, Color(0.88, 0.80, 0.66, 1.0))
+	# Burnished antique bronze-gold sculpted plaque with generous vertical padding so 2-line VI/EN text never clips finials!
+	var n_tex := make_9slice("btn_gold_ornate", 46.0, 26.0, 46.0, 26.0, 20.0, 16.0, 20.0, 16.0, Color(0.86, 0.78, 0.64, 1.0))
 	if n_tex != null:
 		var h_tex := n_tex.duplicate() as StyleBoxTexture
-		h_tex.modulate_color = Color(1.04, 0.96, 0.80, 1.0)
+		h_tex.modulate_color = Color(1.02, 0.94, 0.78, 1.0)
 		var p_tex := n_tex.duplicate() as StyleBoxTexture
 		p_tex.modulate_color = Color(0.70, 0.62, 0.50, 1.0)
 		var f_tex := n_tex.duplicate() as StyleBoxTexture
-		f_tex.modulate_color = Color(1.08, 0.98, 0.82, 1.0)
-		var d_tex := make_9slice("btn_obsidian", 20.0, 12.0, 20.0, 12.0, 16.0, 10.0, 16.0, 10.0, Color(0.78, 0.80, 0.88, 0.90))
+		f_tex.modulate_color = Color(1.06, 0.96, 0.80, 1.0)
+		var d_tex := make_9slice("btn_obsidian", 20.0, 12.0, 20.0, 12.0, 16.0, 12.0, 16.0, 12.0, Color(0.78, 0.80, 0.88, 0.90))
 		if d_tex == null:
 			d_tex = n_tex.duplicate() as StyleBoxTexture
 			d_tex.modulate_color = Color(0.45, 0.45, 0.50, 0.86)
@@ -429,16 +429,18 @@ static func make_cta_button_styles(bg: Color, border: Color, use_ornate_gold: bo
 
 	if is_gold:
 		var tex_key := "btn_gold_ornate" if use_ornate_gold else "btn_gold_primary"
-		var pm_x := 16.0 if compact_pm else (48.0 if use_ornate_gold else 28.0)
-		var pm_y := 10.0 if compact_pm else (16.0 if use_ornate_gold else 18.0)
-		var n_tex := make_9slice(tex_key, pm_x, pm_y, pm_x, pm_y, pad_x, pad_y, pad_x, pad_y, Color(1.0, 0.99, 0.96, 1.0))
+		var pm_x := 16.0 if compact_pm else (48.0 if use_ornate_gold else 34.0)
+		var pm_y := 10.0 if compact_pm else (18.0 if use_ornate_gold else 18.0)
+		# Refined tarnished antique-gold tint (replaces harsh flat yellow-mustard shine when wide!)
+		var n_tex := make_9slice(tex_key, pm_x, pm_y, pm_x, pm_y, pad_x, pad_y, pad_x, pad_y, Color(0.90, 0.84, 0.72, 1.0))
 		if n_tex != null:
+			n_tex.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
 			var h_tex := n_tex.duplicate() as StyleBoxTexture
-			h_tex.modulate_color = Color(1.14, 1.08, 0.96, 1.0)
+			h_tex.modulate_color = Color(1.04, 0.98, 0.86, 1.0)
 			var p_tex := n_tex.duplicate() as StyleBoxTexture
-			p_tex.modulate_color = Color(0.80, 0.74, 0.64, 1.0)
+			p_tex.modulate_color = Color(0.76, 0.70, 0.60, 1.0)
 			var f_tex := n_tex.duplicate() as StyleBoxTexture
-			f_tex.modulate_color = Color(1.18, 1.12, 0.96, 1.0)
+			f_tex.modulate_color = Color(1.08, 1.02, 0.88, 1.0)
 			var d_pm_x := 14.0 if compact_pm else 24.0
 			var d_pm_y := 10.0 if compact_pm else 14.0
 			var d_tex := make_9slice("btn_obsidian", d_pm_x, d_pm_y, d_pm_x, d_pm_y, pad_x, pad_y, pad_x, pad_y, Color(0.55, 0.56, 0.62, 0.92))

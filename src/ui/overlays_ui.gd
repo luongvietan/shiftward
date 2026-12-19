@@ -338,6 +338,39 @@ func _clear_root() -> void:
 		ch.queue_free()
 
 
+var _slider_grabber_tex: ImageTexture = null
+var _slider_grabber_hi_tex: ImageTexture = null
+
+
+func _get_brass_grabber_tex(highlight: bool = false) -> ImageTexture:
+	if highlight and _slider_grabber_hi_tex != null:
+		return _slider_grabber_hi_tex
+	if not highlight and _slider_grabber_tex != null:
+		return _slider_grabber_tex
+	var sz := 16
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var cx := 7.5
+	var cy := 7.5
+	for y in range(sz):
+		for x in range(sz):
+			var d := absf(float(x) - cx) + absf(float(y) - cy)
+			if d <= 7.2:
+				if d > 5.8:
+					img.set_pixel(x, y, Color("#12151E"))
+				elif d > 4.2:
+					var top_lit := (float(x) + float(y)) < (cx + cy)
+					img.set_pixel(x, y, Color("#F6DF96") if (highlight or top_lit) else Color("#8C6928"))
+				else:
+					img.set_pixel(x, y, Color("#FFF4C8") if highlight else Color("#D4A74A"))
+	var tex := ImageTexture.create_from_image(img)
+	if highlight:
+		_slider_grabber_hi_tex = tex
+	else:
+		_slider_grabber_tex = tex
+	return tex
+
+
 func _make_styled_slider(min_v: float, max_v: float, step_v: float, init_v: float, fill_col: Color) -> HSlider:
 	var s := HSlider.new()
 	s.min_value = min_v
@@ -368,6 +401,10 @@ func _make_styled_slider(min_v: float, max_v: float, step_v: float, init_v: floa
 	s.add_theme_stylebox_override("slider", track)
 	s.add_theme_stylebox_override("grabber_area", area)
 	s.add_theme_stylebox_override("grabber_area_highlight", area_hi)
+	# Replace default white Godot circles with sculpted antique-brass diamond medallions (D26)!
+	s.add_theme_icon_override("grabber", _get_brass_grabber_tex(false))
+	s.add_theme_icon_override("grabber_highlight", _get_brass_grabber_tex(true))
+	s.add_theme_icon_override("grabber_disabled", _get_brass_grabber_tex(false))
 	return s
 
 
@@ -804,13 +841,14 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 
 		var meta_lbl := Label.new()
 		meta_lbl.name = "BoosterMetaLabel_%d" % i
-		meta_lbl.custom_minimum_size = Vector2(216, 44)
+		meta_lbl.custom_minimum_size = Vector2(216, 40)
 		meta_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		meta_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		meta_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		meta_lbl.add_theme_color_override("font_color", Color("#94A3B8"))
+		meta_lbl.add_theme_color_override("font_color", Color("#A8B4C6"))
 		meta_lbl.add_theme_font_size_override("font_size", 11)
-		meta_lbl.text = Loc.t("pack_sealed_tap")
+		# Avoid duplicating the exact button label right above the CTA button!
+		meta_lbl.text = ("Gói Niêm Phong #%d  •  Ẩn Hạng Holo" % (i + 1)) if Loc.lang == "VI" else ("Sealed Pack #%d  •  Mystery Foil" % (i + 1))
 		cvb.add_child(meta_lbl)
 
 		var action_btn := _make_cta(Loc.t("pack_sealed_tap").replace("\n", " "), Color("#151A26"), ShiftwardTheme.COL_BRASS, Color("#EFE6D5"), Vector2(214, 36))
@@ -1328,7 +1366,8 @@ func show_collector_inspector(legend_id: String, binder: BinderStore, legend_def
 	info_panel.add_child(rtl)
 	right_col.add_child(info_panel)
 
-	var back_btn := _make_cta(Loc.t("btn_back_binder"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, ShiftwardTheme.COL_OBSIDIAN_INK, Vector2(240, 38))
+	var back_btn := _make_cta(Loc.t("btn_back_binder"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, ShiftwardTheme.COL_OBSIDIAN_INK, Vector2(260, 40))
+	back_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	back_btn.pressed.connect(func(): show_binder(binder, legend_defs, card_defs))
 	right_col.add_child(back_btn)
 	back_btn.grab_focus.call_deferred()
@@ -1379,9 +1418,9 @@ func show_pause_menu() -> void:
 	title.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
 	vb.add_child(title)
 
-	var resume_btn := _make_cta(Loc.t("btn_resume"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, ShiftwardTheme.COL_OBSIDIAN_INK, Vector2(468, 40))
+	var resume_btn := _make_cta(Loc.t("btn_resume"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, ShiftwardTheme.COL_OBSIDIAN_INK, Vector2(280, 40))
 	resume_btn.name = "ResumeButton"
-	resume_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	resume_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	resume_btn.pressed.connect(func(): resume_requested.emit())
 	vb.add_child(resume_btn)
 
@@ -1408,7 +1447,7 @@ func show_pause_menu() -> void:
 	var util_row := HBoxContainer.new()
 	util_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	util_row.add_theme_constant_override("separation", 8)
-	var lang_btn := _make_cta(Loc.t("btn_lang_short"), Color("#151A26"), ShiftwardTheme.COL_BRASS, Color("#EFE6D5"), Vector2(150, 32), false, true)
+	var lang_btn := _make_cta(("NGÔN NGỮ: %s" % Loc.lang) if Loc.lang == "VI" else ("LANG: %s" % Loc.lang), Color("#151A26"), ShiftwardTheme.COL_BRASS, Color("#EFE6D5"), Vector2(150, 32), false, true)
 	lang_btn.add_theme_font_size_override("font_size", 11)
 	lang_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lang_btn.pressed.connect(func(): language_toggle_requested.emit())
