@@ -235,8 +235,12 @@ const STRINGS: Dictionary = {
 	},
 	"career_haz_none": { "EN": "—", "VI": "—" },
 	"milestone_unlocked_toast": {
-		"EN": "* MILESTONE UNLOCKED: %s",
-		"VI": "* THÀNH TỰU MỚI: %s",
+		"EN": "MILESTONE UNLOCKED: %s",
+		"VI": "THÀNH TỰU MỚI: %s",
+	},
+	"toast_row_locked": {
+		"EN": "ROW %d LOCKED!",
+		"VI": "KHÓA HÀNG %d!",
 	},
 	"milestone_state_unlocked": { "EN": "UNLOCKED", "VI": "ĐÃ MỞ" },
 	"milestone_state_locked": { "EN": "LOCKED", "VI": "CHƯA MỞ" },

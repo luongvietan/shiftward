@@ -1179,6 +1179,111 @@ func _initialize() -> void:
 			else:
 				print("  [PASS] %s P0 Restart Rail-Hover Reset Regression OK!" % str(sz))
 
+			# Pass 2 Telemetry Hierarchy, Toast Defer, Core Separation & X-Ray Badge Clearance!
+			var hud_layer_n := ui.find_child("HudLayer", false, false) as CanvasLayer
+			var toast_layer_n := ui.find_child("TelemetryToastLayer", false, false) as CanvasLayer
+			var cutin_layer_n := ui.find_child("CutInLayer", false, false) as CanvasLayer
+			var toast_panel_n := ui.find_child("MilestoneToastPanel", true, false) as PanelContainer
+			var layers_ok: bool = (
+				hud_layer_n != null and toast_layer_n != null and cutin_layer_n != null
+				and toast_layer_n.layer > hud_layer_n.layer
+				and toast_layer_n.layer < cutin_layer_n.layer
+				and ui.juice.get_parent() == toast_layer_n
+				and toast_panel_n != null and toast_panel_n.mouse_filter == Control.MOUSE_FILTER_IGNORE
+			)
+			if not layers_ok:
+				failed += 1
+				push_error("[FAIL] Pass 2 CanvasLayer hierarchy invalid (hud=%s toast=%s cutin=%s)!" % [str(hud_layer_n.layer if hud_layer_n else -1), str(toast_layer_n.layer if toast_layer_n else -1), str(cutin_layer_n.layer if cutin_layer_n else -1)])
+			else:
+				print("  [PASS] Pass 2 CanvasLayer hierarchy OK (Hud=%d < TelemetryToast=%d < CutIn=%d)" % [hud_layer_n.layer, toast_layer_n.layer, cutin_layer_n.layer])
+
+			# -1 CORE HP! popup does NOT intersect CORE plaque rect (both normal & X-Ray)
+			var core_ok := true
+			for xray_m in [false, true]:
+				ui.board_diorama.xray_slices_enabled = xray_m
+				ui.juice.reset_all()
+				ui.sync_juice_exclusion_rects()
+				ui.sim.sim_events.append({ "type": "core_damaged", "damage": 1, "core_hp": 14 })
+				ui._consume_sim_events()
+				var core_r: Rect2 = ui.get_core_plaque_rect()
+				if ui.juice._popups.is_empty():
+					core_ok = false
+					push_error("[FAIL] core_damaged did not spawn popup (xray=%s)!" % str(xray_m))
+				else:
+					var cp_d: Dictionary = ui.juice._popups[0]
+					var cp_r: Rect2 = ui.juice._estimate_popup_rect(Vector2(cp_d["pos"]), String(cp_d["text"]), float(cp_d["scale"]))
+					if cp_r.intersects(core_r) or cp_r.end.y > core_r.position.y - 12.0:
+						core_ok = false
+						push_error("[FAIL] Core HP alert overlaps or crowds CORE plaque (xray=%s): alert=%s core=%s" % [str(xray_m), str(cp_r), str(core_r)])
+			ui.board_diorama.xray_slices_enabled = false
+			if not core_ok:
+				failed += 1
+			else:
+				print("  [PASS] Pass 2 -1 CORE HP! clears CORE plaque (normal & X-Ray) OK!")
+
+			# Milestone toast clears BossBarPanel >= 8px AND defers while OverclockCutInBanner is visible!
+			ui.clear_toasts()
+			ui.sim._spawn_enemy("anchor_brute")
+			ui._refresh_all_hud()
+			await process_frame
+			var boss_r_chk: Rect2 = ui.get_boss_bar_rect()
+			ui.enqueue_toast("MILESTONE UNLOCKED: First Faultline", Color("#FFE28A"), 2.0)
+			await process_frame
+			var toast_r_chk: Rect2 = ui.get_milestone_toast_rect()
+			var gap_ok: bool = boss_r_chk.has_area() and toast_r_chk.has_area() and (toast_r_chk.position.y - boss_r_chk.end.y >= 8.0)
+			if not gap_ok:
+				failed += 1
+				push_error("[FAIL] MilestoneToastPanel failed >=8px clearance under BossBarPanel: boss=%s toast=%s" % [str(boss_r_chk), str(toast_r_chk)])
+			# Trigger Cut-In -> active toast must hide immediately and incoming toast must queue/defer!
+			ui.cutin_banner.manual_clock = true
+			ui.cutin_banner.trigger_cutin({ "legend_id": "L06", "tag": "AETHER", "finish_tier": 3, "multiplier": 3.5, "ult_id": "OVERCLOCK", "name": "L06" })
+			ui._sync_milestone_toast(0.05)
+			ui.enqueue_toast("ROW 2 LOCKED!", Color("#E63946"), 1.5)
+			var deferred_ok: bool = (not toast_panel_n.visible and ui.is_cutin_blocking_toast() and ui._toast_queue.size() == 1)
+			ui.cutin_banner.reset_cutin()
+			ui._sync_milestone_toast(0.05)
+			var cooldown_ok: bool = (not toast_panel_n.visible)
+			ui._sync_milestone_toast(0.20)
+			var resumed_ok: bool = toast_panel_n.visible
+			ui.cutin_banner.manual_clock = false
+			ui.clear_toasts()
+			if not (deferred_ok and cooldown_ok and resumed_ok):
+				failed += 1
+				push_error("[FAIL] Milestone toast Cut-In defer/cooldown/resume broken: def=%s cool=%s res=%s" % [str(deferred_ok), str(cooldown_ok), str(resumed_ok)])
+			elif gap_ok:
+				print("  [PASS] Pass 2 Milestone Toast BossBar gap (%.1fpx >= 8px) + Cut-In defer/resume OK!" % (toast_r_chk.position.y - boss_r_chk.end.y))
+
+			# X-Ray x3.5 Overclock badges clear BossBarPanel (+12px), SPAWN plaque, and each other!
+			ui.board_diorama.xray_slices_enabled = true
+			for tid_k in ui.sim.towers.keys():
+				ui.sim.towers[tid_k]["overclock_timer"] = 4.0
+				ui.sim.towers[tid_k]["overclock_mult"] = 3.5
+			var oc_layout: Array[Dictionary] = ui.compute_overclock_badge_layout(ui.sim, ui.board_diorama, ShiftwardTheme.get_font_bold())
+			var spawn_r_chk: Rect2 = ui.get_spawn_plaque_rect()
+			var badge_ok: bool = not oc_layout.is_empty()
+			for bi in range(oc_layout.size()):
+				var br: Rect2 = oc_layout[bi]["rect"] as Rect2
+				if boss_r_chk.has_area() and br.position.y < boss_r_chk.end.y + 11.5:
+					badge_ok = false
+					push_error("[FAIL] Overclock badge overlaps BossBarPanel clearance: badge=%s boss=%s" % [str(br), str(boss_r_chk)])
+				if br.intersects(spawn_r_chk):
+					badge_ok = false
+					push_error("[FAIL] Overclock badge overlaps SPAWN plaque: badge=%s spawn=%s" % [str(br), str(spawn_r_chk)])
+				for bj in range(bi + 1, oc_layout.size()):
+					if br.intersects(oc_layout[bj]["rect"] as Rect2):
+						badge_ok = false
+						push_error("[FAIL] Overclock badges overlap: %s vs %s" % [str(br), str(oc_layout[bj]["rect"])])
+			ui.board_diorama.xray_slices_enabled = false
+			ui.juice.reset_all()
+			if not badge_ok:
+				failed += 1
+			else:
+				print("  [PASS] Pass 2 X-Ray ×3.5 Overclock badge layout (%d clustered badge(s), 0 overlaps) OK!" % oc_layout.size())
+
+			# Clean test boss & restore run cleanly before cleanup
+			ui._start_fresh_run(ui._run_seed + 1, false)
+			await process_frame
+
 			# Restore original state & delete all temp files
 			ui.sim = orig_sim
 			ui.settings = orig_settings

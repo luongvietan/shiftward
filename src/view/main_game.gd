@@ -28,8 +28,24 @@ var juice: JuiceController
 var cutin_banner: OverclockCutIn
 var overlays: OverlaysUI
 var _hud_root: Control
+var _telemetry_toast_layer: CanvasLayer
+var _toast_root: Control
+var _milestone_toast_panel: PanelContainer
+var _milestone_toast_pip: ColorRect
+var _milestone_toast_lbl: Label
 var _vignette_rect: ColorRect
 var _vignette_mat: ShaderMaterial
+
+# Telemetry Toast Queue & Cut-In Defer State (CanvasLayer 12)
+const CUTIN_TOAST_DEFER_SEC: float = 0.15
+const MILESTONE_TOAST_DURATION: float = 2.6
+const SYSTEM_TOAST_DURATION: float = 1.9
+const MAX_TOAST_QUEUE: int = 8
+var _toast_queue: Array[Dictionary] = []
+var _active_toast: Dictionary = {}
+var _toast_age: float = 0.0
+var _cutin_cooldown_timer: float = 0.0
+var _last_oc_badge_rects: Array[Rect2] = []
 
 # HUD Controls
 var _top_bar: PanelContainer
@@ -198,22 +214,22 @@ class _ScreenTacticalOverlay extends Node2D:
 			var loc_o := get_node_or_null("/root/Loc") if is_inside_tree() else null
 			var sp_lbl := String(loc_o.t("lbl_spawn")) if loc_o != null else "SPAWN"
 			var core_lbl := String(loc_o.tf("lbl_core_fmt", [sim_ref.core_hp, sim_ref.max_core_hp])) if loc_o != null else ("CORE %d/%d" % [sim_ref.core_hp, sim_ref.max_core_hp])
-			var sp_p: Vector2 = owner_ctrl.world_to_screen(dio.cell_center_iso(Board6x6.to_idx(Board6x6.SPAWN_CELL.x, Board6x6.SPAWN_CELL.y), false))
-			_draw_pill(sp_p + Vector2(0.0, -42.0), sp_lbl, Color("#4B151B"), Color("#FF8A94"), 10)
+			var sp_center: Vector2 = owner_ctrl.get_spawn_plaque_center()
+			_draw_pill(sp_center, sp_lbl, Color("#4B151B"), Color("#FF8A94"), 10)
 
-			var core_p: Vector2 = owner_ctrl.world_to_screen(dio.cell_center_iso(Board6x6.to_idx(Board6x6.GOAL_CELL.x, Board6x6.GOAL_CELL.y), false))
+			var core_center: Vector2 = owner_ctrl.get_core_plaque_center()
 			var hp_ratio := float(sim_ref.core_hp) / maxf(1.0, float(sim_ref.max_core_hp))
 			var glow_col := COL_AMBER.lerp(COL_DANGER, 1.0 - hp_ratio)
-			var core_lift := -128.0 if dio.xray_slices_enabled else -78.0
-			_draw_pill(core_p + Vector2(0.0, core_lift), core_lbl, Color(0.05, 0.07, 0.11, 0.88), COL_OC_GOLD, 11, glow_col)
+			_draw_pill(core_center, core_lbl, Color(0.05, 0.07, 0.11, 0.88), COL_OC_GOLD, 11, glow_col)
 
-			# Sleek Overclock x3.0 micro-badges floating above active Overclocked towers
-			for tid in sim_ref.towers.keys():
-				var t: Dictionary = sim_ref.towers[tid]
-				if float(t["overclock_timer"]) > 0.0:
-					var tp: Vector2 = owner_ctrl.world_to_screen(dio.cell_center_iso(int(t["cell_idx"]), true))
-					var lift_y := -138.0 if dio.xray_slices_enabled else -92.0
-					_draw_pill(tp + Vector2(0.0, lift_y), "×%.1f" % float(t["overclock_mult"]), Color(0.14, 0.09, 0.02, 0.88), COL_OC_GOLD, 9, COL_AMBER)
+			# Clustered, exclusion-clamped Overclock micro-badges (clear BossBar +12px & SPAWN -6px)
+			var oc_badges: Array[Dictionary] = owner_ctrl.compute_overclock_badge_layout(sim_ref, dio, _font)
+			owner_ctrl._last_oc_badge_rects.clear()
+			for binfo in oc_badges:
+				owner_ctrl._last_oc_badge_rects.append(binfo["rect"] as Rect2)
+				_draw_pill(binfo["center"] as Vector2, String(binfo["text"]), Color(0.14, 0.09, 0.02, 0.90), COL_OC_GOLD, 9, COL_AMBER)
+		else:
+			owner_ctrl._last_oc_badge_rects.clear()
 
 		# 2. Live 2.15x Vertical Slice X-Ray Mode Indicator Pill (bottom-center above dock — zero collision with Boss bar!)
 		var cx := get_viewport_rect().size.x * 0.5
@@ -227,15 +243,22 @@ class _ScreenTacticalOverlay extends Node2D:
 			return
 
 		var loc_p := get_node_or_null("/root/Loc") if is_inside_tree() else null
+		var boss_r: Rect2 = owner_ctrl.get_boss_bar_rect()
+		var toast_r: Rect2 = owner_ctrl.get_milestone_toast_rect()
+		var top_safe_y := 66.0
+		if toast_r.has_area():
+			top_safe_y = maxf(top_safe_y, toast_r.end.y + 18.0)
+		elif boss_r.has_area():
+			top_safe_y = maxf(top_safe_y, boss_r.end.y + 20.0)
 
-		# 3. Boss Row Slam Warning Pill
+		# 3. Boss Row Slam Warning Pill (strictly below Channel A Boss bar & Channel B Toast)
 		for e in sim_ref.enemies:
 			if bool(e["alive"]) and bool(e["is_boss"]) and float(e["slam_telegraph"]) > 0.0:
 				var slam_txt := String(loc_p.tf("boss_slam_pill", [int(e["slam_target_row"]), float(e["slam_telegraph"])])) if loc_p != null else ("ANCHOR BRUTE SLAMMING ROW %d (%.1fs)!" % [int(e["slam_target_row"]), float(e["slam_telegraph"])])
-				_draw_pill(Vector2(cx, 102.0), slam_txt, COL_DANGER, Color.WHITE, 13, COL_OC_GOLD)
+				_draw_pill(Vector2(cx, maxf(102.0, top_safe_y)), slam_txt, COL_DANGER, Color.WHITE, 13, COL_OC_GOLD)
 
 		# 4. Shift & Build Preview Callout Pills
-		var banner_y := 98.0 if (owner_ctrl._boss_bar_panel != null and owner_ctrl._boss_bar_panel.visible) else 66.0
+		var banner_y := top_safe_y
 		if dio.active_card_is_shift_mode and not dio.shift_preview.is_empty():
 			var valid := bool(dio.shift_preview.get("valid", false))
 			if valid:
@@ -453,8 +476,9 @@ func _build_scene_hierarchy() -> void:
 	_world_display.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_world_display)
 
-	# 3. Native-Resolution Crisp Tactical Overlay + Floating Popups (CanvasLayer 4)
+	# 3. Native-Resolution Board-Anchored Tactical Overlay (CanvasLayer 4, below HudRoot Layer 10)
 	var world_fx_layer := CanvasLayer.new()
+	world_fx_layer.name = "WorldFxLayer"
 	world_fx_layer.layer = 4
 	add_child(world_fx_layer)
 
@@ -462,10 +486,6 @@ func _build_scene_hierarchy() -> void:
 	_screen_overlay.name = "ScreenTacticalOverlay"
 	_screen_overlay.owner_ctrl = self
 	world_fx_layer.add_child(_screen_overlay)
-
-	juice = JuiceController.new()
-	juice.name = "JuiceController"
-	world_fx_layer.add_child(juice)
 
 	# 4. Tactical Slow-Mo Vignette Shader Layer (CanvasLayer 5)
 	var vig_layer := CanvasLayer.new()
@@ -484,6 +504,7 @@ func _build_scene_hierarchy() -> void:
 
 	# 5. Anchor-Responsive HUD Layer (CanvasLayer 10)
 	var hud_layer := CanvasLayer.new()
+	hud_layer.name = "HudLayer"
 	hud_layer.layer = 10
 	add_child(hud_layer)
 	_hud_root = Control.new()
@@ -501,8 +522,21 @@ func _build_scene_hierarchy() -> void:
 	if get_viewport() != null and not get_viewport().size_changed.is_connected(_on_viewport_size_changed):
 		get_viewport().size_changed.connect(_on_viewport_size_changed)
 
+	# 5.25. Dedicated Floating Telemetry & Sculpted Toast Layer (CanvasLayer 12 — above HudRoot 10, below Cut-In 15!)
+	_telemetry_toast_layer = CanvasLayer.new()
+	_telemetry_toast_layer.name = "TelemetryToastLayer"
+	_telemetry_toast_layer.layer = 12
+	add_child(_telemetry_toast_layer)
+
+	juice = JuiceController.new()
+	juice.name = "JuiceController"
+	_telemetry_toast_layer.add_child(juice)
+
+	_build_milestone_toast_pill()
+
 	# 5.5. 0.45s Holographic 3D Parallax Overclock Legend Cut-In Banner (CanvasLayer 15)
 	var cutin_layer := CanvasLayer.new()
+	cutin_layer.name = "CutInLayer"
 	cutin_layer.layer = 15
 	add_child(cutin_layer)
 	cutin_banner = OverclockCutIn.new()
@@ -738,8 +772,8 @@ func _build_boss_hp_banner() -> void:
 	var holder := CenterContainer.new()
 	holder.name = "BossBannerHolder"
 	holder.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	holder.offset_top = 44.0
-	holder.offset_bottom = 78.0
+	holder.offset_top = 46.0
+	holder.offset_bottom = 80.0
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_root.add_child(holder)
 
@@ -1249,17 +1283,366 @@ func _evaluate_live_milestones(extra_boss_slain: bool = false) -> void:
 	_notify_milestones(newly)
 
 
+func _build_milestone_toast_pill() -> void:
+	_toast_root = Control.new()
+	_toast_root.name = "TelemetryToastRoot"
+	_toast_root.theme = theme
+	_toast_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_toast_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_telemetry_toast_layer.add_child(_toast_root)
+
+	_milestone_toast_panel = PanelContainer.new()
+	_milestone_toast_panel.name = "MilestoneToastPanel"
+	_milestone_toast_panel.visible = false
+	_milestone_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_milestone_toast_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(1.06, 0.99, 0.86, 0.96), 14.0, 5.0))
+	_toast_root.add_child(_milestone_toast_panel)
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 7)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_milestone_toast_panel.add_child(hb)
+
+	var pip_wrap := CenterContainer.new()
+	pip_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(pip_wrap)
+
+	_milestone_toast_pip = ColorRect.new()
+	_milestone_toast_pip.name = "MilestoneToastPip"
+	_milestone_toast_pip.custom_minimum_size = Vector2(7, 7)
+	_milestone_toast_pip.color = Color("#FFE28A")
+	_milestone_toast_pip.pivot_offset = Vector2(3.5, 3.5)
+	_milestone_toast_pip.rotation_degrees = 45.0
+	_milestone_toast_pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pip_wrap.add_child(_milestone_toast_pip)
+
+	_milestone_toast_lbl = Label.new()
+	_milestone_toast_lbl.name = "MilestoneToastLabel"
+	_milestone_toast_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_milestone_toast_lbl.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
+	_milestone_toast_lbl.add_theme_font_size_override("font_size", 11)
+	_milestone_toast_lbl.add_theme_color_override("font_color", Color("#FFE28A"))
+	_milestone_toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(_milestone_toast_lbl)
+
+
+func get_boss_bar_rect() -> Rect2:
+	if _boss_bar_panel != null and _boss_bar_panel.visible:
+		return _boss_bar_panel.get_global_rect()
+	return Rect2()
+
+
+func get_milestone_toast_rect() -> Rect2:
+	if _milestone_toast_panel != null and _milestone_toast_panel.visible:
+		return _milestone_toast_panel.get_global_rect()
+	return Rect2()
+
+
+func get_spawn_plaque_center() -> Vector2:
+	if board_diorama == null:
+		return Vector2(504.0, 172.0)
+	var sp_p := world_to_screen(board_diorama.cell_center_iso(Board6x6.to_idx(Board6x6.SPAWN_CELL.x, Board6x6.SPAWN_CELL.y), false))
+	return sp_p + Vector2(0.0, -42.0)
+
+
+func get_spawn_plaque_rect() -> Rect2:
+	var loc_o := get_node_or_null("/root/Loc") if is_inside_tree() else null
+	var sp_lbl := String(loc_o.t("lbl_spawn")) if loc_o != null else "SPAWN"
+	var f := ShiftwardTheme.get_font_bold()
+	var sz := f.get_string_size(sp_lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, 10) if f != null else Vector2(64.0, 14.0)
+	var c := get_spawn_plaque_center()
+	return Rect2(c.x - sz.x * 0.5 - 12.5, c.y - sz.y * 0.5 - 6.0, sz.x + 25.0, sz.y + 12.0)
+
+
+func get_core_plaque_center() -> Vector2:
+	if board_diorama == null:
+		return Vector2(844.0, 306.0)
+	var core_p := world_to_screen(board_diorama.cell_center_iso(Board6x6.to_idx(Board6x6.GOAL_CELL.x, Board6x6.GOAL_CELL.y), false))
+	var core_lift := -128.0 if board_diorama.xray_slices_enabled else -78.0
+	return core_p + Vector2(0.0, core_lift)
+
+
+func get_core_plaque_rect() -> Rect2:
+	var loc_o := get_node_or_null("/root/Loc") if is_inside_tree() else null
+	var hp_v := sim.core_hp if sim != null else 15
+	var max_hp_v := sim.max_core_hp if sim != null else 15
+	var core_lbl := String(loc_o.tf("lbl_core_fmt", [hp_v, max_hp_v])) if loc_o != null else ("CORE %d/%d" % [hp_v, max_hp_v])
+	var f := ShiftwardTheme.get_font_bold()
+	var sz := f.get_string_size(core_lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, 11) if f != null else Vector2(82.0, 15.0)
+	var c := get_core_plaque_center()
+	return Rect2(c.x - sz.x * 0.5 - 12.5, c.y - sz.y * 0.5 - 6.0, sz.x + 25.0, sz.y + 12.0)
+
+
+func get_telemetry_exclusion_rects() -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	var boss_r := get_boss_bar_rect()
+	if boss_r.has_area():
+		rects.append(boss_r.grow_individual(4.0, 4.0, 4.0, 10.0))
+	var toast_r := get_milestone_toast_rect()
+	if toast_r.has_area():
+		rects.append(toast_r.grow(6.0))
+	if overlays == null or overlays.current_screen != OverlaysUI.ScreenId.TITLE:
+		rects.append(get_spawn_plaque_rect().grow(4.0))
+		rects.append(get_core_plaque_rect().grow(4.0))
+	for br in _last_oc_badge_rects:
+		if br.has_area():
+			rects.append(br.grow(4.0))
+	return rects
+
+
+func sync_juice_exclusion_rects() -> void:
+	if juice == null:
+		return
+	juice.exclusion_rects = get_telemetry_exclusion_rects()
+	var ceil_y := JuiceController.PLAYFIELD_MIN_Y
+	var boss_r := get_boss_bar_rect()
+	if boss_r.has_area():
+		ceil_y = maxf(ceil_y, boss_r.end.y + 10.0)
+	var toast_r := get_milestone_toast_rect()
+	if toast_r.has_area():
+		ceil_y = maxf(ceil_y, toast_r.end.y + 10.0)
+	juice.callout_ceiling_y = ceil_y
+
+
+func compute_overclock_badge_layout(sim_ref: SimEngine, dio: BoardDiorama, font_override: Font = null) -> Array[Dictionary]:
+	var results: Array[Dictionary] = []
+	if sim_ref == null or dio == null:
+		return results
+	var f: Font = font_override if font_override != null else ShiftwardTheme.get_font_bold()
+	var tids: Array[int] = []
+	for tid_v in sim_ref.towers.keys():
+		var tid := int(tid_v)
+		if float(sim_ref.towers[tid]["overclock_timer"]) > 0.0:
+			tids.append(tid)
+	if tids.is_empty():
+		return results
+	tids.sort()
+
+	var lift_y := -132.0 if dio.xray_slices_enabled else -90.0
+	var raw_items: Array[Dictionary] = []
+	for tid in tids:
+		var t: Dictionary = sim_ref.towers[tid]
+		var mult_r := roundf(float(t["overclock_mult"]) * 10.0) / 10.0
+		var is_path := String(t.get("deploy_slot", "HIGH")) == "PATH"
+		var tp := world_to_screen(dio.cell_center_iso(int(t["cell_idx"]), not is_path))
+		raw_items.append({ "pos": tp, "mult": mult_r })
+
+	# Cluster adjacent towers sharing the same Overclock multiplier within 125px screen radius
+	var visited := PackedByteArray()
+	visited.resize(raw_items.size())
+	var clusters: Array[Dictionary] = []
+	for i in range(raw_items.size()):
+		if visited[i] == 1:
+			continue
+		visited[i] = 1
+		var queue: Array[int] = [i]
+		var sum_p := Vector2.ZERO
+		var mult_v := float(raw_items[i]["mult"])
+		var cnt := 0
+		while not queue.is_empty():
+			var cur := int(queue.pop_front())
+			var cp: Vector2 = raw_items[cur]["pos"]
+			sum_p += cp
+			cnt += 1
+			for j in range(raw_items.size()):
+				if visited[j] == 1:
+					continue
+				if is_equal_approx(float(raw_items[j]["mult"]), mult_v) and cp.distance_to(Vector2(raw_items[j]["pos"])) <= 125.0:
+					visited[j] = 1
+					queue.append(j)
+		clusters.append({ "anchor": sum_p / float(cnt), "mult": mult_v, "count": cnt })
+
+	var vp := get_viewport_rect().size
+	if vp.x <= 100.0 or vp.y <= 100.0:
+		vp = Vector2(1280.0, 720.0)
+	var boss_r := get_boss_bar_rect()
+	var toast_r := get_milestone_toast_rect()
+	var spawn_r := get_spawn_plaque_rect()
+	var core_r := get_core_plaque_rect()
+	var static_avoids: Array[Rect2] = []
+	if boss_r.has_area():
+		static_avoids.append(boss_r.grow_individual(6.0, 6.0, 6.0, 12.0))
+	if toast_r.has_area():
+		static_avoids.append(toast_r.grow(6.0))
+	if spawn_r.has_area():
+		static_avoids.append(spawn_r.grow(6.0))
+	if core_r.has_area():
+		static_avoids.append(core_r.grow(6.0))
+
+	var min_y_global := (boss_r.end.y + 12.0) if boss_r.has_area() else 52.0
+	var max_y_global := vp.y - 196.0
+	var placed_rects: Array[Rect2] = []
+	var offsets: Array[Vector2] = [
+		Vector2(0.0, 0.0),
+		Vector2(0.0, -28.0),
+		Vector2(62.0, 0.0),
+		Vector2(-62.0, 0.0),
+		Vector2(0.0, -56.0),
+		Vector2(62.0, -28.0),
+		Vector2(-62.0, -28.0),
+		Vector2(108.0, 0.0),
+		Vector2(-108.0, 0.0),
+		Vector2(0.0, 28.0),
+		Vector2(62.0, 28.0),
+		Vector2(-62.0, 28.0),
+		Vector2(108.0, -28.0),
+		Vector2(-108.0, -28.0),
+	]
+
+	for cl in clusters:
+		var text := "×%.1f" % float(cl["mult"])
+		var sz := f.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, 9) if f != null else Vector2(26.0, 12.0)
+		var pill_w := sz.x + 22.0
+		var pill_h := sz.y + 9.0
+		var half_w := pill_w * 0.5
+		var half_h := pill_h * 0.5
+		var anchor: Vector2 = cl["anchor"]
+		var desired := anchor + Vector2(0.0, lift_y)
+		var min_cy := min_y_global + half_h
+		var max_cy := maxf(min_cy, max_y_global - half_h)
+		desired.y = clampf(desired.y, min_cy, max_cy)
+		if dio.xray_slices_enabled and spawn_r.has_area():
+			var x_near_spawn := (desired.x + half_w + 6.0 >= spawn_r.position.x) and (desired.x - half_w - 6.0 <= spawn_r.end.x)
+			if x_near_spawn and (desired.y + half_h > spawn_r.position.y - 6.0):
+				desired.y = maxf(min_cy, spawn_r.position.y - 6.0 - half_h)
+
+		var min_cx := 212.0 + half_w
+		var max_cx := maxf(min_cx, vp.x - 16.0 - half_w)
+		var best_center := Vector2(clampf(desired.x, min_cx, max_cx), clampf(desired.y, min_cy, max_cy))
+		var best_pen := INF
+		for off in offsets:
+			var cand := Vector2(
+				clampf(desired.x + off.x, min_cx, max_cx),
+				clampf(desired.y + off.y, min_cy, max_cy)
+			)
+			var crect := Rect2(cand.x - half_w, cand.y - half_h, pill_w, pill_h)
+			var pen := 0.0
+			for ar in static_avoids:
+				var inter := crect.intersection(ar)
+				if inter.has_area():
+					pen += inter.size.x * inter.size.y * 10.0 + 1000.0
+			for pr in placed_rects:
+				var pr_g := pr.grow(4.0)
+				if crect.intersects(pr_g) or (absf(crect.get_center().y - pr.get_center().y) < 28.0 and absf(crect.get_center().x - pr.get_center().x) < pill_w + 4.0):
+					var inter2 := crect.intersection(pr_g)
+					pen += inter2.size.x * inter2.size.y * 4.0 + 400.0
+			if pen == 0.0:
+				best_center = cand
+				best_pen = 0.0
+				break
+			if pen < best_pen:
+				best_pen = pen
+				best_center = cand
+		var final_rect := Rect2(best_center.x - half_w, best_center.y - half_h, pill_w, pill_h)
+		placed_rects.append(final_rect)
+		results.append({ "center": best_center, "text": text, "rect": final_rect, "count": int(cl["count"]) })
+	return results
+
+
+func is_cutin_blocking_toast() -> bool:
+	return (cutin_banner != null and cutin_banner.visible) or _cutin_cooldown_timer > 0.0
+
+
+func enqueue_toast(msg: String, accent: Color = Color("#FFE28A"), duration: float = MILESTONE_TOAST_DURATION) -> void:
+	var clean_msg := msg.strip_edges()
+	if clean_msg == "":
+		return
+	if not _active_toast.is_empty() and String(_active_toast.get("text", "")) == clean_msg:
+		return
+	for item in _toast_queue:
+		if String(item.get("text", "")) == clean_msg:
+			return
+	while _toast_queue.size() >= MAX_TOAST_QUEUE:
+		_toast_queue.pop_front()
+	_toast_queue.append({
+		"text": clean_msg,
+		"accent": accent,
+		"duration": maxf(0.4, duration),
+	})
+	_sync_milestone_toast(0.0)
+
+
+func clear_toasts() -> void:
+	_toast_queue.clear()
+	_active_toast = {}
+	_toast_age = 0.0
+	_cutin_cooldown_timer = 0.0
+	if _milestone_toast_panel != null:
+		_milestone_toast_panel.visible = false
+		_milestone_toast_panel.modulate.a = 1.0
+
+
+func _layout_milestone_toast_panel() -> void:
+	if _milestone_toast_panel == null:
+		return
+	var vp_w := get_viewport_rect().size.x
+	if vp_w <= 100.0:
+		vp_w = 1280.0
+	var boss_r := get_boss_bar_rect()
+	var top_y := maxf(92.0, boss_r.end.y + 10.0) if boss_r.has_area() else 92.0
+	var min_sz := _milestone_toast_panel.get_combined_minimum_size()
+	_milestone_toast_panel.size = min_sz
+	_milestone_toast_panel.position = Vector2(roundf((vp_w - min_sz.x) * 0.5), roundf(top_y))
+
+
+func _sync_milestone_toast(real_dt: float) -> void:
+	if _milestone_toast_panel == null or _milestone_toast_lbl == null:
+		return
+	if cutin_banner != null and cutin_banner.visible:
+		_cutin_cooldown_timer = CUTIN_TOAST_DEFER_SEC
+		_milestone_toast_panel.visible = false
+		_milestone_toast_panel.modulate.a = 0.0
+		return
+	if _cutin_cooldown_timer > 0.0:
+		_cutin_cooldown_timer = maxf(0.0, _cutin_cooldown_timer - maxf(0.0, real_dt))
+		if _cutin_cooldown_timer > 0.0:
+			_milestone_toast_panel.visible = false
+			_milestone_toast_panel.modulate.a = 0.0
+			return
+	if overlays != null and overlays.visible:
+		_milestone_toast_panel.visible = false
+		return
+
+	if _active_toast.is_empty() and not _toast_queue.is_empty():
+		_active_toast = _toast_queue.pop_front()
+		_toast_age = 0.0
+		var accent: Color = _active_toast.get("accent", Color("#FFE28A"))
+		_milestone_toast_lbl.text = String(_active_toast.get("text", ""))
+		_milestone_toast_lbl.add_theme_color_override("font_color", accent)
+		if _milestone_toast_pip != null:
+			_milestone_toast_pip.color = accent
+		_milestone_toast_panel.visible = true
+		_layout_milestone_toast_panel()
+
+	if not _active_toast.is_empty():
+		_toast_age += maxf(0.0, real_dt)
+		var dur := float(_active_toast.get("duration", MILESTONE_TOAST_DURATION))
+		if _toast_age >= dur:
+			_active_toast = {}
+			_toast_age = 0.0
+			_milestone_toast_panel.visible = false
+			_milestone_toast_panel.modulate.a = 1.0
+			if not _toast_queue.is_empty():
+				_sync_milestone_toast(0.0)
+			return
+		var fade_in := clampf(_toast_age / 0.16, 0.0, 1.0) if real_dt > 0.0 else 1.0
+		var fade_out := clampf((dur - _toast_age) / 0.30, 0.0, 1.0)
+		_milestone_toast_panel.visible = true
+		_milestone_toast_panel.modulate.a = minf(fade_in, fade_out)
+		_layout_milestone_toast_panel()
+	else:
+		_milestone_toast_panel.visible = false
+
+
 func _notify_milestones(newly_unlocked: Array[String]) -> void:
 	if newly_unlocked.is_empty():
 		return
 	AudioManager.play_sfx("ssr_reveal", "SFX_Combo", 0.5, 1.05)
-	var vp_cx := get_viewport_rect().size.x * 0.5
 	for mid in newly_unlocked:
 		var mname := Loc.t(mid + "_name")
 		var msg := Loc.tf("milestone_unlocked_toast", [mname])
-		var toast_pos := Vector2(vp_cx, 118.0)
-		juice.spawn_big_callout(toast_pos, msg, Color("#FFE28A"), 1.25, 22.0, 2.2, true)
-		juice.feedback(JuiceController.FeedbackTier.SMALL, toast_pos, Color("#FFE28A"), { "trauma": 0.06, "particles": 8 })
+		enqueue_toast(msg, Color("#FFE28A"), MILESTONE_TOAST_DURATION)
 		_push_log("[color=#FFE28A][b]%s[/b][/color]" % msg)
 
 
@@ -1322,6 +1705,8 @@ func _on_continue_saved_run() -> void:
 	_log_expanded = false
 	_sync_combat_log_drawer()
 	juice.reset_all()
+	clear_toasts()
+	_last_oc_badge_rects.clear()
 	if cutin_banner != null:
 		cutin_banner.reset_cutin()
 	_selected_card_uid = -1
@@ -1437,6 +1822,8 @@ func _exit_tree() -> void:
 		_screen_overlay.scale = Vector2.ONE
 	_cam_zoom = 1.0
 	_cam_pan = Vector2.ZERO
+	clear_toasts()
+	_last_oc_badge_rects.clear()
 	if juice != null:
 		juice.reset_all()
 	if cutin_banner != null:
@@ -1472,6 +1859,8 @@ func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 	board_diorama.xray_slices_enabled = false
 	_clear_board_preview()
 	juice.reset_all()
+	clear_toasts()
+	_last_oc_badge_rects.clear()
 	if cutin_banner != null:
 		cutin_banner.reset_cutin()
 
@@ -1641,11 +2030,14 @@ func _process(delta: float) -> void:
 				dio_dt = delta * 0.35
 		board_diorama.tick_visuals(dio_dt)
 	_screen_overlay.queue_redraw()
+	_sync_milestone_toast(cam_dt)
+	sync_juice_exclusion_rects()
 	_update_hand_layout(cam_dt)
 	_refresh_all_hud()
 
 
 func _consume_sim_events() -> void:
+	sync_juice_exclusion_rects()
 	var events := sim.drain_events()
 	var need_hand_rebuild := false
 	for ev in events:
@@ -1824,20 +2216,22 @@ func _consume_sim_events() -> void:
 						_decal_cooldown = 0.06
 				var wp := board_diorama.grid_to_iso(efx, efy, 10.0)
 				var hit_screen_pos := world_to_screen(wp)
+				var hit_tag := String(ev.get("tag", "KINETIC"))
 				if not is_dot:
 					var kb_dir := _compute_enemy_knockback_dir(efx, efy)
-					board_diorama.notify_enemy_hit(int(ev["enemy_id"]), kb_dir, is_crit or is_oc)
-				var sp_badge := world_to_screen(board_diorama.cell_center_iso(Board6x6.to_idx(Board6x6.SPAWN_CELL.x, Board6x6.SPAWN_CELL.y), false)) + Vector2(0.0, -42.0)
-				var spawn_avoid := Rect2(sp_badge - Vector2(68.0, 26.0), Vector2(136.0, 52.0))
-				var bucket_key := clampi(int(floor(efx * 2.0)), 0, 15) + clampi(int(floor(efy * 2.0)), 0, 15) * 16
+					board_diorama.notify_enemy_hit(int(ev["enemy_id"]), kb_dir, is_crit or is_oc, hit_tag)
+				var spawn_avoid := get_spawn_plaque_rect()
+				var eid_key := int(ev.get("enemy_id", -1))
+				if eid_key < 0:
+					eid_key = 100000 + clampi(int(floor(efx * 2.0)), 0, 15) + clampi(int(floor(efy * 2.0)), 0, 15) * 16
 				if is_crit:
 					AudioManager.play_sfx("overclock_chime", "SFX_Combat", -6.0, 1.55, 0.05)
 					juice.feedback(JuiceController.FeedbackTier.SMALL, hit_screen_pos, Color("#FFE28A"), { "trauma": 0.08, "particles": 4 })
-					juice.spawn_damage_popup(bucket_key, hit_screen_pos, dmg, Color("#FFE28A"), true, is_oc, spawn_avoid, true)
+					juice.spawn_damage_popup(eid_key, hit_screen_pos, dmg, Color("#FFE28A"), true, is_oc, spawn_avoid, true)
 				elif is_oc:
-					juice.spawn_damage_popup(bucket_key, hit_screen_pos, dmg, ShiftwardTheme.COL_AMBER_LIGHT, false, true, spawn_avoid, true)
+					juice.spawn_damage_popup(eid_key, hit_screen_pos, dmg, ShiftwardTheme.COL_AMBER_LIGHT, false, true, spawn_avoid, true)
 				elif not is_dot and dmg >= 8:
-					juice.spawn_damage_popup(bucket_key, hit_screen_pos, dmg, Color("#FFB366"), false, false, spawn_avoid, false)
+					juice.spawn_damage_popup(eid_key, hit_screen_pos, dmg, Color("#FFB366"), false, false, spawn_avoid, false)
 			"enemy_killed":
 				var efx := float(ev["fx"])
 				var efy := float(ev["fy"])
@@ -1854,11 +2248,12 @@ func _consume_sim_events() -> void:
 				else:
 					juice.feedback(JuiceController.FeedbackTier.SMALL, sp, COL_DANGER, { "trauma": 0.10, "particles": 4 })
 				if bool(ev.get("gained_shift", false)):
-					var shift_popup_pos := Vector2(140.0, 520.0)
+					var shift_popup_pos := Vector2(140.0, get_viewport_rect().size.y - 190.0)
 					if _lbl_shifts != null and _lbl_shifts.is_visible_in_tree():
 						var srect := _lbl_shifts.get_global_rect()
-						shift_popup_pos = Vector2(srect.get_center().x, srect.position.y - 12.0)
-					juice.spawn_popup(shift_popup_pos, Loc.t("call_shift_charge"), COL_TEAL, 1.12, 30.0, 1.1, true)
+						var dock_top := _bottom_dock.get_global_rect().position.y if _bottom_dock != null else (get_viewport_rect().size.y - 168.0)
+						shift_popup_pos = Vector2(srect.get_center().x, minf(srect.position.y - 14.0, dock_top - 14.0))
+					juice.spawn_popup(shift_popup_pos, Loc.t("call_shift_charge"), COL_TEAL, 1.12, 30.0, 1.1, true, true)
 					AudioManager.play_sfx("card_morph_shift", "SFX_Tactile", 0.0, 1.25)
 				AudioManager.play_sfx("enemy_shatter", "SFX_Combat", -2.5)
 			"tower_fired":
@@ -1891,9 +2286,12 @@ func _consume_sim_events() -> void:
 					{ "trauma": 0.68, "hit_stop": 0.09, "particles": 18 }
 				)
 				AudioManager.play_sfx("slab_lock_clunk", "SFX_Tactile", 2.0, 0.65)
+				enqueue_toast(Loc.tf("toast_row_locked", [r]), COL_DANGER, SYSTEM_TOAST_DURATION)
 				_push_log(Loc.tf("log_boss_locked", [r]))
 			"core_damaged":
 				var gate_pos := world_to_screen(board_diorama.cell_center_iso(Board6x6.to_idx(5, 2), false))
+				var core_r := get_core_plaque_rect()
+				var core_alert_pos := Vector2(core_r.get_center().x, core_r.position.y - 40.0)
 				juice.trigger_danger_flash(0.95)
 				juice.feedback(
 					JuiceController.FeedbackTier.MEDIUM,
@@ -1902,7 +2300,7 @@ func _consume_sim_events() -> void:
 					{ "trauma": 0.50, "hit_stop": 0.06, "particles": 14 }
 				)
 				AudioManager.play_sfx("core_hit_gong", "SFX_Tactile", 1.0)
-				juice.spawn_popup(gate_pos + Vector2(0, -48), Loc.tf("call_core_hp_loss", [int(ev["damage"])]), COL_DANGER, 1.35, 36.0, 1.0, true)
+				juice.spawn_popup(core_alert_pos, Loc.tf("call_core_hp_loss", [int(ev["damage"])]), COL_DANGER, 1.25, 24.0, 1.0, true, false)
 				_push_log(Loc.tf("log_core_hit", [int(ev["damage"]), int(ev["core_hp"]), sim.max_core_hp]))
 			"enemy_phase_dash":
 				board_diorama.notify_phase_dash(float(ev["from_fx"]), float(ev["from_fy"]), float(ev["to_fx"]), float(ev["to_fy"]))

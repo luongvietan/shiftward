@@ -55,10 +55,17 @@ const TOWER_DROP_FALL_END: float = 0.10
 const TOWER_DROP_SQUASH_END: float = 0.14
 const MAX_ENEMY_DEATH_GHOSTS: int = 16
 const SAKURA_PROP_COUNT: int = 7
-const HIT_FLASH_COL_NORMAL := Color(1.0, 0.95, 0.82)
-const HIT_FLASH_COL_REDUCED := Color(0.84, 0.62, 0.28)
+const HIT_FLASH_COL_NORMAL := Color(0.96, 0.76, 0.42)
+const HIT_FLASH_COL_REDUCED := Color(0.82, 0.60, 0.28)
+const HIT_FLASH_STD_MAX: float = 0.46
+const HIT_FLASH_CRIT_MAX: float = 0.58
+const HIT_FLASH_DECAY_SEC: float = 0.07
 const REDUCED_FLASH_ALPHA_CAP: float = 0.35
-const REDUCED_HIT_FLASH_MAX: float = 0.42
+const REDUCED_HIT_FLASH_MAX: float = 0.34
+const DEATH_GHOST_MAX_ALPHA: float = 0.58
+const PARTICLE_MAX_ALPHA: float = 0.62
+const MAX_BURSTS_PER_TILE_WINDOW: int = 2
+const TILE_BURST_WINDOW_SEC: float = 0.16
 
 # Ultra-crisp 3x5 bitmap glyphs for 426x240 nearest-neighbor pixel canvas badges
 const PIXEL_FONT_3X5: Dictionary = {
@@ -148,7 +155,9 @@ var _tower_muzzle_flashes: Dictionary = {}
 var _tower_aim_yaws: Dictionary = {}
 var _enemy_yaws: Dictionary = {}
 var _enemy_hit_pops: Dictionary = {}
+var _enemy_hit_flashes: Dictionary = {} # enemy_id -> { timer, max_dur, intensity, color }
 var _enemy_death_ghosts: Array[Dictionary] = []
+var _tile_burst_counts: Dictionary = {} # bucket_key -> { count, timer }
 var _oc_flash_cells: Dictionary = {}
 var _row_blast_flashes: Array[Dictionary] = []
 var _last_hover_cell: int = -1
@@ -490,8 +499,30 @@ func spawn_fire_light(world_px: Vector2, radius: float = 58.0, intensity: float 
 	})
 
 
+static func get_hit_flash_color(tag: String, reduced: bool = false) -> Color:
+	var base := HIT_FLASH_COL_NORMAL
+	match tag.to_upper():
+		"PYRO": base = Color("#FF9E3D")
+		"VOLT": base = Color("#7CE8FF")
+		"CRYO": base = Color("#8AD8FF")
+		"CORRODE": base = Color("#6FE89A")
+		"KINETIC": base = Color("#F5C85B")
+		"AETHER": base = Color("#C594FF")
+		_: base = HIT_FLASH_COL_NORMAL
+	return base.lerp(HIT_FLASH_COL_REDUCED, 0.55) if reduced else base
+
+
 func spawn_physical_burst(world_px: Vector2, z_start: float, color: Color, count: int = 10, speed_xy: float = 34.0, speed_z: float = 38.0, shape: int = 0, life: float = 0.55) -> void:
 	## Spawns true 3D-space pixel particles (x, y, z) sorted strictly at depth = y*cos(E) + z*sin(E)!
+	var luma := color.r * 0.299 + color.g * 0.587 + color.b * 0.114
+	if luma >= 0.72 or shape == 2:
+		var bucket := int(floorf(world_px.x / 20.0)) + int(floorf(world_px.y / 12.0)) * 64
+		var entry: Dictionary = _tile_burst_counts.get(bucket, { "count": 0, "timer": TILE_BURST_WINDOW_SEC })
+		if int(entry["count"]) >= MAX_BURSTS_PER_TILE_WINDOW:
+			return
+		entry["count"] = int(entry["count"]) + 1
+		entry["timer"] = TILE_BURST_WINDOW_SEC
+		_tile_burst_counts[bucket] = entry
 	for _i in range(count):
 		if _phys_particles.size() > 200:
 			_phys_particles.pop_front()
@@ -651,7 +682,7 @@ func _spawn_tower_drop_impact(tower_id: int, slot: String) -> void:
 		spawn_physical_burst(p, 1.0, Color("#8D99AE"), 6, 22.0, 14.0, 1, 0.40)
 
 
-func notify_enemy_hit(enemy_id: int, knock_dir: Vector2 = Vector2.ZERO, is_heavy: bool = false) -> void:
+func notify_enemy_hit(enemy_id: int, knock_dir: Vector2 = Vector2.ZERO, is_heavy: bool = false, tag: String = "KINETIC") -> void:
 	var dir := knock_dir.normalized() if knock_dir.length_squared() > 0.0001 else Vector2.ZERO
 	var mag := 4.0 if is_heavy else 2.0
 	_enemy_hit_pops[enemy_id] = {
@@ -659,6 +690,13 @@ func notify_enemy_hit(enemy_id: int, knock_dir: Vector2 = Vector2.ZERO, is_heavy
 		"duration": 0.20 if is_heavy else 0.15,
 		"squash": Vector2(1.24, 0.78) if is_heavy else Vector2(1.16, 0.86),
 		"kb_offset": dir * mag,
+	}
+	var peak := REDUCED_HIT_FLASH_MAX if reduce_flashing else (HIT_FLASH_CRIT_MAX if is_heavy else HIT_FLASH_STD_MAX)
+	_enemy_hit_flashes[enemy_id] = {
+		"timer": HIT_FLASH_DECAY_SEC,
+		"max_dur": HIT_FLASH_DECAY_SEC,
+		"intensity": minf(peak, HIT_FLASH_CRIT_MAX),
+		"color": get_hit_flash_color(tag, reduce_flashing),
 	}
 
 
@@ -679,6 +717,7 @@ func notify_enemy_death(enemy_id: int, fx: float, fy: float, color: Color, is_bo
 	var pos := grid_to_iso(fx, fy, 1.0) + _get_cell_shift_offset(enemy_cell)
 	var yaw := float(_enemy_yaws.get(enemy_id, 0.45))
 	_enemy_hit_pops.erase(enemy_id)
+	_enemy_hit_flashes.erase(enemy_id)
 	_enemy_yaws.erase(enemy_id)
 
 	if is_boss:
@@ -823,7 +862,9 @@ func reset_visuals() -> void:
 	_tower_aim_yaws.clear()
 	_enemy_yaws.clear()
 	_enemy_hit_pops.clear()
+	_enemy_hit_flashes.clear()
 	_enemy_death_ghosts.clear()
+	_tile_burst_counts.clear()
 	_oc_flash_cells.clear()
 	_row_blast_flashes.clear()
 	_wind_eyes.clear()
@@ -965,6 +1006,18 @@ func tick_visuals(dt: float) -> void:
 		pop["age"] = float(pop["age"]) + dt
 		if float(pop["age"]) >= float(pop["duration"]):
 			_enemy_hit_pops.erase(eid)
+
+	for eid in _enemy_hit_flashes.keys().duplicate():
+		var fl_e: Dictionary = _enemy_hit_flashes[eid]
+		fl_e["timer"] = float(fl_e["timer"]) - dt
+		if float(fl_e["timer"]) <= 0.0:
+			_enemy_hit_flashes.erase(eid)
+
+	for bk in _tile_burst_counts.keys().duplicate():
+		var b_entry: Dictionary = _tile_burst_counts[bk]
+		b_entry["timer"] = float(b_entry["timer"]) - dt
+		if float(b_entry["timer"]) <= 0.0:
+			_tile_burst_counts.erase(bk)
 
 	for i in range(_enemy_death_ghosts.size() - 1, -1, -1):
 		var ghost: Dictionary = _enemy_death_ghosts[i]
@@ -1219,7 +1272,8 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 		var pos := cell_center_iso(c_idx, not is_path_vanguard) + _get_cell_shift_offset(c_idx) + Vector2(0.0, 1.8)
 		var is_oc := float(tower["overclock_timer"]) > 0.0
 		var recoil := float(_tower_recoil_anims.get(tid, 0.0))
-		var h_flash := (REDUCED_HIT_FLASH_MAX if reduce_flashing else 1.0) if float(tower.get("hit_flash", 0.0)) > 0.0 else 0.0
+		var t_flash_raw := clampf(float(tower.get("hit_flash", 0.0)) / 0.12, 0.0, 1.0)
+		var h_flash := t_flash_raw * (REDUCED_HIT_FLASH_MAX if reduce_flashing else HIT_FLASH_STD_MAX)
 		var drop_y := 0.0
 		var squash := Vector2.ONE
 		if _tower_drop_anims.has(tid):
@@ -1229,8 +1283,8 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 		squash.x *= (1.0 + recoil * 0.12)
 		squash.y *= (1.0 - recoil * 0.10)
 
-		# Overclock triggers 1.65x vertical slice surge (or 2.15x in X-Ray Mode)
-		var t_stretch := maxf(_xray_stretch, 1.65 if is_oc else 1.0)
+		# Overclock triggers 1.32x vertical slice surge (keeps clustered silhouettes crisp; 2.15x in X-Ray Mode)
+		var t_stretch := maxf(_xray_stretch, 1.32 if is_oc else 1.0)
 		var cloud := sample_cloud_shadow(pos)
 		var fm := sample_firelight_irradiance(pos)
 		var oc_val := (0.85 if reduce_flashing else (0.85 + 0.15 * sin(_time * 14.0))) if is_oc else 0.0
@@ -1297,7 +1351,19 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 		var rest_pos := grid_to_iso(fx, fy, 1.0)
 		var pos := rest_pos + _get_enemy_shift_offset(enemy)
 		var bob := absf(sin(float(enemy["bob_phase"]))) * 1.8
-		var flashed := (REDUCED_HIT_FLASH_MAX if reduce_flashing else 1.0) if float(enemy["hit_flash"]) > 0.0 else 0.0
+		var flashed := 0.0
+		var en_flash_col := flash_col
+		if _enemy_hit_flashes.has(eid):
+			var fl_info: Dictionary = _enemy_hit_flashes[eid]
+			var fl_frac := clampf(float(fl_info["timer"]) / maxf(0.01, float(fl_info["max_dur"])), 0.0, 1.0)
+			flashed = clampf(float(fl_info["intensity"]) * fl_frac, 0.0, HIT_FLASH_CRIT_MAX)
+			en_flash_col = fl_info["color"] as Color
+		elif float(enemy["hit_flash"]) > 0.0:
+			var sim_frac := clampf(float(enemy["hit_flash"]) / 0.09, 0.0, 1.0)
+			flashed = sim_frac * (REDUCED_HIT_FLASH_MAX if reduce_flashing else HIT_FLASH_STD_MAX)
+		var is_boss_en := bool(enemy["is_boss"])
+		var en_stretch_fac := 0.52 if is_boss_en else 0.62
+		var enemy_stretch := (1.0 + (_xray_stretch - 1.0) * en_stretch_fac) if _xray_stretch > 1.2 else _xray_stretch
 		var chilled := 1.0 if (float(enemy.get("freeze_timer", 0.0)) > 0.0 or float(enemy.get("slow_timer", 0.0)) > 0.0) else 0.0
 		var enemy_scale := Vector2.ONE
 		var kb_off := Vector2.ZERO
@@ -1327,34 +1393,35 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 			pos + kb_off + Vector2(0.0, 2.0 - bob),
 			phys_depth_z_index(pos.y, 2.0 + bob),
 			cur_eyaw,
-			_xray_stretch,
+			enemy_stretch,
 			Vector2.ZERO,
 			sample_cloud_shadow(pos),
 			sample_firelight_irradiance(pos),
-			0.45 if bool(enemy["is_boss"]) else 0.0,
+			0.45 if is_boss_en else 0.0,
 			chilled,
 			flashed,
 			enemy_scale,
-			flash_col
+			en_flash_col
 		)
 		active_keys[k_en] = true
 
-	# 5b. Brief squash-and-collapse dissolve ghosts for defeated enemies
+	# 5b. Brief squash-and-collapse translucent dissolve ghosts for defeated enemies (alpha <= 0.58)
 	for gi in range(_enemy_death_ghosts.size()):
 		var ghost: Dictionary = _enemy_death_ghosts[gi]
 		var g_t := clampf(float(ghost["age"]) / maxf(0.01, float(ghost["life"])), 0.0, 1.0)
 		var g_scale := Vector2.ONE
-		var g_stretch := _xray_stretch
+		var g_stretch := (1.0 + (_xray_stretch - 1.0) * 0.56) if _xray_stretch > 1.2 else _xray_stretch
 		var g_flash := 0.0
+		var g_opacity := DEATH_GHOST_MAX_ALPHA * (1.0 - g_t)
 		if g_t < 0.30:
 			var u := g_t / 0.30
 			g_scale = Vector2(0.86, 1.24).lerp(Vector2(1.28, 0.65), u)
-			g_flash = REDUCED_HIT_FLASH_MAX if reduce_flashing else 0.95
+			g_flash = REDUCED_HIT_FLASH_MAX if reduce_flashing else 0.42
 		else:
 			var u := (g_t - 0.30) / 0.70
 			g_scale = Vector2(1.28, 0.65).lerp(Vector2(0.06, 0.04), u * u)
-			g_stretch = lerpf(_xray_stretch, 0.25, u)
-			g_flash = (REDUCED_HIT_FLASH_MAX if reduce_flashing else 0.65) * (1.0 - u)
+			g_stretch = lerpf(g_stretch, 0.25, u)
+			g_flash = (REDUCED_HIT_FLASH_MAX if reduce_flashing else 0.34) * (1.0 - u)
 		var k_g := "death_ghost_%d" % gi
 		var vg := _get_or_create_voxel(k_g, String(ghost["model"]))
 		var g_pos: Vector2 = ghost["pos"]
@@ -1366,11 +1433,12 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 			Vector2.ZERO,
 			sample_cloud_shadow(g_pos),
 			sample_firelight_irradiance(g_pos),
-			0.45 if bool(ghost["is_boss"]) else 0.0,
+			0.35 if bool(ghost["is_boss"]) else 0.0,
 			0.0,
 			g_flash,
 			g_scale,
-			flash_col
+			flash_col,
+			g_opacity
 		)
 		active_keys[k_g] = true
 
@@ -1407,7 +1475,7 @@ func _sync_physical_vfx_buckets() -> void:
 		var py := float(p["y"])
 		var pz := float(p["z"])
 		var col: Color = p["color"]
-		col.a = 1.0 - t * t
+		col.a = (1.0 - t * t) * PARTICLE_MAX_ALPHA
 		var screen_p := Vector2(px, py - pz * 0.85)
 		var bz := int(round(float(phys_depth_z_index(py, pz)) / 20.0)) * 20
 		_push_vfx_bucket(bz, { "screen_pos": screen_p, "color": col, "size": float(p["size"]) * (1.0 - t * 0.35), "shape": int(p["shape"]) })
@@ -2052,7 +2120,7 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 		var is_boss := bool(enemy["is_boss"])
 		var hp_w := 20.0 if is_boss else 11.0
 		var hp_h := 2.0
-		var hp_y := floorf(pos.y - (27.0 if is_boss else 16.0))
+		var hp_y := floorf(pos.y - ((31.0 if xray_slices_enabled else 27.0) if is_boss else (20.0 if xray_slices_enabled else 16.0)))
 		var hp_ratio := clampf(float(enemy["hp"]) / maxf(1.0, float(enemy["max_hp"])), 0.0, 1.0)
 		canvas.draw_rect(Rect2(floor(pos.x - hp_w * 0.5) - 1.0, hp_y - 1.0, hp_w + 2.0, hp_h + 2.0), Color(0.05, 0.06, 0.09, 0.92))
 		canvas.draw_rect(Rect2(floor(pos.x - hp_w * 0.5), hp_y, ceil(hp_w * hp_ratio), hp_h), COL_AMBER if is_boss else COL_DANGER)

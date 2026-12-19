@@ -37,7 +37,8 @@ var _c_fire: float = 0.0
 var _c_oc: float = 0.0
 var _c_freeze: float = 0.0
 var _c_flash: float = 0.0
-var _c_flash_col: Color = Color(1.0, 0.95, 0.82)
+var _c_flash_col: Color = Color(0.96, 0.76, 0.42)
+var _c_opacity: float = 1.0
 
 
 static func _ensure_manifest() -> void:
@@ -156,11 +157,14 @@ func update_state(
 	freeze_val: float = 0.0,
 	hit_flash_val: float = 0.0,
 	squash_scale: Vector2 = Vector2.ONE,
-	hit_flash_color: Color = Color(1.0, 0.95, 0.82)
+	hit_flash_color: Color = Color(0.96, 0.76, 0.42),
+	opacity_val: float = 1.0
 ) -> void:
 	position = Vector2(round(screen_anchor.x), round(screen_anchor.y))
 	scale = squash_scale
 	z_index = phys_depth_z
+	var clamped_flash := clampf(hit_flash_val, 0.0, 0.58)
+	var clamped_opacity := clampf(opacity_val, 0.0, 1.0)
 	if _mat != null:
 		if not _has_state_cache or not is_equal_approx(_c_yaw, yaw_rad):
 			_c_yaw = yaw_rad
@@ -183,10 +187,13 @@ func update_state(
 		if not _has_state_cache or not is_equal_approx(_c_freeze, freeze_val):
 			_c_freeze = freeze_val
 			_mat.set_shader_parameter("freeze_tint", freeze_val)
-		if not _has_state_cache or not is_equal_approx(_c_flash, hit_flash_val):
-			_c_flash = hit_flash_val
-			_mat.set_shader_parameter("hit_flash", hit_flash_val)
+		if not _has_state_cache or not is_equal_approx(_c_flash, clamped_flash):
+			_c_flash = clamped_flash
+			_mat.set_shader_parameter("hit_flash", clamped_flash)
 		if not _has_state_cache or not _c_flash_col.is_equal_approx(hit_flash_color):
 			_c_flash_col = hit_flash_color
 			_mat.set_shader_parameter("hit_flash_color", Vector3(hit_flash_color.r, hit_flash_color.g, hit_flash_color.b))
+		if not _has_state_cache or not is_equal_approx(_c_opacity, clamped_opacity):
+			_c_opacity = clamped_opacity
+			_mat.set_shader_parameter("opacity", clamped_opacity)
 		_has_state_cache = true

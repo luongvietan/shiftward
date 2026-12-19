@@ -71,6 +71,7 @@ func _initialize() -> void:
 	await _test_section_6_accessibility_and_wcag_flash(audio_node)
 	await _test_section_7_picking_invariance_and_slab_timing(data, main_game_scene)
 	_test_section_8_settings_store()
+	await _test_section_9_pass2_coalesce_and_hit_flash(data)
 
 	# Always restore global engine state and temp user:// artifacts before exit
 	Engine.time_scale = 1.0
@@ -697,3 +698,110 @@ func _test_section_8_settings_store() -> void:
 	_cleanup_temp_files()
 	for ext: String in ["", ".bak", ".tmp"]:
 		_assert(not FileAccess.file_exists(TEMP_SETTINGS_PATH + ext), "8: Temp settings file cleaned up: %s%s" % [TEMP_SETTINGS_PATH, ext])
+
+
+func _test_section_9_pass2_coalesce_and_hit_flash(data: Dictionary) -> void:
+	print("-- Section 9: Pass 2 Damage Coalescing, Sibling Separation & Readable Hit-Flash --")
+	var juice := JuiceController.new()
+	juice.manual_clock = true
+	root.add_child(juice)
+	await _wait_frames(1)
+
+	# 9A: Rapid same-target hits within 0.22s coalesce into 1 accumulating popup with punch reset!
+	juice.reset_all()
+	juice.spawn_damage_popup(101, Vector2(560.0, 290.0), 30, Color("#FFB366"), false, false)
+	juice.update_juice(0.08)
+	juice.spawn_damage_popup(101, Vector2(562.0, 292.0), 25, Color("#FFB366"), false, false)
+	juice.update_juice(0.08)
+	juice.spawn_damage_popup(101, Vector2(561.0, 291.0), 45, Color("#FFE28A"), true, true)
+	_assert(
+		juice._popups.size() == 1
+		and int(juice._popups[0].get("dmg_total", 0)) == 100
+		and String(juice._popups[0].get("text", "")) == "100!"
+		and is_equal_approx(float(juice._popups[0].get("punch_age", 9.0)), 0.0),
+		"9A: 3 rapid hits on same enemy coalesce into 1 popup (count=%d, text='%s', total=%d)" % [juice._popups.size(), String(juice._popups[0].get("text", "")) if not juice._popups.is_empty() else "", int(juice._popups[0].get("dmg_total", 0)) if not juice._popups.is_empty() else -1]
+	)
+
+	# Hits within 28px screen radius also coalesce even with distinct enemy keys
+	juice.spawn_damage_popup(102, Vector2(580.0, 295.0), 20, Color("#FFB366"), false, false)
+	_assert(
+		juice._popups.size() == 1 and int(juice._popups[0].get("dmg_total", 0)) == 120,
+		"9A: Hit within 28px radius merges cleanly into existing popup (count=%d, total=%d)" % [juice._popups.size(), int(juice._popups[0].get("dmg_total", 0)) if not juice._popups.is_empty() else -1]
+	)
+
+	# Wait > 0.22s coalesce window -> new hit spawns separate sibling without rect overlap!
+	juice.update_juice(0.25)
+	juice.spawn_damage_popup(202, Vector2(598.0, 295.0), 55, Color("#FFE28A"), true, false)
+	_assert(juice._popups.size() == 2, "9A: Hit after >0.22s on distinct key spawns sibling popup (count=%d)" % juice._popups.size())
+	if juice._popups.size() == 2:
+		var r0 := juice._estimate_popup_rect(Vector2(juice._popups[0]["pos"]), String(juice._popups[0]["text"]), float(juice._popups[0]["scale"]))
+		var r1 := juice._estimate_popup_rect(Vector2(juice._popups[1]["pos"]), String(juice._popups[1]["text"]), float(juice._popups[1]["scale"]))
+		_assert(not r0.intersects(r1), "9A: Sibling damage popups separate with ZERO rect overlap (r0=%s r1=%s)" % [str(r0), str(r1)])
+
+	# 9B: Distinct nearby targets (>28px apart) spawned simultaneously separate cleanly with zero rect overlap
+	juice.reset_all()
+	for i in range(4):
+		juice.spawn_damage_popup(300 + i, Vector2(600.0 + float(i) * 32.0, 300.0), 20 + i * 10, Color("#FFB366"), false, false)
+	var overlap_hits := 0
+	for i in range(juice._popups.size()):
+		var ri := juice._estimate_popup_rect(Vector2(juice._popups[i]["pos"]), String(juice._popups[i]["text"]), float(juice._popups[i]["scale"]))
+		for j in range(i + 1, juice._popups.size()):
+			var rj := juice._estimate_popup_rect(Vector2(juice._popups[j]["pos"]), String(juice._popups[j]["text"]), float(juice._popups[j]["scale"]))
+			if ri.intersects(rj):
+				overlap_hits += 1
+	_assert(juice._popups.size() == 4 and overlap_hits == 0, "9B: 4 nearby sibling damage popups separate with zero rect overlap (overlaps=%d)" % overlap_hits)
+	_safe_remove_and_free(juice)
+
+	# 9C: Hit-flash intensity strictly capped (<= 0.46 std, <= 0.58 crit/OC) and decays cleanly to 0.0
+	var sim := SimEngine.new()
+	sim.init_with_data(data, 9090)
+	sim.wave_index = 5
+	sim._spawn_enemy("anchor_brute")
+	var boss_id := int(sim.enemies.back()["id"])
+	sim._spawn_enemy("crawler")
+	var crawler_id := int(sim.enemies.back()["id"])
+
+	var dio := BoardDiorama.new()
+	dio.sim = sim
+	root.add_child(dio)
+	await _wait_frames(1)
+
+	dio.notify_enemy_hit(boss_id, Vector2(1.0, 0.0), true, "PYRO")
+	dio.notify_enemy_hit(crawler_id, Vector2(-1.0, 0.0), false, "VOLT")
+	dio.tick_visuals(0.0)
+	var bn := dio._voxel_nodes.get("enemy_%d" % boss_id) as VoxelStackNode
+	var cn := dio._voxel_nodes.get("enemy_%d" % crawler_id) as VoxelStackNode
+	_assert(
+		bn != null and cn != null
+		and bn._c_flash > 0.0 and bn._c_flash <= 0.58
+		and cn._c_flash > 0.0 and cn._c_flash <= 0.46
+		and not bn._c_flash_col.is_equal_approx(cn._c_flash_col),
+		"9C: Hit-flash capped & element-tinted (boss=%.2f<=0.58, crawler=%.2f<=0.46)" % [bn._c_flash if bn != null else -1.0, cn._c_flash if cn != null else -1.0]
+	)
+	for _s in range(5):
+		dio.tick_visuals(0.02)
+	_assert(
+		bn != null and cn != null
+		and is_equal_approx(bn._c_flash, 0.0) and is_equal_approx(cn._c_flash, 0.0)
+		and dio._enemy_hit_flashes.is_empty(),
+		"9C: Hit-flash decays cleanly to 0.0 after 0.10s (>0.07s decay)"
+	)
+
+	# 9D: Translucent death ghost alpha capped <= 0.62 & concurrent white tile bursts capped
+	dio.notify_enemy_death(crawler_id, 2.0, 2.0, Color.WHITE, false)
+	dio.tick_visuals(0.0)
+	var gn := dio._voxel_nodes.get("death_ghost_0") as VoxelStackNode
+	_assert(gn != null and gn._c_opacity > 0.0 and gn._c_opacity <= 0.62, "9D: Death ghost opacity capped <= 0.62 (got %.2f)" % (gn._c_opacity if gn != null else -1.0))
+
+	dio._phys_particles.clear()
+	dio._tile_burst_counts.clear()
+	for _b in range(6):
+		dio.spawn_physical_burst(Vector2(200.0, 100.0), 2.0, Color.WHITE, 4, 20.0, 20.0, 2, 0.4)
+	_assert(dio._phys_particles.size() == 4 * BoardDiorama.MAX_BURSTS_PER_TILE_WINDOW, "9D: Concurrent white tile bursts capped to %d (particles=%d)" % [BoardDiorama.MAX_BURSTS_PER_TILE_WINDOW, dio._phys_particles.size()])
+
+	# 9E: VoxelStackNode clamps rogue hit_flash > 0.58 defensively
+	if bn != null:
+		bn.update_state(Vector2.ZERO, 0, 0.0, 1.0, Vector2.ZERO, 0.0, 0.0, 0.0, 0.0, 1.0)
+		_assert(bn._c_flash <= 0.58, "9E: VoxelStackNode defensively clamps hit_flash 1.0 -> %.2f (<= 0.58)" % bn._c_flash)
+
+	_safe_remove_and_free(dio)

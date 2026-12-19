@@ -32,28 +32,61 @@ const REDUCED_FLASH_ALPHA_CAP: float = 0.35
 const DANGER_DECAY_RATE: float = 1.6
 
 const OVERCLOCK_STREAK_WINDOW_SEC: float = 12.0
-const OVERCLOCK_BANNER_Y: float = 128.0
+const OVERCLOCK_BANNER_Y: float = 120.0
 const ZOOM_PUNCH_LARGE: float = 0.032
 const ZOOM_OFFSET_MAX: float = 0.048
 const ZOOM_DECAY_RATE: float = 11.0
 const ZOOM_SNAP_EPS: float = 0.0004
 
 const MAX_POPUPS: int = 70
-const MAX_DAMAGE_POPUPS: int = 10
-const DAMAGE_COALESCE_WINDOW_SEC: float = 0.24
+const MAX_DAMAGE_POPUPS: int = 8
+const DAMAGE_COALESCE_WINDOW_SEC: float = 0.22
+const DAMAGE_COALESCE_RADIUS_PX: float = 28.0
+const DAMAGE_COALESCE_LIFE_REFRESH_SEC: float = 0.18
+const DAMAGE_COALESCE_MAX_LIFE_SEC: float = 1.10
+const DAMAGE_PUNCH_DURATION_SEC: float = 0.14
+const PARTICLE_ALPHA_CAP: float = 0.62
 const MAX_PARTICLES: int = 260
 const POPUP_BASE_FONT_SIZE: float = 15.0
 const POPUP_RING_ASPECT: float = 0.52
-const POPUP_FAN_RADIUS_PX: float = 26.0
-const POPUP_FAN_STEP_X: float = 18.0
-const POPUP_FAN_STEP_Y: float = 8.0
-const POPUP_FAN_MAX_ATTEMPTS: int = 12
+const POPUP_MIN_SEP_X: float = 38.0
+const POPUP_MIN_SEP_Y: float = 22.0
+const PLAYFIELD_MIN_Y: float = 92.0
+const PLAYFIELD_DOCK_RESERVE_H: float = 180.0
+const POPUP_FAN_MAX_ATTEMPTS: int = 24
 const CALLOUT_MIN_X: float = 260.0
 const CALLOUT_MAX_X: float = 1020.0
-const CALLOUT_MIN_Y: float = 128.0
-const CALLOUT_MAX_Y: float = 320.0
+const CALLOUT_MIN_Y: float = 116.0
+const CALLOUT_MAX_Y: float = 340.0
 const CALLOUT_MIN_SPACING_Y: float = 34.0
 const CALLOUT_X_WINDOW: float = 460.0
+
+const POPUP_STAGGER_OFFSETS: Array[Vector2] = [
+	Vector2(0.0, 0.0),
+	Vector2(0.0, -24.0),
+	Vector2(40.0, 0.0),
+	Vector2(-40.0, 0.0),
+	Vector2(40.0, -24.0),
+	Vector2(-40.0, -24.0),
+	Vector2(0.0, -48.0),
+	Vector2(80.0, 0.0),
+	Vector2(-80.0, 0.0),
+	Vector2(0.0, 24.0),
+	Vector2(40.0, 24.0),
+	Vector2(-40.0, 24.0),
+	Vector2(80.0, -24.0),
+	Vector2(-80.0, -24.0),
+	Vector2(80.0, 24.0),
+	Vector2(-80.0, 24.0),
+	Vector2(0.0, -72.0),
+	Vector2(40.0, -48.0),
+	Vector2(-40.0, -48.0),
+	Vector2(120.0, 0.0),
+	Vector2(-120.0, 0.0),
+	Vector2(0.0, 48.0),
+	Vector2(80.0, -48.0),
+	Vector2(-80.0, -48.0),
+]
 
 const REST_SCALE_META: StringName = &"_juice_rest_scale"
 const POP_TWEEN_META: StringName = &"_juice_pop_tween"
@@ -98,6 +131,8 @@ var hit_stop_remaining: float = 0.0
 var slowmo_vignette: float = 0.0
 var danger_vignette: float = 0.0
 
+var exclusion_rects: Array[Rect2] = []
+var callout_ceiling_y: float = PLAYFIELD_MIN_Y
 var _popups: Array[Dictionary] = []
 var _particles: Array[Dictionary] = []
 var _rings: Array[Dictionary] = []
@@ -318,7 +353,7 @@ func record_overclock_streak(pos: Vector2, mult: float) -> void:
 	else:
 		label = String(loc_node.tf("call_overclock_mult", [mult])) if loc_node != null else ("OVERCLOCK ×%.1f!" % mult)
 	var col := ShiftwardTheme.COL_BRASS if reduce_flashing else ShiftwardTheme.COL_AMBER_LIGHT
-	spawn_big_callout(Vector2(pos.x, OVERCLOCK_BANNER_Y), label, col, 1.45, 36.0, 1.35, true)
+	spawn_big_callout(Vector2(pos.x, OVERCLOCK_BANNER_Y), label, col, 1.38, 6.0, 1.35, true)
 
 
 func spawn_big_callout(
@@ -332,12 +367,22 @@ func spawn_big_callout(
 ) -> void:
 	while _popups.size() >= MAX_POPUPS:
 		_popups.pop_front()
+	var font_sz := maxi(1, int(round(POPUP_BASE_FONT_SIZE * scale_val)))
+	var est_h := float(font_sz) * 1.15
+	var min_y := maxf(CALLOUT_MIN_Y, callout_ceiling_y + est_h)
 	var target_x := clampf(pos.x, CALLOUT_MIN_X, CALLOUT_MAX_X)
-	var base_y := clampf(pos.y, CALLOUT_MIN_Y, CALLOUT_MAX_Y)
+	var base_y := clampf(pos.y, min_y, CALLOUT_MAX_Y)
 	var chosen_y := base_y
 	for offset_y in CALLOUT_Y_OFFSETS:
-		var cand_y := clampf(base_y + offset_y, CALLOUT_MIN_Y, CALLOUT_MAX_Y)
+		var cand_y := clampf(base_y + offset_y, min_y, CALLOUT_MAX_Y)
+		var cand_rect := _estimate_popup_rect(Vector2(target_x, cand_y), text, scale_val)
 		var collides := false
+		for ex_r in exclusion_rects:
+			if ex_r.has_area() and cand_rect.intersects(ex_r.grow(4.0)):
+				collides = true
+				break
+		if collides:
+			continue
 		for popup in _popups:
 			if not bool(popup.get("is_big", false)) and float(popup.get("scale", 1.0)) < 1.15:
 				continue
@@ -352,12 +397,14 @@ func spawn_big_callout(
 		if not collides:
 			chosen_y = cand_y
 			break
+	var safe_rise := maxf(0.0, minf(rise, chosen_y - min_y))
 	_popups.append({
 		"pos": Vector2(target_x, chosen_y),
+		"anchor_pos": Vector2(target_x, chosen_y),
 		"text": text,
 		"color": color,
 		"scale": scale_val,
-		"rise": rise,
+		"rise": safe_rise,
 		"age": 0.0,
 		"life": life,
 		"pop_back": pop_back,
@@ -383,6 +430,93 @@ func reset_all() -> void:
 		queue_redraw()
 
 
+func _estimate_popup_rect(baseline_center: Vector2, text: String, scale_val: float) -> Rect2:
+	var font_sz := maxi(1, int(round(POPUP_BASE_FONT_SIZE * scale_val)))
+	var sz := Vector2(float(text.length() * font_sz) * 0.62, float(font_sz) * 1.15)
+	if _font != null:
+		sz = _font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_sz)
+	var h := maxf(sz.y, float(font_sz) * 1.12)
+	return Rect2(baseline_center.x - sz.x * 0.5 - 3.0, baseline_center.y - h + 2.0, sz.x + 6.0, h + 3.0)
+
+
+func _get_playfield_vp_size() -> Vector2:
+	if is_inside_tree():
+		var vp := get_viewport_rect().size
+		if vp.x > 100.0 and vp.y > 100.0:
+			return vp
+	return Vector2(1280.0, 720.0)
+
+
+func _find_non_overlapping_popup_pos(
+	desired_pos: Vector2,
+	text: String,
+	scale_val: float,
+	rise: float,
+	avoid_rects: Array[Rect2],
+	allow_near_dock: bool
+) -> Vector2:
+	var vp := _get_playfield_vp_size()
+	var est_r := _estimate_popup_rect(desired_pos, text, scale_val)
+	var min_x := maxf(20.0, est_r.size.x * 0.5 + 8.0)
+	var max_x := maxf(min_x, vp.x - est_r.size.x * 0.5 - 8.0)
+	var min_y := PLAYFIELD_MIN_Y + est_r.size.y
+	var max_y := (vp.y - 24.0) if allow_near_dock else maxf(min_y + 10.0, vp.y - PLAYFIELD_DOCK_RESERVE_H)
+	var clamped_base := Vector2(clampf(desired_pos.x, min_x, max_x), clampf(desired_pos.y, min_y, max_y))
+
+	var best_pos := clamped_base
+	var best_penalty := INF
+	for off in POPUP_STAGGER_OFFSETS:
+		var cand := Vector2(
+			clampf(clamped_base.x + off.x, min_x, max_x),
+			clampf(clamped_base.y + off.y, min_y, max_y)
+		)
+		var cand_rect := _estimate_popup_rect(cand, text, scale_val)
+		var cand_top_rect := _estimate_popup_rect(cand + Vector2(0.0, -rise), text, scale_val)
+		var penalty := 0.0
+		for ex_r in avoid_rects:
+			if not ex_r.has_area():
+				continue
+			var g_ex := ex_r.grow(3.0)
+			var ov_a := cand_rect.intersection(g_ex)
+			if ov_a.has_area():
+				penalty += ov_a.size.x * ov_a.size.y * 10.0 + 1000.0
+			var ov_b := cand_top_rect.intersection(g_ex)
+			if ov_b.has_area():
+				penalty += ov_b.size.x * ov_b.size.y * 4.0 + 400.0
+		for existing in _popups:
+			if bool(existing.get("is_big", false)):
+				continue
+			var ep: Vector2 = existing["pos"]
+			var e_prog := clampf(float(existing["age"]) / maxf(0.01, float(existing["life"])), 0.0, 1.0)
+			var e_cur := ep + Vector2(0.0, -float(existing["rise"]) * (1.0 - pow(1.0 - e_prog, 2.5)))
+			var e_rect := _estimate_popup_rect(ep, String(existing["text"]), float(existing["scale"]))
+			var e_cur_rect := _estimate_popup_rect(e_cur, String(existing["text"]), float(existing["scale"]))
+			if cand_rect.intersects(e_rect.grow(2.0)):
+				var ov_s := cand_rect.intersection(e_rect.grow(2.0))
+				penalty += ov_s.size.x * ov_s.size.y * 2.0 + 250.0
+			if cand_rect.intersects(e_cur_rect.grow(2.0)):
+				var ov_c := cand_rect.intersection(e_cur_rect.grow(2.0))
+				penalty += ov_c.size.x * ov_c.size.y * 2.0 + 250.0
+			if absf(cand.y - ep.y) < POPUP_MIN_SEP_Y and absf(cand.x - ep.x) < POPUP_MIN_SEP_X:
+				penalty += 220.0
+		if penalty == 0.0:
+			return cand
+		if penalty < best_penalty:
+			best_penalty = penalty
+			best_pos = cand
+	return best_pos
+
+
+func _collect_avoid_rects(extra_rect: Rect2 = Rect2()) -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	if extra_rect.has_area():
+		rects.append(extra_rect)
+	for er in exclusion_rects:
+		if er.has_area():
+			rects.append(er)
+	return rects
+
+
 func spawn_popup(
 	pos: Vector2,
 	text: String,
@@ -390,29 +524,18 @@ func spawn_popup(
 	scale_val: float = 1.0,
 	rise: float = 34.0,
 	life: float = 0.85,
-	pop_back: bool = false
+	pop_back: bool = false,
+	allow_near_dock: bool = false
 ) -> void:
 	while _popups.size() >= MAX_POPUPS:
 		_popups.pop_front()
-	var lane_x: float = POPUP_LANES[_popup_lane_idx % POPUP_LANES.size()]
+	var lane_x: float = POPUP_LANES[_popup_lane_idx % POPUP_LANES.size()] * 0.45
 	_popup_lane_idx = (_popup_lane_idx + 1) % POPUP_LANES.size()
-	var spawn_pos := pos + Vector2(lane_x, randf_range(-5.0, 3.0))
-	var base_pos := spawn_pos
-	for attempt in range(POPUP_FAN_MAX_ATTEMPTS):
-		var crowded := false
-		for existing in _popups:
-			if bool(existing.get("is_big", false)):
-				continue
-			if Vector2(existing["pos"]).distance_to(spawn_pos) < POPUP_FAN_RADIUS_PX:
-				crowded = true
-				break
-		if not crowded:
-			break
-		var sign_dir := -1.0 if (attempt % 2 == 1) else 1.0
-		var ring := 1.0 + floorf(float(attempt) * 0.5)
-		spawn_pos = base_pos + Vector2(sign_dir * POPUP_FAN_STEP_X * ring, -POPUP_FAN_STEP_Y * ring)
+	var avoid_rects := _collect_avoid_rects()
+	var spawn_pos := _find_non_overlapping_popup_pos(pos + Vector2(lane_x, 0.0), text, scale_val, rise, avoid_rects, allow_near_dock)
 	_popups.append({
 		"pos": spawn_pos,
+		"anchor_pos": pos,
 		"text": text,
 		"color": color,
 		"scale": scale_val,
@@ -421,6 +544,7 @@ func spawn_popup(
 		"life": life,
 		"pop_back": pop_back,
 		"is_big": false,
+		"allow_near_dock": allow_near_dock,
 	})
 
 
@@ -436,12 +560,17 @@ func spawn_damage_popup(
 ) -> void:
 	if dmg <= 0:
 		return
-	# Coalesce rapid combat hits in the same half-tile bucket within DAMAGE_COALESCE_WINDOW_SEC
+	# Coalesce rapid combat hits for the same target/key OR within 28px screen radius within 0.22s!
 	for i in range(_popups.size() - 1, -1, -1):
 		var existing: Dictionary = _popups[i]
 		if not bool(existing.get("is_dmg", false)):
 			continue
-		if int(existing.get("dmg_key", -1)) == bucket_key and float(existing["age"]) < DAMAGE_COALESCE_WINDOW_SEC:
+		var c_age := float(existing.get("coalesce_age", existing["age"]))
+		if c_age > DAMAGE_COALESCE_WINDOW_SEC:
+			continue
+		var same_key := (bucket_key >= 0 and int(existing.get("dmg_key", -1)) == bucket_key)
+		var near_anchor := Vector2(existing.get("anchor_pos", existing["pos"])).distance_to(pos) <= DAMAGE_COALESCE_RADIUS_PX
+		if same_key or near_anchor:
 			var total := int(existing.get("dmg_total", 0)) + dmg
 			var merged_crit := bool(existing.get("is_crit", false)) or is_crit
 			var merged_oc := bool(existing.get("is_oc", false)) or is_overclock
@@ -456,7 +585,10 @@ func spawn_damage_popup(
 			elif merged_oc:
 				existing["color"] = ShiftwardTheme.COL_AMBER_LIGHT
 				existing["scale"] = 1.02
-			existing["age"] = minf(float(existing["age"]), 0.06)
+			var cur_age := float(existing["age"])
+			existing["life"] = minf(DAMAGE_COALESCE_MAX_LIFE_SEC, minf(cur_age + 0.72, float(existing["life"]) + DAMAGE_COALESCE_LIFE_REFRESH_SEC))
+			existing["coalesce_age"] = 0.0
+			existing["punch_age"] = 0.0
 			return
 
 	# Cap simultaneous active combat damage popups without disturbing callouts or status toasts
@@ -479,38 +611,23 @@ func spawn_damage_popup(
 	while _popups.size() >= MAX_POPUPS:
 		_popups.pop_front()
 
-	var lane_x: float = POPUP_LANES[_popup_lane_idx % POPUP_LANES.size()]
-	_popup_lane_idx = (_popup_lane_idx + 1) % POPUP_LANES.size()
-	var spawn_pos := pos + Vector2(lane_x, randf_range(-4.0, 4.0))
-	if avoid_rect.has_area() and avoid_rect.has_point(spawn_pos):
-		spawn_pos = Vector2(maxf(spawn_pos.x, avoid_rect.end.x + 14.0), maxf(spawn_pos.y, avoid_rect.end.y + 8.0))
-	var base_pos := spawn_pos
-	for attempt in range(POPUP_FAN_MAX_ATTEMPTS):
-		var crowded := false
-		for existing in _popups:
-			if bool(existing.get("is_big", false)):
-				continue
-			if Vector2(existing["pos"]).distance_to(spawn_pos) < POPUP_FAN_RADIUS_PX:
-				crowded = true
-				break
-		if not crowded and (not avoid_rect.has_area() or not avoid_rect.has_point(spawn_pos)):
-			break
-		var sign_dir := -1.0 if (attempt % 2 == 1) else 1.0
-		var ring := 1.0 + floorf(float(attempt) * 0.5)
-		spawn_pos = base_pos + Vector2(sign_dir * POPUP_FAN_STEP_X * ring, -POPUP_FAN_STEP_Y * ring)
-		if avoid_rect.has_area() and avoid_rect.has_point(spawn_pos):
-			spawn_pos.y = avoid_rect.end.y + 10.0 + ring * 6.0
-
-	var scale_val := 1.14 if is_crit else (1.02 if is_overclock else 0.82)
-	var rise_val := 28.0 if (is_crit or is_overclock) else 22.0
+	var scale_val := 1.14 if is_crit else (1.02 if is_overclock else 0.84)
+	var rise_val := 24.0 if (is_crit or is_overclock) else 18.0
 	var life_val := 0.62 if is_crit else (0.54 if is_overclock else 0.48)
+	var label_txt := "%d!" % dmg if (is_crit or is_overclock) else str(dmg)
+	var avoid_rects := _collect_avoid_rects(avoid_rect)
+	var spawn_pos := _find_non_overlapping_popup_pos(pos, label_txt, scale_val, rise_val, avoid_rects, false)
+
 	_popups.append({
 		"pos": spawn_pos,
-		"text": "%d!" % dmg if (is_crit or is_overclock) else str(dmg),
+		"anchor_pos": pos,
+		"text": label_txt,
 		"color": color,
 		"scale": scale_val,
 		"rise": rise_val,
 		"age": 0.0,
+		"coalesce_age": 0.0,
+		"punch_age": 0.0,
 		"life": life_val,
 		"pop_back": pop_back,
 		"is_big": false,
@@ -519,6 +636,7 @@ func spawn_damage_popup(
 		"dmg_total": dmg,
 		"is_crit": is_crit,
 		"is_oc": is_overclock,
+		"allow_near_dock": false,
 	})
 
 
@@ -617,6 +735,10 @@ func _step_realtime(dt: float, now_usec: int) -> void:
 	for i in range(_popups.size() - 1, -1, -1):
 		var popup: Dictionary = _popups[i]
 		popup["age"] = float(popup["age"]) + dt
+		if popup.has("coalesce_age"):
+			popup["coalesce_age"] = float(popup["coalesce_age"]) + dt
+		if popup.has("punch_age"):
+			popup["punch_age"] = float(popup["punch_age"]) + dt
 		if float(popup["age"]) >= float(popup["life"]):
 			_popups.remove_at(i)
 
@@ -662,7 +784,8 @@ func _draw() -> void:
 	for particle in _particles:
 		var progress := clampf(float(particle["age"]) / maxf(0.01, float(particle["life"])), 0.0, 1.0)
 		var col: Color = particle["color"]
-		col.a = 1.0 - progress * progress
+		var alpha_cap := REDUCED_FLASH_ALPHA_CAP if reduce_flashing else PARTICLE_ALPHA_CAP
+		col.a = (1.0 - progress * progress) * alpha_cap
 		var half_size := float(particle["size"]) * (1.0 - progress * 0.5)
 		var pos: Vector2 = particle["pos"]
 		if bool(particle["diamond"]):
@@ -683,13 +806,21 @@ func _draw() -> void:
 		var ease_out := 1.0 - pow(1.0 - progress, 2.5)
 		var pos: Vector2 = Vector2(popup["pos"]) + Vector2(0.0, -float(popup["rise"]) * ease_out)
 		var pop_scale := 1.18 - 0.18 * minf(1.0, progress * 4.0)
-		if bool(popup.get("pop_back", false)):
+		if bool(popup.get("is_dmg", false)):
+			var p_age := float(popup.get("punch_age", 0.0))
+			var punch_u := clampf(p_age / DAMAGE_PUNCH_DURATION_SEC, 0.0, 1.0)
+			pop_scale = lerpf(1.18, 1.0, punch_u)
+		elif bool(popup.get("pop_back", false)):
 			var pop_progress := clampf(float(popup["age"]) / 0.22, 0.0, 1.0)
 			var c1 := 1.70158
 			var c3 := c1 + 1.0
 			var inv := pop_progress - 1.0
 			pop_scale = maxf(0.4, 1.0 + c3 * inv * inv * inv + c1 * inv * inv)
 		var font_size := maxi(1, int(round(POPUP_BASE_FONT_SIZE * float(popup["scale"]) * pop_scale)))
+		if bool(popup.get("is_big", false)):
+			pos.y = maxf(pos.y, callout_ceiling_y + float(font_size) * 1.05)
+		elif not bool(popup.get("allow_near_dock", false)):
+			pos.y = maxf(pos.y, PLAYFIELD_MIN_Y + float(font_size) * 1.05)
 		var text := String(popup["text"])
 		var col: Color = popup["color"]
 		var alpha := 1.0 if progress < 0.65 else clampf((1.0 - progress) / 0.35, 0.0, 1.0)

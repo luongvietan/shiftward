@@ -30,11 +30,12 @@ uniform vec2 wind_bend = vec2(0.0, 0.0);
 
 // World lighting & gameplay FX states
 uniform float cloud_dim = 0.0;               // 0 = sunlit, 1 = inside stepped cloud shadow
-uniform float hit_flash = 0.0;               // 1 = crisp warm white-gold hit flash
+uniform float hit_flash = 0.0;               // 0..0.58 readable rim/tinted hit flash
 uniform float overclock_glow = 0.0;          // 1 = golden Faultline Overclock rim aura
 uniform float freeze_tint = 0.0;             // 1 = Cryo frost chill
 uniform float firelight_m = 0.0;             // Nearby firelight irradiance (V = m/(1+0.68m))
-uniform vec3 hit_flash_color : source_color = vec3(1.0, 0.95, 0.82);
+uniform float opacity = 1.0;                 // 0..1 translucent death ghosts (<= 0.62)
+uniform vec3 hit_flash_color : source_color = vec3(0.96, 0.76, 0.42);
 
 void fragment() {
 	vec2 qpx = floor(UV * quad_size) + vec2(0.5);
@@ -109,13 +110,21 @@ void fragment() {
 	float ndoth = max(0.0, dot(n_rot, half_v));
 	float ndotv = max(0.0, dot(n_rot, view_dir));
 
-	// Subtle vertical slice-edge contrast during 2.15x X-Ray expansion so every floating layer pops!
-	float slice_pop = (z_stretch > 1.35 && (hit_z % 2 == 0)) ? 1.06 : 1.0;
+	// Stepped depth darkening & alternating slice contrast in X-Ray mode (>1.2x) so stacked
+	// units and Vanguards stay crisp and separated instead of smearing white!
+	float h_norm = clamp(float(hit_z) / max(1.0, fsz - 1.0), 0.0, 1.0);
+	float slice_pop = 1.0;
+	if (z_stretch > 1.2) {
+		float depth_grad = mix(0.76, 0.98, h_norm);
+		float stripe = (hit_z % 2 == 0) ? 0.80 : 0.98;
+		slice_pop = depth_grad * stripe;
+	}
 
 	vec3 final_col;
 	if (hit_mat < 0.36) {
-		// Material 64 (0.25): Self-Lit Emissive Core — bypasses dark shadow!
-		final_col = hit_rgb * 1.18;
+		// Material 64 (0.25): Self-Lit Emissive Core — bypasses dark shadow without blowing out white!
+		float emissive_gain = z_stretch > 1.2 ? 0.96 : 1.08;
+		final_col = hit_rgb * emissive_gain * (z_stretch > 1.2 ? mix(0.84, 1.0, h_norm) : 1.0);
 	} else {
 		vec3 amb = mix(vec3(0.42, 0.47, 0.58), vec3(0.32, 0.38, 0.50), cloud_dim);
 		vec3 sun_col = mix(vec3(0.84, 0.79, 0.68), vec3(0.28, 0.32, 0.42), cloud_dim);
@@ -149,12 +158,19 @@ void fragment() {
 		final_col = mix(final_col, vec3(0.56, 0.86, 1.0), freeze_tint * 0.45);
 	}
 	if (overclock_glow > 0.01) {
-		float rim_f = pow(max(0.0, 1.0 - ndotv), 1.8);
-		final_col += vec3(1.0, 0.78, 0.24) * (0.11 + rim_f * 0.50) * overclock_glow;
+		float rim_f = pow(max(0.0, 1.0 - ndotv), 2.0);
+		final_col += vec3(0.98, 0.72, 0.20) * (0.05 + rim_f * 0.28) * overclock_glow;
 	}
 	if (hit_flash > 0.01) {
-		final_col = mix(final_col, hit_flash_color, hit_flash * 0.88);
+		// Readable rim/tinted hit-flash: cap intensity <= 0.58 and modulate interior mix by lit
+		// luminance so underlying 3D normal shading & enemy silhouettes stay crisp (zero white blob).
+		float f_cap = clamp(hit_flash, 0.0, 0.58);
+		float rim_f = pow(max(0.0, 1.0 - ndotv), 1.65);
+		float luma = dot(final_col, vec3(0.299, 0.587, 0.114));
+		vec3 shaded_tint = hit_flash_color * mix(0.55, 1.10, clamp(luma * 1.15, 0.0, 1.0));
+		final_col = mix(final_col, shaded_tint, f_cap * 0.52);
+		final_col += hit_flash_color * rim_f * f_cap * 0.44;
 	}
 
-	COLOR = vec4(clamp(final_col, 0.0, 1.0), 1.0);
+	COLOR = vec4(clamp(final_col, 0.0, 1.0), clamp(opacity, 0.0, 1.0));
 }
