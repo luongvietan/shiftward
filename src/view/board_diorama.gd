@@ -69,9 +69,12 @@ const MUZZLE_FLASH_DURATION: float = 0.09
 const SHIFT_ANIM_DURATION: float = 0.26
 const SHIFT_PHASE_ANTICIPATION: float = 0.05
 const SHIFT_PHASE_GLIDE_END: float = 0.22
-const TOWER_DROP_DURATION: float = 0.28
-const TOWER_DROP_FALL_END: float = 0.10
-const TOWER_DROP_SQUASH_END: float = 0.14
+const TOWER_DROP_DURATION: float = 0.24
+const TOWER_DROP_FALL_END: float = 0.08
+const TOWER_DROP_SQUASH_END: float = 0.13
+const TOWER_DROP_REBOUND_END: float = 0.19
+const MAX_ELEMENT_VFX: int = 36
+const MAX_SHATTER_SHARDS: int = 48
 const MAX_ENEMY_DEATH_GHOSTS: int = 16
 const SAKURA_PROP_COUNT: int = 7
 const HIT_FLASH_COL_NORMAL := Color(0.96, 0.76, 0.42)
@@ -209,6 +212,9 @@ var _fire_lights: Array[Dictionary] = []   # {pos, radius, intensity, age, life}
 var _petals: Array[Dictionary] = []        # Airborne cherry blossom petals (cloud-shadow reactive!)
 var _phys_particles: Array[Dictionary] = [] # Dust puffs, basalt debris, grass clippings, pyro sparks!
 var _water_rings: Array[Dictionary] = []   # Extra crisp expanding pixel shockwaves
+var _element_vfx: Array[Dictionary] = []   # Pooled 6-element attack VFX signatures (capped MAX_ELEMENT_VFX)
+var _shatter_shards: Array[Dictionary] = [] # Pooled 2.5D enemy death voxel shards (capped MAX_SHATTER_SHARDS)
+var _vfx_seed_seq: int = 1
 
 # Scene Child Layers inside 426x240 SubViewport
 var _meadow_node: _MeadowQuadNode
@@ -424,24 +430,30 @@ func _get_enemy_shift_offset(enemy: Dictionary) -> Vector2:
 
 func _sample_tower_drop(anim: Dictionary) -> Dictionary:
 	var elapsed := float(anim.get("elapsed", 0.0))
-	var is_path := String(anim.get("slot", "HIGH")) == "PATH"
-	var squash_peak := Vector2(1.22, 0.80) if is_path else Vector2(1.26, 0.76)
+	var squash_peak := Vector2(1.18, 0.82)
+	var rebound_peak := Vector2(0.95, 1.06)
 	if elapsed < TOWER_DROP_FALL_END:
 		var u := clampf(elapsed / TOWER_DROP_FALL_END, 0.0, 1.0)
 		return {
-			"drop_y": 16.0 * (1.0 - u * u),
-			"scale": Vector2(0.86, 1.18).lerp(Vector2.ONE, u * 0.35),
+			"drop_y": 14.0 * (1.0 - u * u),
+			"scale": Vector2(0.90, 1.14).lerp(Vector2.ONE, u * 0.5),
 		}
 	if elapsed < TOWER_DROP_SQUASH_END:
 		var u := clampf((elapsed - TOWER_DROP_FALL_END) / (TOWER_DROP_SQUASH_END - TOWER_DROP_FALL_END), 0.0, 1.0)
 		return {
 			"drop_y": 0.0,
-			"scale": Vector2.ONE.lerp(squash_peak, 0.72 + 0.28 * sin(u * PI * 0.5)),
+			"scale": Vector2.ONE.lerp(squash_peak, sin(u * PI * 0.5)),
 		}
-	var u := clampf((elapsed - TOWER_DROP_SQUASH_END) / (TOWER_DROP_DURATION - TOWER_DROP_SQUASH_END), 0.0, 1.0)
+	if elapsed < TOWER_DROP_REBOUND_END:
+		var u := clampf((elapsed - TOWER_DROP_SQUASH_END) / (TOWER_DROP_REBOUND_END - TOWER_DROP_SQUASH_END), 0.0, 1.0)
+		return {
+			"drop_y": 0.0,
+			"scale": squash_peak.lerp(rebound_peak, 1.0 - pow(1.0 - u, 2.0)),
+		}
+	var u := clampf((elapsed - TOWER_DROP_REBOUND_END) / maxf(0.01, TOWER_DROP_DURATION - TOWER_DROP_REBOUND_END), 0.0, 1.0)
 	return {
 		"drop_y": 0.0,
-		"scale": squash_peak.lerp(Vector2.ONE, _ease_out_back(u)),
+		"scale": rebound_peak.lerp(Vector2.ONE, 1.0 - pow(1.0 - u, 2.0)),
 	}
 
 
@@ -699,6 +711,125 @@ func notify_shift_executed(remap: Dictionary, is_pivot: bool = false) -> void:
 	_shift_anim_timer = SHIFT_ANIM_DURATION if _shift_anim_active else 0.0
 
 
+func notify_slab_shift_vfx(moved_cells: Array, is_pivot: bool = false) -> void:
+	var spark_budget := 10 if is_pivot else 8
+	for cell_v in moved_cells:
+		var c_idx := int(cell_v)
+		if c_idx < 0 or c_idx >= Board6x6.CELL_COUNT:
+			continue
+		var cp := cell_center_iso(c_idx, false)
+		# Carved stone dust puffs (#8B8F9E -> #4A5060) drifting upward/outward along slab seam
+		for di in range(2):
+			if _phys_particles.size() > 210:
+				_phys_particles.pop_front()
+			var ang := randf() * TAU
+			var spd := randf_range(10.0, 26.0)
+			_phys_particles.append({
+				"x": cp.x + randf_range(-10.0, 10.0),
+				"y": cp.y + randf_range(-4.5, 4.5),
+				"z": randf_range(1.0, 3.0),
+				"vx": cos(ang) * spd,
+				"vy": sin(ang) * spd * 0.5,
+				"vz": randf_range(14.0, 26.0),
+				"color": Color("#8B8F9E"),
+				"fade_col": Color("#4A5060"),
+				"size": randf_range(2.5, 3.8),
+				"shape": 1,
+				"is_dust": true,
+				"age": 0.0,
+				"life": randf_range(0.42, 0.58),
+			})
+		# Warm golden tectonic friction sparks along the moving slab edge
+		var sp_cnt := mini(spark_budget, 2 if is_pivot else 1)
+		for _si in range(sp_cnt):
+			spark_budget -= 1
+			if _phys_particles.size() > 210:
+				_phys_particles.pop_front()
+			var edge_side := -1.0 if randf() < 0.5 else 1.0
+			var edge_p := cp + Vector2(edge_side * randf_range(6.0, 13.0), randf_range(-3.0, 4.0))
+			var sp_ang := randf() * TAU
+			var sp_spd := randf_range(24.0, 46.0)
+			_phys_particles.append({
+				"x": edge_p.x,
+				"y": edge_p.y,
+				"z": randf_range(1.5, 3.5),
+				"vx": cos(sp_ang) * sp_spd,
+				"vy": sin(sp_ang) * sp_spd * 0.5,
+				"vz": randf_range(22.0, 42.0),
+				"color": Color("#FFE28A") if (not reduce_flashing and randf() < 0.5) else Color("#F4C430"),
+				"size": 1.6,
+				"shape": 2,
+				"age": 0.0,
+				"life": randf_range(0.24, 0.38),
+			})
+
+
+func notify_enemy_shatter(fx: float, fy: float, col: Color, is_boss: bool = false) -> void:
+	var enemy_cell := Board6x6.to_idx(
+		clampi(int(floorf(fx)), 0, Board6x6.SIZE - 1),
+		clampi(int(floorf(fy)), 0, Board6x6.SIZE - 1)
+	)
+	var base_p := grid_to_iso(fx, fy, 1.0) + _get_cell_shift_offset(enemy_cell)
+	var count := 14 if is_boss else 6
+	for i in range(count):
+		while _shatter_shards.size() >= MAX_SHATTER_SHARDS:
+			_shatter_shards.pop_front()
+		var ang := (float(i) / float(count)) * TAU + randf_range(-0.35, 0.35)
+		var spd := randf_range(20.0, 56.0 if is_boss else 42.0)
+		var shade := col.lightened(randf_range(0.0, 0.25)) if (i % 3 == 0) else (col.darkened(randf_range(0.08, 0.28)) if (i % 3 == 1) else col)
+		_shatter_shards.append({
+			"x": base_p.x + randf_range(-3.0, 3.0),
+			"y": base_p.y + randf_range(-1.5, 1.5),
+			"z": randf_range(3.0, 9.0 if is_boss else 6.0),
+			"vx": cos(ang) * spd,
+			"vy": sin(ang) * spd * 0.52,
+			"vz": randf_range(26.0, 56.0 if is_boss else 42.0),
+			"bounced": false,
+			"color": shade,
+			"size": 2.0,
+			"age": 0.0,
+			"life": 0.55,
+		})
+
+
+func notify_element_attack_vfx(
+	tag: String,
+	from_fx: float,
+	from_fy: float,
+	to_fx: float,
+	to_fy: float,
+	chain_pts: Array = []
+) -> void:
+	var norm_tag := tag.to_upper()
+	var life := 0.28
+	match norm_tag:
+		"PYRO": life = 0.28
+		"VOLT": life = 0.24
+		"CORRODE": life = 0.26
+		"CRYO": life = 0.32
+		"KINETIC": life = 0.30
+		"AETHER": life = 0.34
+		_: life = 0.26
+	while _element_vfx.size() >= MAX_ELEMENT_VFX:
+		_element_vfx.pop_front()
+	_vfx_seed_seq = (_vfx_seed_seq + 1) % 100000
+	var copied_chains: Array[Vector2] = []
+	for cp in chain_pts:
+		if cp is Vector2:
+			copied_chains.append(cp as Vector2)
+	_element_vfx.append({
+		"tag": norm_tag,
+		"from_fx": from_fx,
+		"from_fy": from_fy,
+		"to_fx": to_fx,
+		"to_fy": to_fy,
+		"chain_pts": copied_chains,
+		"age": 0.0,
+		"life": life,
+		"seed": _vfx_seed_seq,
+	})
+
+
 func notify_tower_drop(tower_id: int, deploy_slot: String = "") -> void:
 	var slot := deploy_slot.to_upper()
 	if slot == "" and sim != null and sim.towers.has(tower_id):
@@ -919,6 +1050,8 @@ func reset_visuals() -> void:
 	_fire_lights.clear()
 	_water_rings.clear()
 	_phys_particles.clear()
+	_element_vfx.clear()
+	_shatter_shards.clear()
 	_shift_anim_timer = 0.0
 	_shift_anim_elapsed = 0.0
 	_shift_anim_active = false
@@ -1133,6 +1266,42 @@ func tick_visuals(dt: float) -> void:
 		if float(r["age"]) >= float(r["life"]):
 			_water_rings.remove_at(i)
 
+	for i in range(_element_vfx.size() - 1, -1, -1):
+		var fx: Dictionary = _element_vfx[i]
+		fx["age"] = float(fx["age"]) + dt
+		if float(fx["age"]) >= float(fx["life"]):
+			_element_vfx.remove_at(i)
+
+	for i in range(_shatter_shards.size() - 1, -1, -1):
+		var sh: Dictionary = _shatter_shards[i]
+		sh["age"] = float(sh["age"]) + dt
+		if float(sh["age"]) >= float(sh["life"]):
+			_shatter_shards.remove_at(i)
+			continue
+		var svx := float(sh["vx"])
+		var svy := float(sh["vy"])
+		var svz := float(sh["vz"]) - 165.0 * dt
+		var sx := float(sh["x"]) + svx * dt
+		var sy := float(sh["y"]) + svy * dt
+		var sz := float(sh["z"]) + svz * dt
+		if sz <= 0.0:
+			sz = 0.0
+			if not bool(sh["bounced"]):
+				sh["bounced"] = true
+				svz = absf(svz) * 0.42
+				svx *= 0.58
+				svy *= 0.58
+			else:
+				svz = 0.0
+				svx *= 0.72
+				svy *= 0.72
+		sh["x"] = sx
+		sh["y"] = sy
+		sh["z"] = sz
+		sh["vx"] = svx
+		sh["vy"] = svy
+		sh["vz"] = svz
+
 	for pt in _petals:
 		var px := float(pt["x"])
 		var py := float(pt["y"])
@@ -1160,13 +1329,14 @@ func tick_visuals(dt: float) -> void:
 		if float(p["age"]) >= float(p["life"]):
 			_phys_particles.remove_at(i)
 			continue
-		var vx := float(p["vx"])
-		var vy := float(p["vy"])
-		var vz := float(p["vz"]) - 92.0 * dt
+		var is_dust := bool(p.get("is_dust", false))
+		var vx := float(p["vx"]) * (pow(0.28, dt) if is_dust else 1.0)
+		var vy := float(p["vy"]) * (pow(0.28, dt) if is_dust else 1.0)
+		var vz := float(p["vz"]) + (14.0 * dt if is_dust else -92.0 * dt)
 		var x := float(p["x"]) + vx * dt
 		var y := float(p["y"]) + vy * dt
 		var z := float(p["z"]) + vz * dt
-		if z < 0.5:
+		if z < 0.5 and not is_dust:
 			z = 0.5
 			vz = absf(vz) * 0.35
 			vx *= 0.65
@@ -1382,14 +1552,18 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 
 		var vox_id := String(tower.get("voxel_id", "legend_" + def_id))
 		var use_legend_model := VoxelStackNode.has_model(vox_id)
+		var breathe_y := 0.0
+		if not reduce_flashing and not reduce_camera_motion and not _tower_drop_anims.has(tid):
+			breathe_y = sin(_time * 2.8 + float(tid) * 1.9) * 0.65
+		var hero_rim_tint := Color(String(tower.get("color", "#F4C430"))).lerp(Color("#F2D68F"), 0.45)
 		if use_legend_model:
 			var k_leg := "legend_%d" % int(tid)
 			var vl := _get_or_create_voxel(k_leg, vox_id)
 			var lunge_dir := Vector2(cos(cur_yaw + PI * 0.5), sin(cur_yaw + PI * 0.5) * _cur_iso_squash)
 			var lunge_off := lunge_dir * (recoil * (3.2 if is_path_vanguard else -1.8))
-			var leg_screen := pos + Vector2(0.0, -drop_y) + lunge_off
+			var leg_screen := pos + Vector2(0.0, -drop_y + breathe_y) + lunge_off
 			var z_base := 1.5 if not is_path_vanguard else 0.8
-			vl.update_state(leg_screen, phys_depth_z_index(pos.y, z_base), cur_yaw, t_stretch, Vector2.ZERO, cloud, fm, oc_val, 0.0, h_flash, squash, flash_col)
+			vl.update_state(leg_screen, phys_depth_z_index(pos.y, z_base), cur_yaw, t_stretch, Vector2.ZERO, cloud, fm, oc_val, 0.0, h_flash, squash, flash_col, 1.0, 1.0, hero_rim_tint)
 			active_keys[k_leg] = true
 		else:
 			# Fallback to legacy articulated elemental voxel tower when ply2d strip is unregistered
@@ -1402,14 +1576,14 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 				"CORRODE": fb_tid = "T01"
 			var k_base := "tower_%d_base" % int(tid)
 			var vb := _get_or_create_voxel(k_base, "tower_%s_base" % fb_tid)
-			var base_screen := pos + Vector2(0.0, -drop_y)
-			vb.update_state(base_screen, phys_depth_z_index(pos.y, 1.0), 0.785, t_stretch, Vector2.ZERO, cloud, fm, oc_val * 0.45, 0.0, h_flash, squash, flash_col)
+			var base_screen := pos + Vector2(0.0, -drop_y + breathe_y)
+			vb.update_state(base_screen, phys_depth_z_index(pos.y, 1.0), 0.785, t_stretch, Vector2.ZERO, cloud, fm, oc_val * 0.45, 0.0, h_flash, squash, flash_col, 1.0, 0.8, hero_rim_tint)
 			active_keys[k_base] = true
 			var k_tur := "tower_%d_turret" % int(tid)
 			var vt := _get_or_create_voxel(k_tur, "tower_%s_turret" % fb_tid)
 			var base_h := float(vb.slice_sz - 1)
 			var tur_screen := base_screen + Vector2(0.0, -base_h * t_stretch)
-			vt.update_state(tur_screen, phys_depth_z_index(pos.y, base_h + 1.0), cur_yaw + PI * 0.5, t_stretch, Vector2.ZERO, cloud, fm, oc_val, 0.0, h_flash, squash, flash_col)
+			vt.update_state(tur_screen, phys_depth_z_index(pos.y, base_h + 1.0), cur_yaw + PI * 0.5, t_stretch, Vector2.ZERO, cloud, fm, oc_val, 0.0, h_flash, squash, flash_col, 1.0, 1.0, hero_rim_tint)
 			active_keys[k_tur] = true
 
 	# 5. Voxel Enemies & Mini-Boss Anchor Brute (ride shifted slabs cleanly)
@@ -1552,10 +1726,26 @@ func _sync_physical_vfx_buckets() -> void:
 		var py := float(p["y"])
 		var pz := float(p["z"])
 		var col: Color = p["color"]
+		if p.has("fade_col"):
+			col = col.lerp(p["fade_col"] as Color, t)
 		col.a = (1.0 - t * t) * PARTICLE_MAX_ALPHA
 		var screen_p := Vector2(px, py - pz * 0.85)
 		var bz := int(round(float(phys_depth_z_index(py, pz)) / 20.0)) * 20
 		_push_vfx_bucket(bz, { "screen_pos": screen_p, "color": col, "size": float(p["size"]) * (1.0 - t * 0.35), "shape": int(p["shape"]) })
+
+	# 3. 2.5D Enemy Death Voxel Shatter Debris Shards (parabolic gravity + single stone bounce!)
+	for sh in _shatter_shards:
+		var st := clampf(float(sh["age"]) / maxf(0.01, float(sh["life"])), 0.0, 1.0)
+		var sx := float(sh["x"])
+		var sy := float(sh["y"])
+		var sz := float(sh["z"])
+		var sh_col: Color = sh["color"]
+		sh_col.a = clampf((1.0 - st) * 1.15, 0.0, 0.96)
+		if sz > 0.6:
+			var shad_bz := int(round(float(phys_depth_z_index(sy, 0.2)) / 20.0)) * 20
+			_push_vfx_bucket(shad_bz, { "screen_pos": Vector2(sx + 1.0, sy + 0.5), "color": Color(0.02, 0.03, 0.06, 0.42 * (1.0 - st)), "size": 2.0, "shape": 0 })
+		var sh_bz := int(round(float(phys_depth_z_index(sy, sz)) / 20.0)) * 20
+		_push_vfx_bucket(sh_bz, { "screen_pos": Vector2(sx, sy - sz * 0.85), "color": sh_col, "size": 2.0, "shape": 0 })
 
 	for bk_v in _vfx_bucket_nodes.values():
 		var bk := bk_v as _PhysicalVfxBucket
@@ -2146,10 +2336,21 @@ func _draw_live_enemy_path() -> void:
 
 
 func _draw_entity_ground_shadows_and_auras() -> void:
-	# Ground contact shadows under trees, towers, enemies & landmarks!
+	# Grounded 45° directional drop shadows (Thronefall benchmark) matching upper-left key light!
 	for prop in MEADOW_PROPS:
 		var pp: Vector2 = prop["pos"]
-		_draw_iso_shadow(pp + Vector2(1.0, 1.5), 6.0 if not bool(prop.get("is_windsock", false)) else 3.0, 3.0, 0.36)
+		if bool(prop.get("is_windsock", false)):
+			_draw_directional_drop_shadow(pp + Vector2(0.5, 1.0), 3.0, 1.6, 3.6, 1.8, 0.42)
+		else:
+			_draw_directional_drop_shadow(pp + Vector2(0.5, 1.5), 6.2, 3.1, 5.5, 2.8, 0.46)
+
+	# Landmark shadows (Anchor Keystone & floating Core Citadel)
+	var anc_idx := Board6x6.to_idx(Board6x6.ANCHOR_CELL.x, Board6x6.ANCHOR_CELL.y)
+	var anc_p := cell_center_iso(anc_idx, true)
+	_draw_directional_drop_shadow(anc_p + Vector2(0.0, 2.0), 9.0, 4.5, 4.5, 2.3, 0.56)
+	var core_idx := Board6x6.to_idx(Board6x6.GOAL_CELL.x, Board6x6.GOAL_CELL.y)
+	var core_p := cell_center_iso(core_idx, false)
+	_draw_directional_drop_shadow(core_p + Vector2(0.0, 1.5), 7.5, 3.8, 4.8, 2.4, 0.48)
 
 	for tid in sim.towers.keys():
 		var tower: Dictionary = sim.towers[tid]
@@ -2158,7 +2359,7 @@ func _draw_entity_ground_shadows_and_auras() -> void:
 		var pos := cell_center_iso(c_idx, not is_path_v) + _get_cell_shift_offset(c_idx)
 		var level := int(tower["level"])
 		var is_oc := float(tower["overclock_timer"]) > 0.0
-		_draw_iso_shadow(pos + Vector2(0.0, 1.5), 9.0, 4.5, 0.55)
+		_draw_directional_drop_shadow(pos + Vector2(0.0, 1.5), 8.2, 4.1, 4.4, 2.2, 0.58)
 
 		if is_path_v:
 			var vcol := Color(String(tower["color"]))
@@ -2221,7 +2422,7 @@ func _draw_entity_ground_shadows_and_auras() -> void:
 		var shift_off := _get_enemy_shift_offset(enemy)
 		var pos := grid_to_iso(float(enemy["fx"]), float(enemy["fy"]), 1.0) + shift_off
 		var is_boss := bool(enemy["is_boss"])
-		_draw_iso_shadow(pos + Vector2(0.0, 1.5), 10.5 if is_boss else 6.0, 5.2 if is_boss else 3.0, 0.56)
+		_draw_directional_drop_shadow(pos + Vector2(0.0, 1.5), 9.8 if is_boss else 5.6, 4.9 if is_boss else 2.8, 6.0 if is_boss else 3.8, 3.0 if is_boss else 1.9, 0.60 if is_boss else 0.54)
 
 		var aura_r := float(enemy.get("shield_aura_radius", 0.0))
 		if aura_r > 0.0:
@@ -2252,6 +2453,20 @@ func _draw_iso_shadow(pos: Vector2, rx: float, ry: float, alpha: float) -> void:
 		var a := float(k) / 12.0 * TAU
 		pts.append(pos + Vector2(cos(a) * rx, sin(a) * ry))
 	draw_colored_polygon(pts, Color(0.03, 0.06, 0.08, alpha))
+
+
+func _draw_directional_drop_shadow(pos: Vector2, rx: float, ry: float, cast_x: float, cast_y: float, alpha: float) -> void:
+	# Soft angled 45° cast shadow stretching down-right from upper-left key light (Thronefall grounding!)
+	var cast_center := pos + Vector2(cast_x, cast_y)
+	var cast_pts := PackedVector2Array()
+	for k in range(12):
+		var a := float(k) / 12.0 * TAU
+		var ca := cos(a)
+		var sa := sin(a)
+		cast_pts.append(cast_center + Vector2(ca * rx * 0.92 + sa * 1.4, sa * ry * 0.88))
+	draw_colored_polygon(cast_pts, Color(0.02, 0.04, 0.08, alpha * 0.56))
+	# Grounded contact core directly beneath feet/trunk
+	_draw_iso_shadow(pos, rx * 0.82, ry * 0.82, alpha * 0.82)
 
 
 func _eval_shift_curve_pt(a: Vector2, ctrl: Vector2, b: Vector2, t: float) -> Vector2:
@@ -2478,9 +2693,11 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 			rpts.append(center + Vector2(cos(ang) * rad, sin(ang) * rad * 0.52))
 		canvas.draw_polyline(rpts, col, maxf(1.0, 2.2 * (1.0 - t)))
 
-	# 4. Pixel Projectiles (3-segment tapered trails + Chain Lightning) & Muzzle Flash Pips
+	# 4. Pixel Projectiles (3-segment tapered trails + Chain Lightning), Muzzle Flashes & 6-Element Signatures!
 	_draw_projectiles(canvas)
 	_draw_muzzle_flashes(canvas)
+	_draw_frozen_ice_cages(canvas)
+	_draw_element_attack_vfx(canvas)
 
 	# 5. Awakening Gems, Targeting Mode Badges, Vanguard HP & Block Pips, Enemy Mini HP Bars
 	for tid in sim.towers.keys():
@@ -3123,3 +3340,190 @@ func _draw_jagged_arc(canvas: CanvasItem, a: Vector2, b: Vector2, outer_col: Col
 		pts.append(p)
 	canvas.draw_polyline(pts, Color(outer_col.r, outer_col.g, outer_col.b, 0.48), glow_w)
 	canvas.draw_polyline(pts, core_col, core_w)
+
+
+func _draw_frozen_ice_cages(canvas: CanvasItem) -> void:
+	# Translucent crystalline angular ice cage around any enemy frozen by CRYO!
+	for enemy in sim.enemies:
+		if not bool(enemy["alive"]) or float(enemy.get("freeze_timer", 0.0)) <= 0.0:
+			continue
+		var pos := grid_to_iso(float(enemy["fx"]), float(enemy["fy"]), 1.0) + _get_enemy_shift_offset(enemy)
+		var is_boss := bool(enemy["is_boss"])
+		var rw := 9.5 if is_boss else 6.0
+		var rh := 18.0 if is_boss else 11.5
+		var base_l := pos + Vector2(-rw, 0.0)
+		var base_f := pos + Vector2(0.0, rw * 0.45)
+		var base_r := pos + Vector2(rw, 0.0)
+		var base_b := pos + Vector2(0.0, -rw * 0.45)
+		var top_l := pos + Vector2(-rw * 0.65, -rh * 0.85)
+		var top_r := pos + Vector2(rw * 0.65, -rh * 0.85)
+		var apex := pos + Vector2(0.0, -rh)
+		var fill_a := 0.20 if reduce_flashing else 0.28
+		var edge_a := REDUCED_FLASH_ALPHA_CAP if reduce_flashing else 0.86
+		canvas.draw_colored_polygon(PackedVector2Array([base_l, base_f, apex, top_l]), Color(0.43, 0.76, 1.0, fill_a))
+		canvas.draw_colored_polygon(PackedVector2Array([base_f, base_r, top_r, apex]), Color(0.28, 0.64, 0.94, fill_a * 1.15))
+		var rim_col := Color(0.86, 0.97, 1.0, edge_a)
+		canvas.draw_polyline(PackedVector2Array([base_l, base_f, base_r, top_r, apex, top_l, base_l]), rim_col, 1.0)
+		canvas.draw_line(base_f, apex, Color(1.0, 1.0, 1.0, edge_a * 0.78), 1.0)
+		canvas.draw_line(base_b, top_l, Color(0.55, 0.86, 1.0, edge_a * 0.42), 1.0)
+		canvas.draw_line(base_b, top_r, Color(0.55, 0.86, 1.0, edge_a * 0.42), 1.0)
+
+
+func _draw_element_attack_vfx(canvas: CanvasItem) -> void:
+	for fx in _element_vfx:
+		var t := clampf(float(fx["age"]) / maxf(0.01, float(fx["life"])), 0.0, 1.0)
+		var fade := 1.0 - t * t
+		var a_cap := REDUCED_FLASH_ALPHA_CAP if reduce_flashing else 1.0
+		var alpha := fade * a_cap
+		var tag := String(fx["tag"])
+		var seed_i := int(fx["seed"])
+		var pa := grid_to_iso(float(fx["from_fx"]), float(fx["from_fy"]), 11.0)
+		var pb := grid_to_iso(float(fx["to_fx"]), float(fx["to_fy"]), 6.0)
+		var delta_ab := pb - pa
+		var atk_dir := delta_ab.normalized() if delta_ab.length() > 0.5 else Vector2(1.0, 0.0)
+		var atk_perp := Vector2(-atk_dir.y, atk_dir.x)
+		var atk_ang := atan2(atk_dir.y, atk_dir.x)
+
+		match tag:
+			"PYRO":
+				# Sweeping crimson-orange-gold crescent wyrm-slash arc + 4 rising ember pixels
+				var slash_r := lerpf(6.5, 16.5, 1.0 - pow(1.0 - t, 2.2))
+				var sweep_mid := atk_ang + lerpf(-0.95, 0.65, t)
+				var outer_pts := PackedVector2Array()
+				var core_pts := PackedVector2Array()
+				for si in range(9):
+					var u := float(si) / 8.0
+					var ang := sweep_mid + lerpf(-1.05, 1.05, u)
+					var radial := sin(u * PI)
+					outer_pts.append(pb + Vector2(cos(ang) * slash_r, sin(ang) * slash_r * 0.62))
+					core_pts.append(pb + Vector2(cos(ang) * (slash_r - 1.2 * radial), sin(ang) * (slash_r - 1.2 * radial) * 0.62))
+				canvas.draw_polyline(outer_pts, Color(0.84, 0.16, 0.14, 0.68 * alpha), 4.0 * (1.0 - t * 0.45))
+				canvas.draw_polyline(core_pts, Color(1.0, 0.42, 0.12, 0.90 * alpha), 2.4 * (1.0 - t * 0.4))
+				canvas.draw_polyline(core_pts, Color(1.0, 0.93, 0.68, 0.94 * alpha), 1.1)
+				for ei in range(4):
+					var e_off := sin(float(seed_i * 7 + ei * 13)) * 8.5
+					var ex := floorf(pb.x + e_off + cos(float(ei) * 1.9 + float(seed_i)) * t * 5.0)
+					var ey := floorf(pb.y - 2.0 - t * (10.0 + float(ei) * 2.5))
+					var ec := Color("#FFD166") if (ei % 2 == 0) else Color("#FF6B1A")
+					ec.a = alpha * 0.95
+					canvas.draw_rect(Rect2(ex, ey, 1.5, 1.5), ec)
+			"VOLT":
+				# Jagged multi-segment branching white-cyan chain-lightning forks
+				var hops: Array[Vector2] = [pa, pb]
+				var chains: Array = fx["chain_pts"]
+				for cp_v in chains:
+					var cp := cp_v as Vector2
+					hops.append(grid_to_iso(cp.x, cp.y, 6.0))
+				for hi in range(hops.size() - 1):
+					var ha := hops[hi]
+					var hb := hops[hi + 1]
+					var hdir := hb - ha
+					var hlen := hdir.length()
+					if hlen < 1.0:
+						continue
+					var hperp := Vector2(-hdir.y, hdir.x) / hlen
+					var segs := 5
+					var bolt_pts := PackedVector2Array()
+					for si in range(segs + 1):
+						var u := float(si) / float(segs)
+						var bp := ha.lerp(hb, u)
+						if si > 0 and si < segs:
+							var j_val := sin(float(seed_i * 11 + hi * 17 + si * 29)) * minf(4.6, hlen * 0.18)
+							bp += hperp * j_val
+						bolt_pts.append(bp)
+					canvas.draw_polyline(bolt_pts, Color(0.0, 0.85, 1.0, 0.56 * alpha), 3.2)
+					canvas.draw_polyline(bolt_pts, Color(0.90, 0.99, 1.0, 0.96 * alpha), 1.2)
+					# 1-2 short jagged side branch forks
+					for bi: int in [1, 3]:
+						if bi < bolt_pts.size() - 1 and ((seed_i + hi + bi) % 2 == 0):
+							var root_p := bolt_pts[bi]
+							var side := 1.0 if ((seed_i + bi) % 4 < 2) else -1.0
+							var mid_f := root_p + hdir.normalized() * 3.5 + hperp * side * 3.5
+							var end_f := mid_f + hdir.normalized() * 2.5 + hperp * side * 3.0
+							canvas.draw_polyline(PackedVector2Array([root_p, mid_f, end_f]), Color(0.35, 0.95, 1.0, 0.72 * alpha), 1.0)
+			"CORRODE":
+				# Twin parallel emerald-jade railgun tracers + expanding acid mist ring + 3 splatters
+				var offset_vec := atk_perp * 2.4
+				for rail_s: float in [-1.0, 1.0]:
+					var r_a := pa + offset_vec * rail_s
+					var r_b := pb + offset_vec * rail_s
+					canvas.draw_line(r_a, r_b, Color(0.22, 0.78, 0.34, 0.55 * alpha), 2.4 * (1.0 - t * 0.5))
+					canvas.draw_line(r_a, r_b, Color(0.76, 1.0, 0.64, 0.92 * alpha), 1.0)
+				var acid_r := lerpf(3.0, 13.5, 1.0 - pow(1.0 - t, 2.4))
+				var ring_pts := PackedVector2Array()
+				for k in range(17):
+					var ang := float(k) / 16.0 * TAU
+					ring_pts.append(pb + Vector2(cos(ang) * acid_r, sin(ang) * acid_r * 0.52))
+				canvas.draw_polyline(ring_pts, Color(0.48, 0.90, 0.51, 0.85 * alpha), 1.4)
+				for si in range(3):
+					var s_ang := float(si) * (TAU / 3.0) + float(seed_i) * 0.7
+					var sd := t * 9.0 + 3.0
+					var sp_p := pb + Vector2(cos(s_ang) * sd, sin(s_ang) * sd * 0.52 - sin(t * PI) * 4.0)
+					canvas.draw_rect(Rect2(floorf(sp_p.x), floorf(sp_p.y), 2.0, 2.0), Color(0.50, 0.96, 0.48, 0.92 * alpha))
+			"CRYO":
+				# Hexagonal 6-spoked diamond frost crystal nova shatter at impact
+				var nova_r := lerpf(4.0, 13.5, 1.0 - pow(1.0 - t, 2.6))
+				var base_rot := float(seed_i) * 0.18 + t * 0.4
+				for k in range(6):
+					var ang := base_rot + float(k) * (TAU / 6.0)
+					var dir_k := Vector2(cos(ang), sin(ang) * 0.58)
+					var tip := pb + dir_k * nova_r
+					var mid_k := pb + dir_k * (nova_r * 0.58)
+					var p_k := Vector2(-dir_k.y, dir_k.x) * 2.2
+					canvas.draw_line(pb, tip, Color(0.32, 0.80, 1.0, 0.62 * alpha), 2.0 * (1.0 - t * 0.4))
+					canvas.draw_line(pb, tip, Color(0.92, 0.99, 1.0, 0.94 * alpha), 1.0)
+					canvas.draw_line(mid_k - p_k, mid_k + p_k, Color(0.68, 0.92, 1.0, 0.82 * alpha), 1.0)
+			"KINETIC":
+				# Shimmering golden mirror-shard fan reflection (3 shards) + twin concentric seismic rings
+				for r_i in range(2):
+					var rt := clampf(t - float(r_i) * 0.18, 0.0, 1.0)
+					if rt > 0.0:
+						var s_rad := lerpf(3.5, 16.0 - float(r_i) * 4.0, 1.0 - pow(1.0 - rt, 2.4))
+						var spts := PackedVector2Array()
+						for k in range(19):
+							var ang := float(k) / 18.0 * TAU
+							spts.append(pb + Vector2(cos(ang) * s_rad, sin(ang) * s_rad * 0.52))
+						canvas.draw_polyline(spts, Color(0.96, 0.77, 0.19, (1.0 - rt) * 0.88 * a_cap), 1.5 - float(r_i) * 0.4)
+				for fi: int in [-1, 0, 1]:
+					var fan_ang := atk_ang + float(fi) * 0.68
+					var f_dir := Vector2(cos(fan_ang), sin(fan_ang) * 0.68)
+					var f_perp := Vector2(-f_dir.y, f_dir.x)
+					var f_dist := lerpf(2.0, 11.5, 1.0 - pow(1.0 - t, 2.0))
+					var fc := pb + f_dir * f_dist
+					canvas.draw_colored_polygon(PackedVector2Array([
+						fc + f_dir * 3.8,
+						fc + f_perp * 1.6,
+						fc - f_dir * 2.2,
+						fc - f_perp * 1.6,
+					]), Color(0.96, 0.80, 0.25, 0.88 * alpha))
+					canvas.draw_line(fc - f_dir * 1.5, fc + f_dir * 3.5, Color(1.0, 0.97, 0.78, 0.94 * alpha), 1.0)
+			"AETHER":
+				# Sweeping obsidian-violet eclipse crescent wave + rotating singularity vortex arcs
+				var ec_r := lerpf(6.0, 15.5, 1.0 - pow(1.0 - t, 2.2))
+				var ec_mid := atk_ang + lerpf(-0.7, 0.9, t)
+				var ec_pts := PackedVector2Array()
+				for si in range(9):
+					var u := float(si) / 8.0
+					var ang := ec_mid + lerpf(-1.1, 1.1, u)
+					ec_pts.append(pb + Vector2(cos(ang) * ec_r, sin(ang) * ec_r * 0.60))
+				canvas.draw_polyline(ec_pts, Color(0.10, 0.05, 0.18, 0.78 * alpha), 4.2 * (1.0 - t * 0.35))
+				canvas.draw_polyline(ec_pts, Color(0.62, 0.30, 0.87, 0.92 * alpha), 2.4 * (1.0 - t * 0.35))
+				canvas.draw_polyline(ec_pts, Color(0.95, 0.88, 1.0, 0.92 * alpha), 1.0)
+				# Two opposing rotating void singularity vortex arcs pulling inward
+				var v_r := lerpf(11.5, 4.0, t)
+				for vi in range(2):
+					var v_pts := PackedVector2Array()
+					var v_base := float(vi) * PI + t * 5.2 + float(seed_i) * 0.4
+					for si in range(7):
+						var u := float(si) / 6.0
+						var va := v_base + u * 1.65
+						var rr := v_r * lerpf(1.15, 0.55, u)
+						v_pts.append(pb + Vector2(cos(va) * rr, sin(va) * rr * 0.56))
+					canvas.draw_polyline(v_pts, Color(0.72, 0.46, 0.98, 0.85 * alpha), 1.2)
+			_:
+				var g_r := lerpf(3.0, 10.0, t)
+				var g_pts := PackedVector2Array()
+				for k in range(13):
+					var ang := float(k) / 12.0 * TAU
+					g_pts.append(pb + Vector2(cos(ang) * g_r, sin(ang) * g_r * 0.52))
+				canvas.draw_polyline(g_pts, Color(0.95, 0.82, 0.48, 0.78 * alpha), 1.2)

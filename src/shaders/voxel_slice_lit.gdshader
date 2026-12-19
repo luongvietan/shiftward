@@ -36,6 +36,9 @@ uniform float freeze_tint = 0.0;             // 1 = Cryo frost chill
 uniform float firelight_m = 0.0;             // Nearby firelight irradiance (V = m/(1+0.68m))
 uniform float opacity = 1.0;                 // 0..1 translucent death ghosts (<= 0.62)
 uniform vec3 hit_flash_color : source_color = vec3(0.96, 0.76, 0.42);
+// Hero silhouette rim boost (1.0 for deployed Legends, 0.0 for enemies/props)
+uniform float hero_rim_boost = 0.0;
+uniform vec3 rim_tint : source_color = vec3(0.95, 0.84, 0.56);
 
 void fragment() {
 	vec2 qpx = floor(UV * quad_size) + vec2(0.5);
@@ -151,6 +154,13 @@ void fragment() {
 	if (firelight_m > 0.02 && hit_mat >= 0.36) {
 		float v = firelight_m / (1.0 + 0.68 * firelight_m);
 		final_col += vec3(0.95, 0.64, 0.20) * v * 0.26;
+	}
+
+	// Crisp upper-rim hero silhouette highlight so deployed Legends pop on dark basalt slabs
+	if (hero_rim_boost > 0.01) {
+		float hero_fresnel = pow(max(0.0001, 1.0 - ndotv), 2.4);
+		float upper_mask = smoothstep(0.25, 0.92, h_norm);
+		final_col += rim_tint * (hero_fresnel * upper_mask * hero_rim_boost * 0.28);
 	}
 
 	// Gameplay Status Tints (Cryo Slow, Overclock Gold Rim, Crisp Hit-Flash)

@@ -39,18 +39,20 @@ const ZOOM_DECAY_RATE: float = 11.0
 const ZOOM_SNAP_EPS: float = 0.0004
 
 const MAX_POPUPS: int = 70
-const MAX_DAMAGE_POPUPS: int = 8
+const MAX_DAMAGE_POPUPS: int = 6
 const DAMAGE_COALESCE_WINDOW_SEC: float = 0.22
+const POPUP_INT_COALESCE_WINDOW_SEC: float = 0.20
 const DAMAGE_COALESCE_RADIUS_PX: float = 28.0
 const DAMAGE_COALESCE_LIFE_REFRESH_SEC: float = 0.18
 const DAMAGE_COALESCE_MAX_LIFE_SEC: float = 1.10
 const DAMAGE_PUNCH_DURATION_SEC: float = 0.14
+const DAMAGE_PUNCH_PEAK_SCALE: float = 1.22
 const PARTICLE_ALPHA_CAP: float = 0.62
 const MAX_PARTICLES: int = 260
 const POPUP_BASE_FONT_SIZE: float = 15.0
 const POPUP_RING_ASPECT: float = 0.52
-const POPUP_MIN_SEP_X: float = 38.0
-const POPUP_MIN_SEP_Y: float = 22.0
+const POPUP_MIN_SEP_X: float = 42.0
+const POPUP_MIN_SEP_Y: float = 24.0
 const PLAYFIELD_MIN_Y: float = 92.0
 const PLAYFIELD_DOCK_RESERVE_H: float = 180.0
 const CALLOUT_MIN_X: float = 260.0
@@ -488,14 +490,20 @@ func _find_non_overlapping_popup_pos(
 			var ep: Vector2 = existing["pos"]
 			var e_prog := clampf(float(existing["age"]) / maxf(0.01, float(existing["life"])), 0.0, 1.0)
 			var e_cur := ep + Vector2(0.0, -float(existing["rise"]) * (1.0 - pow(1.0 - e_prog, 2.5)))
-			var e_rect := _estimate_popup_rect(ep, String(existing["text"]), float(existing["scale"]))
-			var e_cur_rect := _estimate_popup_rect(e_cur, String(existing["text"]), float(existing["scale"]))
-			if cand_rect.intersects(e_rect.grow(2.0)):
-				var ov_s := cand_rect.intersection(e_rect.grow(2.0))
+			var e_scale := float(existing["scale"])
+			if bool(existing.get("is_dmg", false)) and float(existing.get("punch_age", 9.0)) < DAMAGE_PUNCH_DURATION_SEC:
+				e_scale *= DAMAGE_PUNCH_PEAK_SCALE
+			var e_rect := _estimate_popup_rect(ep, String(existing["text"]), e_scale)
+			var e_cur_rect := _estimate_popup_rect(e_cur, String(existing["text"]), e_scale)
+			if cand_rect.intersects(e_rect.grow(3.0)):
+				var ov_s := cand_rect.intersection(e_rect.grow(3.0))
 				penalty += ov_s.size.x * ov_s.size.y * 2.0 + 250.0
-			if cand_rect.intersects(e_cur_rect.grow(2.0)):
-				var ov_c := cand_rect.intersection(e_cur_rect.grow(2.0))
+			if cand_rect.intersects(e_cur_rect.grow(3.0)):
+				var ov_c := cand_rect.intersection(e_cur_rect.grow(3.0))
 				penalty += ov_c.size.x * ov_c.size.y * 2.0 + 250.0
+			if cand_top_rect.intersects(e_cur_rect.grow(3.0)):
+				var ov_t := cand_top_rect.intersection(e_cur_rect.grow(3.0))
+				penalty += ov_t.size.x * ov_t.size.y * 1.5 + 160.0
 			if absf(cand.y - ep.y) < POPUP_MIN_SEP_Y and absf(cand.x - ep.x) < POPUP_MIN_SEP_X:
 				penalty += 220.0
 		if penalty == 0.0:
@@ -526,13 +534,31 @@ func spawn_popup(
 	pop_back: bool = false,
 	allow_near_dock: bool = false
 ) -> void:
+	var is_plain_int := (not pop_back) and text.is_valid_int()
+	if is_plain_int:
+		var incoming_val := text.to_int()
+		for i in range(_popups.size() - 1, -1, -1):
+			var existing: Dictionary = _popups[i]
+			if not bool(existing.get("is_int_coalesce", false)):
+				continue
+			var c_age := float(existing.get("coalesce_age", existing["age"]))
+			if c_age >= POPUP_INT_COALESCE_WINDOW_SEC:
+				continue
+			if Vector2(existing.get("anchor_pos", existing["pos"])).distance_to(pos) <= DAMAGE_COALESCE_RADIUS_PX:
+				var total := int(existing.get("dmg_total", 0)) + incoming_val
+				existing["dmg_total"] = total
+				existing["text"] = str(total)
+				existing["coalesce_age"] = 0.0
+				existing["punch_age"] = 0.0
+				existing["life"] = minf(DAMAGE_COALESCE_MAX_LIFE_SEC, float(existing["life"]) + DAMAGE_COALESCE_LIFE_REFRESH_SEC)
+				return
 	while _popups.size() >= MAX_POPUPS:
 		_popups.pop_front()
 	var lane_x: float = POPUP_LANES[_popup_lane_idx % POPUP_LANES.size()] * 0.45
 	_popup_lane_idx = (_popup_lane_idx + 1) % POPUP_LANES.size()
 	var avoid_rects := _collect_avoid_rects()
 	var spawn_pos := _find_non_overlapping_popup_pos(pos + Vector2(lane_x, 0.0), text, scale_val, rise, avoid_rects, allow_near_dock)
-	_popups.append({
+	var popup_dict := {
 		"pos": spawn_pos,
 		"anchor_pos": pos,
 		"text": text,
@@ -544,7 +570,13 @@ func spawn_popup(
 		"pop_back": pop_back,
 		"is_big": false,
 		"allow_near_dock": allow_near_dock,
-	})
+	}
+	if is_plain_int:
+		popup_dict["is_int_coalesce"] = true
+		popup_dict["dmg_total"] = text.to_int()
+		popup_dict["coalesce_age"] = 0.0
+		popup_dict["punch_age"] = 0.0
+	_popups.append(popup_dict)
 
 
 func spawn_damage_popup(
@@ -805,10 +837,10 @@ func _draw() -> void:
 		var ease_out := 1.0 - pow(1.0 - progress, 2.5)
 		var pos: Vector2 = Vector2(popup["pos"]) + Vector2(0.0, -float(popup["rise"]) * ease_out)
 		var pop_scale := 1.18 - 0.18 * minf(1.0, progress * 4.0)
-		if bool(popup.get("is_dmg", false)):
+		if bool(popup.get("is_dmg", false)) or bool(popup.get("is_int_coalesce", false)):
 			var p_age := float(popup.get("punch_age", 0.0))
 			var punch_u := clampf(p_age / DAMAGE_PUNCH_DURATION_SEC, 0.0, 1.0)
-			pop_scale = lerpf(1.18, 1.0, punch_u)
+			pop_scale = lerpf(DAMAGE_PUNCH_PEAK_SCALE, 1.0, punch_u)
 		elif bool(popup.get("pop_back", false)):
 			var pop_progress := clampf(float(popup["age"]) / 0.22, 0.0, 1.0)
 			var c1 := 1.70158

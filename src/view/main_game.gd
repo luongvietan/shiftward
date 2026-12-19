@@ -2193,6 +2193,7 @@ func _consume_sim_events() -> void:
 				var remap: Dictionary = ev["cell_remap"]
 				var is_pivot := int(ev["kind"]) == SlabShiftEngine.ShiftKind.PIVOT_2X2
 				board_diorama.notify_shift_executed(remap, is_pivot)
+				board_diorama.notify_slab_shift_vfx(remap.values(), is_pivot)
 				AudioManager.play_sfx("slab_pivot_gear" if is_pivot else "slab_slide_heavy", "SFX_Tactile", 0.5)
 				var board_center_screen := world_to_screen(board_diorama.grid_to_iso(3.0, 3.0, 1.5))
 				juice.feedback(
@@ -2248,7 +2249,28 @@ func _consume_sim_events() -> void:
 				board_diorama.notify_overclock_cells(oc_cells)
 				var center_sum := Vector2.ZERO
 				for ci in oc_cells:
-					center_sum += board_diorama.cell_center_iso(int(ci), true)
+					var ci_int := int(ci)
+					center_sum += board_diorama.cell_center_iso(ci_int, true)
+					var oc_tid := int(sim.board.tower_ids[ci_int])
+					if oc_tid != -1 and sim.towers.has(oc_tid):
+						var oc_t: Dictionary = sim.towers[oc_tid]
+						var cc := Board6x6.from_idx(ci_int)
+						var cfx := float(cc.x) + 0.5
+						var cfy := float(cc.y) + 0.5
+						var tfx := cfx + 0.85
+						var tfy := cfy + 0.15
+						var best_d := 999.0
+						for en in sim.enemies:
+							if not bool(en["alive"]):
+								continue
+							var dx_e := float(en["fx"]) - cfx
+							var dy_e := float(en["fy"]) - cfy
+							var d2 := dx_e * dx_e + dy_e * dy_e
+							if d2 < best_d:
+								best_d = d2
+								tfx = float(en["fx"])
+								tfy = float(en["fy"])
+						board_diorama.notify_element_attack_vfx(String(oc_t.get("tag", "KINETIC")), cfx, cfy, tfx, tfy)
 				var oc_screen_pos := get_viewport_rect().size * 0.5
 				if oc_cells.size() > 0:
 					oc_screen_pos = world_to_screen(center_sum / float(oc_cells.size()))
@@ -2293,7 +2315,10 @@ func _consume_sim_events() -> void:
 				var wp := board_diorama.grid_to_iso(efx, efy, 4.0)
 				var sp := world_to_screen(wp)
 				var is_boss := bool(ev.get("is_boss", false))
+				var raw_ecol: Variant = ev.get("color", "#D63442")
+				var shatter_col := COL_AMBER if is_boss else (raw_ecol as Color if (raw_ecol is Color) else Color(String(raw_ecol)))
 				board_diorama.notify_enemy_death(int(ev["enemy_id"]), efx, efy, COL_AMBER if is_boss else COL_DANGER, is_boss)
+				board_diorama.notify_enemy_shatter(efx, efy, shatter_col, is_boss)
 				if is_boss:
 					board_diorama.spawn_wind_eye(wp, 110.0, 1.35, 1.1)
 					juice.feedback(JuiceController.FeedbackTier.LARGE, sp, COL_AMBER)
@@ -2315,6 +2340,38 @@ func _consume_sim_events() -> void:
 				var tid := int(ev["tower_id"])
 				board_diorama.notify_tower_recoil(tid)
 				var tag := String(ev["tag"])
+				var fire_cell := int(ev.get("cell_idx", -1))
+				var fcc := Board6x6.from_idx(fire_cell) if (fire_cell >= 0 and fire_cell < Board6x6.CELL_COUNT) else Vector2i(2, 2)
+				var from_fx := float(fcc.x) + 0.5
+				var from_fy := float(fcc.y) + 0.5
+				var to_fx := from_fx + 0.75
+				var to_fy := from_fy
+				var chain_pts: Array = []
+				var found_proj := false
+				for p in sim.projectiles:
+					if int(p.get("tower_id", -1)) != tid or float(p.get("t", 1.0)) > 0.04:
+						continue
+					if not found_proj:
+						from_fx = float(p["x0"])
+						from_fy = float(p["y0"])
+						to_fx = float(p["x1"])
+						to_fy = float(p["y1"])
+						found_proj = true
+					else:
+						chain_pts.append(Vector2(float(p["x1"]), float(p["y1"])))
+				if not found_proj:
+					var best_pd := 999.0
+					for en in sim.enemies:
+						if not bool(en["alive"]):
+							continue
+						var pdx := float(en["fx"]) - from_fx
+						var pdy := float(en["fy"]) - from_fy
+						var pd2 := pdx * pdx + pdy * pdy
+						if pd2 < best_pd:
+							best_pd = pd2
+							to_fx = float(en["fx"])
+							to_fy = float(en["fy"])
+				board_diorama.notify_element_attack_vfx(tag, from_fx, from_fy, to_fx, to_fy, chain_pts)
 				AudioManager.play_element_attack_sfx(tag, -4.5, 1.0 + (0.14 if bool(ev["is_overclock"]) else 0.0))
 			"energy_regen":
 				need_hand_rebuild = true

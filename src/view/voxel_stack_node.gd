@@ -39,6 +39,8 @@ var _c_freeze: float = 0.0
 var _c_flash: float = 0.0
 var _c_flash_col: Color = Color(0.96, 0.76, 0.42)
 var _c_opacity: float = 1.0
+var _c_hero_rim: float = 0.0
+var _c_rim_tint: Color = Color(0.95, 0.84, 0.56)
 
 
 static func _ensure_manifest() -> void:
@@ -158,13 +160,16 @@ func update_state(
 	hit_flash_val: float = 0.0,
 	squash_scale: Vector2 = Vector2.ONE,
 	hit_flash_color: Color = Color(0.96, 0.76, 0.42),
-	opacity_val: float = 1.0
+	opacity_val: float = 1.0,
+	hero_rim_boost_val: float = 0.0,
+	rim_tint_color: Color = Color(0.95, 0.84, 0.56)
 ) -> void:
 	position = Vector2(round(screen_anchor.x), round(screen_anchor.y))
 	scale = squash_scale
 	z_index = phys_depth_z
 	var clamped_flash := clampf(hit_flash_val, 0.0, 0.58)
 	var clamped_opacity := clampf(opacity_val, 0.0, 1.0)
+	var clamped_rim := clampf(hero_rim_boost_val, 0.0, 1.5)
 	if _mat != null:
 		if not _has_state_cache or not is_equal_approx(_c_yaw, yaw_rad):
 			_c_yaw = yaw_rad
@@ -196,4 +201,10 @@ func update_state(
 		if not _has_state_cache or not is_equal_approx(_c_opacity, clamped_opacity):
 			_c_opacity = clamped_opacity
 			_mat.set_shader_parameter("opacity", clamped_opacity)
+		if not _has_state_cache or not is_equal_approx(_c_hero_rim, clamped_rim):
+			_c_hero_rim = clamped_rim
+			_mat.set_shader_parameter("hero_rim_boost", clamped_rim)
+		if not _has_state_cache or not _c_rim_tint.is_equal_approx(rim_tint_color):
+			_c_rim_tint = rim_tint_color
+			_mat.set_shader_parameter("rim_tint", Vector3(rim_tint_color.r, rim_tint_color.g, rim_tint_color.b))
 		_has_state_cache = true
