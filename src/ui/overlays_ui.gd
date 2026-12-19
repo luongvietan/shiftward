@@ -165,21 +165,21 @@ func _make_styled_slider(min_v: float, max_v: float, step_v: float, init_v: floa
 	s.focus_mode = Control.FOCUS_ALL
 
 	var track := StyleBoxFlat.new()
-	track.bg_color = Color("#0D121D")
-	track.border_color = ShiftwardTheme.COL_SLATE_BORDER
+	track.bg_color = ShiftwardTheme.COL_VOID
+	track.border_color = ShiftwardTheme.COL_BRONZE_DEEP
 	track.set_border_width_all(1)
-	track.set_corner_radius_all(4)
+	track.set_corner_radius_all(3)
 	track.content_margin_top = 4
 	track.content_margin_bottom = 4
 
 	var area := StyleBoxFlat.new()
-	area.bg_color = fill_col
-	area.set_corner_radius_all(4)
+	area.bg_color = ShiftwardTheme.COL_BRASS if fill_col == ShiftwardTheme.COL_TEAL else ShiftwardTheme.COL_GOLD_BRIGHT
+	area.set_corner_radius_all(3)
 	area.content_margin_top = 4
 	area.content_margin_bottom = 4
 
 	var area_hi := area.duplicate()
-	area_hi.bg_color = fill_col.lightened(0.18)
+	area_hi.bg_color = ShiftwardTheme.COL_AMBER_LIGHT
 
 	s.add_theme_stylebox_override("slider", track)
 	s.add_theme_stylebox_override("grabber_area", area)
@@ -235,17 +235,27 @@ func refresh_locale() -> void:
 				show_collector_inspector(_last_inspector_legend_id, _last_binder_ref, _last_legend_defs, _last_card_defs)
 
 
-func _make_cta(text: String, bg: Color, border: Color, txt_col: Color = Color("#0E1117"), min_sz: Vector2 = Vector2(200, 40)) -> Button:
+func _make_cta(
+	text: String,
+	bg: Color,
+	border: Color,
+	txt_col: Color = ShiftwardTheme.COL_OBSIDIAN_INK,
+	min_sz: Vector2 = Vector2(200, 40),
+	use_ornate_gold: bool = false,
+	compact_pm: bool = false
+) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = min_sz
 	b.focus_mode = Control.FOCUS_ALL
-	var styles := ShiftwardTheme.make_cta_button_styles(bg, border)
+	var styles := ShiftwardTheme.make_cta_button_styles(bg, border, use_ornate_gold, compact_pm)
 	for k in styles.keys():
 		b.add_theme_stylebox_override(k, styles[k])
 	b.add_theme_color_override("font_color", txt_col)
 	b.add_theme_color_override("font_hover_color", txt_col)
 	b.add_theme_color_override("font_focus_color", txt_col)
+	b.add_theme_color_override("font_pressed_color", txt_col)
+	b.add_theme_color_override("font_disabled_color", Color("#6C7380"))
 	b.add_theme_font_size_override("font_size", 13)
 	return b
 
@@ -257,7 +267,8 @@ func _create_centered_modal(min_sz: Vector2, border_col: Color = ShiftwardTheme.
 
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = min_sz
-	panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#101520"), border_col, 8, pad, true))
+	var tint := Color(1.06, 0.89, 0.89, 1.0) if border_col == ShiftwardTheme.COL_DANGER else Color.WHITE
+	panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_modal_panel(pad, tint, 52.0))
 	center.add_child(panel)
 
 	var vb := VBoxContainer.new()
@@ -301,16 +312,16 @@ func show_title_screen() -> void:
 
 	var top_pill := PanelContainer.new()
 	top_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	top_pill.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.05, 0.08, 0.12, 0.86), ShiftwardTheme.COL_TEAL, 6, 9))
+	top_pill.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.05, 0.06, 0.09, 0.92), ShiftwardTheme.COL_BRASS, 6, 8, false, 20.0))
 	var tp_lbl := Label.new()
 	tp_lbl.text = Loc.t("title_pill_top")
-	tp_lbl.add_theme_color_override("font_color", ShiftwardTheme.COL_TEAL)
+	tp_lbl.add_theme_color_override("font_color", ShiftwardTheme.COL_GOLD_BRIGHT)
 	tp_lbl.add_theme_font_size_override("font_size", 11)
 	top_pill.add_child(tp_lbl)
 	top_row.add_child(top_pill)
 
 	# Prominent Language Toggle (TIẾNG VIỆT / ENGLISH)
-	var lang_btn := _make_cta(Loc.t("btn_lang_title"), Color("#1C132D"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(126, 32))
+	var lang_btn := _make_cta(Loc.t("btn_lang_title"), Color("#161A24"), ShiftwardTheme.COL_BRASS, Color("#EFE6D5"), Vector2(126, 32), false, true)
 	lang_btn.name = "TitleLangButton"
 	lang_btn.add_theme_font_size_override("font_size", 11)
 	lang_btn.pressed.connect(func(): language_toggle_requested.emit())
@@ -337,7 +348,7 @@ func show_title_screen() -> void:
 	bot_row.add_theme_constant_override("separation", 10)
 	left_vb.add_child(bot_row)
 
-	var xray_preview_btn := _make_cta(setting_xray_label, Color(0.08, 0.15, 0.19, 0.90), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(216, 34))
+	var xray_preview_btn := _make_cta(setting_xray_label, Color("#141923"), ShiftwardTheme.COL_BRASS, ShiftwardTheme.COL_GOLD_BRIGHT, Vector2(216, 34), false, true)
 	xray_preview_btn.add_theme_font_size_override("font_size", 11)
 	xray_preview_btn.pressed.connect(func():
 		xray_toggle_requested.emit()
@@ -346,46 +357,60 @@ func show_title_screen() -> void:
 	bot_row.add_child(xray_preview_btn)
 
 	var badge_pill := PanelContainer.new()
-	badge_pill.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.05, 0.07, 0.10, 0.86), ShiftwardTheme.COL_BRASS_DIM, 6, 8))
+	badge_pill.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.05, 0.06, 0.09, 0.90), ShiftwardTheme.COL_BRASS_DIM, 6, 8, false, 20.0))
 	var badge := Label.new()
 	badge.text = Loc.t("title_badge_bot")
-	badge.add_theme_color_override("font_color", Color("#E2E8F0"))
+	badge.add_theme_color_override("font_color", Color("#D8CCB2"))
 	badge.add_theme_font_size_override("font_size", 11)
 	badge_pill.add_child(badge)
 	bot_row.add_child(badge_pill)
 
-	# Right Floating Obsidian Command Card
+	# Right Floating Ornate Obsidian-and-Gold Command Card
 	var right_center := CenterContainer.new()
 	hbox.add_child(right_center)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(400, 0)
-	card.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.09, 0.14, 0.92), ShiftwardTheme.COL_BRASS, 10, 20, true))
+	card.custom_minimum_size = Vector2(404, 0)
+	card.add_theme_stylebox_override("panel", ShiftwardTheme.make_modal_panel(18, Color.WHITE, 52.0))
 	right_center.add_child(card)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 8)
+	vb.add_theme_constant_override("separation", 7)
 	card.add_child(vb)
+
+	var crest_tex := ArtRegistry.get_ui_tex("title_crest")
+	if crest_tex != null:
+		var crest_rect := TextureRect.new()
+		crest_rect.name = "TitleCrestIcon"
+		crest_rect.texture = crest_tex
+		crest_rect.custom_minimum_size = Vector2(240, 42)
+		crest_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		crest_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		crest_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		crest_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(crest_rect)
 
 	var kicker := Label.new()
 	kicker.text = Loc.t("title_kicker")
 	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	kicker.add_theme_color_override("font_color", ShiftwardTheme.COL_TEAL)
+	kicker.add_theme_color_override("font_color", ShiftwardTheme.COL_GOLD_BRIGHT)
 	kicker.add_theme_font_size_override("font_size", 10)
 	vb.add_child(kicker)
 
 	var title := Label.new()
 	title.text = "SHIFTWARD"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER)
-	title.add_theme_font_size_override("font_size", 40)
+	title.add_theme_color_override("font_color", Color("#F0D484"))
+	title.add_theme_color_override("font_shadow_color", Color(0.02, 0.02, 0.04, 0.85))
+	title.add_theme_constant_override("shadow_offset_y", 2)
+	title.add_theme_font_size_override("font_size", 38)
 	title.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
 	vb.add_child(title)
 
 	var sub_t := Label.new()
 	sub_t.text = "— " + Loc.t("title_subtitle") + " —"
 	sub_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub_t.add_theme_color_override("font_color", Color("#E0AAFF"))
+	sub_t.add_theme_color_override("font_color", Color("#D8C7A8"))
 	sub_t.add_theme_font_size_override("font_size", 13)
 	sub_t.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
 	vb.add_child(sub_t)
@@ -394,11 +419,13 @@ func show_title_screen() -> void:
 	pitch.text = Loc.t("title_pitch")
 	pitch.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pitch.autowrap_mode = TextServer.AUTOWRAP_WORD
-	pitch.add_theme_color_override("font_color", Color("#E2E8F0"))
+	pitch.add_theme_color_override("font_color", Color("#E4DCCB"))
 	pitch.add_theme_font_size_override("font_size", 12)
 	vb.add_child(pitch)
 
-	vb.add_child(HSeparator.new())
+	var h_sep := HSeparator.new()
+	h_sep.modulate = Color(0.78, 0.61, 0.24, 0.55)
+	vb.add_child(h_sep)
 
 	# Compact Tectonic Hazard Difficulty Selector (Std | I | II | III)
 	var haz_row := HBoxContainer.new()
@@ -407,22 +434,22 @@ func show_title_screen() -> void:
 	haz_row.add_theme_constant_override("separation", 6)
 	var haz_lbl := Label.new()
 	haz_lbl.text = Loc.t("haz_lbl")
-	haz_lbl.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER_LIGHT)
+	haz_lbl.add_theme_color_override("font_color", ShiftwardTheme.COL_GOLD_BRIGHT)
 	haz_lbl.add_theme_font_size_override("font_size", 11)
 	haz_lbl.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
 	haz_row.add_child(haz_lbl)
 
 	var haz_btns: Array[Button] = []
-	var haz_colors: Array[Color] = [ShiftwardTheme.COL_TEAL, Color("#FACC15"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_DANGER]
 	for h_i in range(4):
 		var is_sel := (selected_hazard_level == h_i)
-		var hcol: Color = haz_colors[h_i]
 		var hb := _make_cta(
 			Loc.t("haz_%d" % h_i),
-			hcol if is_sel else Color("#141B29"),
-			hcol.lightened(0.2) if is_sel else ShiftwardTheme.COL_SLATE_BORDER,
-			Color("#0E1117") if is_sel else Color("#E2E8F0"),
-			Vector2(62 if h_i == 0 else 44, 30)
+			ShiftwardTheme.COL_AMBER if is_sel else Color("#141923"),
+			ShiftwardTheme.COL_AMBER_LIGHT if is_sel else ShiftwardTheme.COL_BRASS_DIM,
+			ShiftwardTheme.COL_OBSIDIAN_INK if is_sel else Color("#D8CCB2"),
+			Vector2(64 if h_i == 0 else 44, 30),
+			false,
+			true
 		)
 		hb.name = "HazardBtn%d" % h_i
 		hb.tooltip_text = Loc.t("haz_tip_%d" % h_i)
@@ -433,14 +460,19 @@ func show_title_screen() -> void:
 			selected_hazard_level = cap_h
 			for bi in range(haz_btns.size()):
 				var sel := (bi == selected_hazard_level)
-				var bc: Color = haz_colors[bi]
-				var st_map := ShiftwardTheme.make_cta_button_styles(bc if sel else Color("#141B29"), bc.lightened(0.2) if sel else ShiftwardTheme.COL_SLATE_BORDER)
+				var st_map := ShiftwardTheme.make_cta_button_styles(
+					ShiftwardTheme.COL_AMBER if sel else Color("#141923"),
+					ShiftwardTheme.COL_AMBER_LIGHT if sel else ShiftwardTheme.COL_BRASS_DIM,
+					false,
+					true
+				)
 				for sk in st_map.keys():
 					haz_btns[bi].add_theme_stylebox_override(sk, st_map[sk])
-				var tc := Color("#0E1117") if sel else Color("#E2E8F0")
+				var tc := ShiftwardTheme.COL_OBSIDIAN_INK if sel else Color("#D8CCB2")
 				haz_btns[bi].add_theme_color_override("font_color", tc)
 				haz_btns[bi].add_theme_color_override("font_hover_color", tc)
 				haz_btns[bi].add_theme_color_override("font_focus_color", tc)
+				haz_btns[bi].add_theme_color_override("font_pressed_color", tc)
 			hazard_selected.emit(cap_h)
 		)
 		haz_row.add_child(hb)
@@ -450,20 +482,20 @@ func show_title_screen() -> void:
 	var save_wave := int(active_run_summary.get("wave", 1))
 	var save_endless := bool(active_run_summary.get("endless", false))
 	var cont_txt := Loc.tf("btn_continue_run_endless_fmt", [save_wave]) if save_endless else Loc.tf("btn_continue_run_fmt", [save_wave])
-	var continue_btn := _make_cta(cont_txt, Color("#0F766E"), Color("#34D399"), Color("#ECFDF5"), Vector2(340, 38))
+	var continue_btn := _make_cta(cont_txt, Color("#133A36"), ShiftwardTheme.COL_GOLD_BRIGHT, Color("#ECFDF5"), Vector2(340, 38))
 	continue_btn.name = "ContinueRunButton"
 	continue_btn.add_theme_font_size_override("font_size", 13)
 	continue_btn.visible = has_save
 	continue_btn.pressed.connect(func(): continue_run_requested.emit())
 	vb.add_child(continue_btn)
 
-	var play_btn := _make_cta(Loc.t("btn_play_campaign"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(340, 42))
+	var play_btn := _make_cta(Loc.t("btn_play_campaign"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, ShiftwardTheme.COL_OBSIDIAN_INK, Vector2(340, 42))
 	play_btn.name = "PlayCampaignButton"
 	play_btn.add_theme_font_size_override("font_size", 14)
 	play_btn.pressed.connect(func(): start_campaign_requested.emit())
 	vb.add_child(play_btn)
 
-	var binder_btn := _make_cta(Loc.t("btn_binder"), Color("#201438"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(340, 36))
+	var binder_btn := _make_cta(Loc.t("btn_binder"), Color("#151A26"), ShiftwardTheme.COL_BRASS, Color("#EFE6D5"), Vector2(340, 36))
 	binder_btn.name = "OpenBinderButton"
 	binder_btn.pressed.connect(func():
 		_return_screen_after_binder = ScreenId.TITLE
@@ -471,20 +503,20 @@ func show_title_screen() -> void:
 	)
 	vb.add_child(binder_btn)
 
-	var help_btn := _make_cta(Loc.t("btn_how_to_play"), Color("#162933"), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(340, 34))
+	var help_btn := _make_cta(Loc.t("btn_how_to_play"), Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, ShiftwardTheme.COL_GOLD_BRIGHT, Vector2(340, 34), false, true)
 	help_btn.pressed.connect(func(): show_how_to_play(ScreenId.TITLE))
 	vb.add_child(help_btn)
 
 	var opt_row := HBoxContainer.new()
 	opt_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	opt_row.add_theme_constant_override("separation", 8)
-	var b_slow := _make_cta(setting_slowmo_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(166, 30))
+	var b_slow := _make_cta(setting_slowmo_label, Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#D8CCB2"), Vector2(166, 30), false, true)
 	b_slow.add_theme_font_size_override("font_size", 11)
 	b_slow.pressed.connect(func():
 		slowmo_cycle_requested.emit()
 		b_slow.text = setting_slowmo_label
 	)
-	var b_sfx := _make_cta(setting_mute_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(166, 30))
+	var b_sfx := _make_cta(setting_mute_label, Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#D8CCB2"), Vector2(166, 30), false, true)
 	b_sfx.add_theme_font_size_override("font_size", 11)
 	b_sfx.pressed.connect(func():
 		mute_toggle_requested.emit()
@@ -497,7 +529,7 @@ func show_title_screen() -> void:
 	var foot := Label.new()
 	foot.text = Loc.t("title_foot")
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	foot.add_theme_color_override("font_color", ShiftwardTheme.COL_MUTED)
+	foot.add_theme_color_override("font_color", Color("#9C9380"))
 	foot.add_theme_font_size_override("font_size", 10)
 	vb.add_child(foot)
 
@@ -554,8 +586,9 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 
 		var slot_panel := PanelContainer.new()
 		slot_panel.custom_minimum_size = Vector2(248, 366)
-		var bcol := Color("#FFE28A") if is_h else (ShiftwardTheme.COL_AETHER if fin >= 3 else ShiftwardTheme.COL_BRASS)
-		slot_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#141B29"), bcol, 8, 12, true))
+		var bcol := Color("#FFE28A") if is_h else (ShiftwardTheme.COL_GOLD_BRIGHT if fin >= 3 else ShiftwardTheme.COL_BRASS_DIM)
+		var sbg := Color("#1F180D") if is_h else (Color("#161926") if fin >= 3 else Color("#121722"))
+		slot_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(sbg, bcol, 8, 12, true, 34.0))
 		hbox.add_child(slot_panel)
 
 		var cvb := VBoxContainer.new()
@@ -584,7 +617,7 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 		meta_lbl.text = Loc.t("pack_sealed_tap")
 		cvb.add_child(meta_lbl)
 
-		var action_btn := _make_cta(Loc.t("pack_sealed_tap").replace("\n", " "), Color("#1E1633"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(214, 36))
+		var action_btn := _make_cta(Loc.t("pack_sealed_tap").replace("\n", " "), Color("#151A26"), ShiftwardTheme.COL_BRASS, Color("#EFE6D5"), Vector2(214, 36))
 		if first_focus == null:
 			first_focus = action_btn
 		cvb.add_child(action_btn)
@@ -602,13 +635,15 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 				var fin_txt := Loc.t("finish_%d" % clampi(fin, 0, 4))
 				var seal_txt := (" • " + Loc.seal_label(seal)) if seal != "" else ""
 				meta_lbl.text = "%s%s" % [fin_txt, seal_txt]
-				meta_lbl.add_theme_color_override("font_color", Color("#FFE28A") if fin >= 3 else ShiftwardTheme.COL_TEAL)
+				meta_lbl.add_theme_color_override("font_color", Color("#FFE28A") if fin >= 3 else ShiftwardTheme.COL_GOLD_BRIGHT)
 				action_btn.text = Loc.t("btn_claim_card")
 				var st := ShiftwardTheme.make_cta_button_styles(ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT)
 				for k in st.keys():
 					action_btn.add_theme_stylebox_override(k, st[k])
-				action_btn.add_theme_color_override("font_color", Color("#0E1117"))
-				action_btn.add_theme_color_override("font_hover_color", Color("#0E1117"))
+				action_btn.add_theme_color_override("font_color", ShiftwardTheme.COL_OBSIDIAN_INK)
+				action_btn.add_theme_color_override("font_hover_color", ShiftwardTheme.COL_OBSIDIAN_INK)
+				action_btn.add_theme_color_override("font_focus_color", ShiftwardTheme.COL_OBSIDIAN_INK)
+				action_btn.add_theme_color_override("font_pressed_color", ShiftwardTheme.COL_OBSIDIAN_INK)
 				var am := _audio()
 				if am != null:
 					am.play_sfx("booster_rip", "SFX_Combo", 0.0, 1.0)
@@ -625,14 +660,14 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 	bot_row.add_theme_constant_override("separation", 16)
 	vb.add_child(bot_row)
 
-	var rev_all := _make_cta(Loc.t("btn_reveal_all"), Color("#162933"), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(220, 36))
+	var rev_all := _make_cta(Loc.t("btn_reveal_all"), Color("#151A26"), ShiftwardTheme.COL_BRASS, ShiftwardTheme.COL_GOLD_BRIGHT, Vector2(220, 36))
 	rev_all.pressed.connect(func():
 		for fn in reveal_callables:
 			fn.call()
 	)
 	bot_row.add_child(rev_all)
 
-	var skip_btn := _make_cta(Loc.t("btn_skip_draft"), Color("#1A2332"), ShiftwardTheme.COL_SLATE_BORDER, Color("#DCE5F2"), Vector2(280, 36))
+	var skip_btn := _make_cta(Loc.t("btn_skip_draft"), Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#D8CCB2"), Vector2(280, 36))
 	skip_btn.pressed.connect(func(): draft_chosen.emit("SKIP_HEAL"))
 	bot_row.add_child(skip_btn)
 
@@ -687,7 +722,7 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 	title.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
 	hdr_row.add_child(title)
 
-	var close_btn := _make_cta(Loc.t("binder_back"), Color("#261820"), ShiftwardTheme.COL_DANGER, Color("#FCA5A5"), Vector2(160, 32))
+	var close_btn := _make_cta(Loc.t("binder_back"), Color("#261519"), ShiftwardTheme.COL_DANGER, Color("#F5C2C7"), Vector2(160, 32), false, true)
 	close_btn.add_theme_font_size_override("font_size", 11)
 	close_btn.pressed.connect(_close_binder_return)
 	hdr_row.add_child(close_btn)
@@ -699,10 +734,12 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 
 	var tab_legends_btn := _make_cta(
 		Loc.tf("binder_tab_legends_fmt", [binder.count_owned()]),
-		ShiftwardTheme.COL_AETHER if _binder_tab == 0 else Color("#151C2B"),
-		Color("#F3E8FF") if _binder_tab == 0 else ShiftwardTheme.COL_SLATE_BORDER,
-		Color("#0E1117") if _binder_tab == 0 else Color("#CBD5E1"),
-		Vector2(240, 32)
+		ShiftwardTheme.COL_AMBER if _binder_tab == 0 else Color("#151A26"),
+		ShiftwardTheme.COL_AMBER_LIGHT if _binder_tab == 0 else ShiftwardTheme.COL_BRASS_DIM,
+		ShiftwardTheme.COL_OBSIDIAN_INK if _binder_tab == 0 else Color("#D8CCB2"),
+		Vector2(240, 32),
+		false,
+		true
 	)
 	tab_legends_btn.name = "BinderTabLegendsBtn"
 	tab_legends_btn.add_theme_font_size_override("font_size", 12)
@@ -714,10 +751,12 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 
 	var tab_ms_btn := _make_cta(
 		Loc.tf("binder_tab_milestones_fmt", [binder.milestones.size()]),
-		ShiftwardTheme.COL_AMBER if _binder_tab == 1 else Color("#151C2B"),
-		ShiftwardTheme.COL_AMBER_LIGHT if _binder_tab == 1 else ShiftwardTheme.COL_SLATE_BORDER,
-		Color("#0E1117") if _binder_tab == 1 else Color("#CBD5E1"),
-		Vector2(280, 32)
+		ShiftwardTheme.COL_AMBER if _binder_tab == 1 else Color("#151A26"),
+		ShiftwardTheme.COL_AMBER_LIGHT if _binder_tab == 1 else ShiftwardTheme.COL_BRASS_DIM,
+		ShiftwardTheme.COL_OBSIDIAN_INK if _binder_tab == 1 else Color("#D8CCB2"),
+		Vector2(280, 32),
+		false,
+		true
 	)
 	tab_ms_btn.name = "BinderTabMilestonesBtn"
 	tab_ms_btn.add_theme_font_size_override("font_size", 12)
@@ -729,13 +768,13 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 
 	if _binder_tab == 1:
 		var c_bar := PanelContainer.new()
-		c_bar.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121927"), ShiftwardTheme.COL_TEAL, 6, 8, false))
+		c_bar.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#10151F"), ShiftwardTheme.COL_BRASS, 6, 8, false, 20.0))
 		var top_haz := int(binder.career.get("highest_hazard", -1))
 		var top_haz_str := Loc.t("haz_%d" % clampi(top_haz, 0, 3)) if top_haz >= 0 else Loc.t("career_haz_none")
 		var c_lbl := Label.new()
 		c_lbl.name = "CareerSummaryLabel"
 		c_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		c_lbl.add_theme_color_override("font_color", Color("#E2E8F0"))
+		c_lbl.add_theme_color_override("font_color", Color("#EFE6D5"))
 		c_lbl.add_theme_font_size_override("font_size", 12)
 		c_lbl.text = Loc.tf("career_summary_fmt", [
 			int(binder.career.get("runs_played", 0)),
@@ -762,8 +801,8 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 			m_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			m_card.custom_minimum_size = Vector2(490, 62)
 			var m_bg := Color("#1E180F") if is_done else Color("#111722")
-			var m_bd := Color("#FFE28A") if is_done else Color("#2B364A")
-			m_card.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(m_bg, m_bd, 6, 8, false))
+			var m_bd := Color("#FFE28A") if is_done else ShiftwardTheme.COL_BRASS_DIM
+			m_card.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(m_bg, m_bd, 6, 8, false, 24.0))
 
 			var mvb := VBoxContainer.new()
 			mvb.add_theme_constant_override("separation", 2)
@@ -833,8 +872,8 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 
 		var cell := PanelContainer.new()
 		cell.custom_minimum_size = Vector2(154, 240)
-		var bcol := Color("#FFE28A") if best_fin == 4 else (ShiftwardTheme.element_color(String(ldef.get("tag", ""))) if owned else Color("#242D3E"))
-		cell.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121826"), bcol, 6, 6, true))
+		var bcol := Color("#FFE28A") if best_fin == 4 else (ShiftwardTheme.COL_BRASS if owned else ShiftwardTheme.COL_SLATE_BORDER)
+		cell.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121622"), bcol, 6, 8, true, 30.0))
 		grid.add_child(cell)
 
 		var cvb := VBoxContainer.new()
@@ -859,12 +898,16 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 		c_ctr.add_child(cw)
 		cvb.add_child(c_ctr)
 
+		var elem_col := ShiftwardTheme.element_color(String(ldef.get("tag", "")))
+		var tag_txt_col := Color("#EFE6D5").lerp(elem_col, 0.42) if owned else Color("#6C7380")
 		var insp_btn := _make_cta(
 			("%s · 360°" % String(ldef.get("serial", lid))) if owned else Loc.tf("binder_locked_fmt", [String(ldef.get("serial", lid))]),
-			Color("#192334") if owned else Color("#10141E"),
-			bcol if owned else Color("#2A3346"),
-			Color("#F8FAFC") if owned else Color("#64748B"),
-			Vector2(140, 28)
+			Color("#151A26") if owned else Color("#10141E"),
+			ShiftwardTheme.COL_BRASS if owned else ShiftwardTheme.COL_BRASS_DIM,
+			tag_txt_col,
+			Vector2(138, 28),
+			false,
+			true
 		)
 		insp_btn.add_theme_font_size_override("font_size", 10)
 		insp_btn.disabled = not owned
@@ -924,14 +967,14 @@ func show_collector_inspector(legend_id: String, binder: BinderStore, legend_def
 	var ctrl_row := HBoxContainer.new()
 	ctrl_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	ctrl_row.add_theme_constant_override("separation", 8)
-	var flip_btn := _make_cta(Loc.t("btn_flip_card"), Color("#162832"), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(148, 32))
+	var flip_btn := _make_cta(Loc.t("btn_flip_card"), Color("#151A26"), ShiftwardTheme.COL_BRASS, ShiftwardTheme.COL_GOLD_BRIGHT, Vector2(148, 32), false, true)
 	flip_btn.add_theme_font_size_override("font_size", 11)
 	flip_btn.pressed.connect(func(): big_card.show_card_back = not big_card.show_card_back)
 	ctrl_row.add_child(flip_btn)
 
 	var clay_lbl := Loc.t("mode_clay_sculpt")
 	var mode_names := ["3D HOLO", "SO SÁNH 2D|3D", clay_lbl] if Loc.lang == "VI" else ["3D HOLO", "2D | 3D SPLIT", clay_lbl]
-	var mode_btn := _make_cta("XEM: " + mode_names[0] if Loc.lang == "VI" else "MODE: " + mode_names[0], Color("#1C132D"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(148, 32))
+	var mode_btn := _make_cta("XEM: " + mode_names[0] if Loc.lang == "VI" else "MODE: " + mode_names[0], Color("#151A26"), ShiftwardTheme.COL_BRASS_DIM, Color("#EFE6D5"), Vector2(148, 32), false, true)
 	mode_btn.add_theme_font_size_override("font_size", 11)
 	mode_btn.pressed.connect(func():
 		var next_m := (big_card.debug_mode + 1) % 3
@@ -973,23 +1016,18 @@ func show_collector_inspector(legend_id: String, binder: BinderStore, legend_def
 		for bi in range(fin_btns.size()):
 			var b := fin_btns[bi]
 			var is_act := (bi == active_ft)
-			var b_bdr := Color("#FFE28A") if bi == 4 else (Color("#A5F3FC") if is_act else accent.darkened(0.15))
-			var b_bg := (Color("#4A3510") if bi == 4 else Color("#123947")) if is_act else Color("#141B29")
-			var b_txt := Color("#FFF6CC") if (is_act and bi == 4) else (Color("#F8FAFC") if is_act else Color("#94A3B8"))
-			var st_f := ShiftwardTheme.make_cta_button_styles(b_bg, b_bdr)
+			var b_bg := ShiftwardTheme.COL_AMBER if is_act else Color("#141923")
+			var b_bdr := ShiftwardTheme.COL_AMBER_LIGHT if is_act else (Color("#FFE28A") if bi == 4 else ShiftwardTheme.COL_BRASS_DIM)
+			var b_txt := ShiftwardTheme.COL_OBSIDIAN_INK if is_act else (ShiftwardTheme.COL_GOLD_BRIGHT if bi == 4 else Color("#CFC5B2"))
+			var st_f := ShiftwardTheme.make_cta_button_styles(b_bg, b_bdr, false, true)
 			for sk in st_f.keys():
-				if is_act:
-					var sb_act := st_f[sk] as StyleBoxFlat
-					if sb_act != null:
-						sb_act.set_border_width_all(2)
-						sb_act.shadow_color = Color(b_bdr.r, b_bdr.g, b_bdr.b, 0.45)
-						sb_act.shadow_size = 6
 				b.add_theme_stylebox_override(sk, st_f[sk])
 			b.add_theme_color_override("font_color", b_txt)
-			b.add_theme_color_override("font_hover_color", Color("#FFFFFF"))
+			b.add_theme_color_override("font_hover_color", ShiftwardTheme.COL_OBSIDIAN_INK if is_act else ShiftwardTheme.COL_AMBER_LIGHT)
 			b.add_theme_color_override("font_focus_color", b_txt)
+			b.add_theme_color_override("font_pressed_color", b_txt)
 	for ft in range(5):
-		var fb := _make_cta(Loc.t("finish_%d" % ft), Color("#141B29"), Color("#FFE28A") if ft == 4 else accent, Color("#94A3B8"), Vector2(108, 32))
+		var fb := _make_cta(Loc.t("finish_%d" % ft), Color("#141923"), Color("#FFE28A") if ft == 4 else ShiftwardTheme.COL_BRASS_DIM, Color("#CFC5B2"), Vector2(108, 32), false, true)
 		fb.name = "FinishTierBtn%d" % ft
 		fb.add_theme_font_size_override("font_size", 11)
 		fin_btns.append(fb)
@@ -1006,7 +1044,7 @@ func show_collector_inspector(legend_id: String, binder: BinderStore, legend_def
 	# Full Lore & Tactical Stats Panel
 	var info_panel := PanelContainer.new()
 	info_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	info_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#0D121C"), ShiftwardTheme.COL_SLATE_BORDER, 6, 14))
+	info_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#0C1018"), ShiftwardTheme.COL_BRASS_DIM, 6, 14))
 	var rtl := RichTextLabel.new()
 	rtl.bbcode_enabled = true
 	rtl.scroll_active = true
@@ -1039,7 +1077,7 @@ func show_collector_inspector(legend_id: String, binder: BinderStore, legend_def
 	info_panel.add_child(rtl)
 	right_col.add_child(info_panel)
 
-	var back_btn := _make_cta(Loc.t("btn_back_binder"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(240, 38))
+	var back_btn := _make_cta(Loc.t("btn_back_binder"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, ShiftwardTheme.COL_OBSIDIAN_INK, Vector2(240, 38))
 	back_btn.pressed.connect(func(): show_binder(binder, legend_defs, card_defs))
 	right_col.add_child(back_btn)
 	back_btn.grab_focus.call_deferred()
@@ -1090,7 +1128,7 @@ func show_pause_menu() -> void:
 	title.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
 	vb.add_child(title)
 
-	var resume_btn := _make_cta(Loc.t("btn_resume"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(400, 40))
+	var resume_btn := _make_cta(Loc.t("btn_resume"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, ShiftwardTheme.COL_OBSIDIAN_INK, Vector2(400, 40))
 	resume_btn.name = "ResumeButton"
 	resume_btn.pressed.connect(func(): resume_requested.emit())
 	vb.add_child(resume_btn)
@@ -1098,14 +1136,14 @@ func show_pause_menu() -> void:
 	var nav_row := HBoxContainer.new()
 	nav_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	nav_row.add_theme_constant_override("separation", 8)
-	var binder_btn := _make_cta(Loc.t("btn_binder"), Color("#201438"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(196, 34))
+	var binder_btn := _make_cta(Loc.t("btn_binder"), Color("#151A26"), ShiftwardTheme.COL_BRASS, Color("#EFE6D5"), Vector2(196, 34), false, true)
 	binder_btn.add_theme_font_size_override("font_size", 11)
 	binder_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	binder_btn.pressed.connect(func():
 		_return_screen_after_binder = ScreenId.PAUSE
 		open_binder_requested.emit()
 	)
-	var help_btn := _make_cta(Loc.t("btn_how_to_play"), Color("#162832"), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_TEAL, Vector2(196, 34))
+	var help_btn := _make_cta(Loc.t("btn_how_to_play"), Color("#151A26"), ShiftwardTheme.COL_BRASS_DIM, ShiftwardTheme.COL_GOLD_BRIGHT, Vector2(196, 34), false, true)
 	help_btn.add_theme_font_size_override("font_size", 11)
 	help_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	help_btn.pressed.connect(func(): show_how_to_play(ScreenId.PAUSE))
@@ -1116,18 +1154,18 @@ func show_pause_menu() -> void:
 	var util_row := HBoxContainer.new()
 	util_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	util_row.add_theme_constant_override("separation", 8)
-	var lang_btn := _make_cta(Loc.t("btn_lang_short"), Color("#1C132D"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(128, 32))
+	var lang_btn := _make_cta(Loc.t("btn_lang_short"), Color("#151A26"), ShiftwardTheme.COL_BRASS, Color("#EFE6D5"), Vector2(128, 32), false, true)
 	lang_btn.add_theme_font_size_override("font_size", 11)
 	lang_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lang_btn.pressed.connect(func(): language_toggle_requested.emit())
-	var b_slow := _make_cta(setting_slowmo_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(128, 32))
+	var b_slow := _make_cta(setting_slowmo_label, Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#D8CCB2"), Vector2(128, 32), false, true)
 	b_slow.add_theme_font_size_override("font_size", 11)
 	b_slow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_slow.pressed.connect(func():
 		slowmo_cycle_requested.emit()
 		b_slow.text = setting_slowmo_label
 	)
-	var b_sfx := _make_cta(setting_mute_label, Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(128, 32))
+	var b_sfx := _make_cta(setting_mute_label, Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#D8CCB2"), Vector2(128, 32), false, true)
 	b_sfx.add_theme_font_size_override("font_size", 11)
 	b_sfx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_sfx.pressed.connect(func():
@@ -1141,7 +1179,7 @@ func show_pause_menu() -> void:
 
 	# Compact Audio & Accessibility Panel
 	var set_panel := PanelContainer.new()
-	set_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#0D131F"), ShiftwardTheme.COL_SLATE_BORDER, 6, 10, true))
+	set_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#0D131F"), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true))
 	var svb := VBoxContainer.new()
 	svb.add_theme_constant_override("separation", 8)
 	set_panel.add_child(svb)
@@ -1149,7 +1187,7 @@ func show_pause_menu() -> void:
 	var set_hdr := Label.new()
 	set_hdr.text = Loc.t("lbl_settings_hdr")
 	set_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	set_hdr.add_theme_color_override("font_color", ShiftwardTheme.COL_TEAL)
+	set_hdr.add_theme_color_override("font_color", ShiftwardTheme.COL_GOLD_BRIGHT)
 	set_hdr.add_theme_font_size_override("font_size", 10)
 	set_hdr.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
 	svb.add_child(set_hdr)
@@ -1204,7 +1242,7 @@ func show_pause_menu() -> void:
 	sfx_row.add_child(_pause_sfx_pct)
 	svb.add_child(sfx_row)
 
-	_pause_shake_btn = _make_cta(_shake_strength_text(), Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(380, 32))
+	_pause_shake_btn = _make_cta(_shake_strength_text(), Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#EFE6D5"), Vector2(380, 32), false, true)
 	_pause_shake_btn.name = "ShakeStrengthButton"
 	_pause_shake_btn.add_theme_font_size_override("font_size", 11)
 	_pause_shake_btn.pressed.connect(func():
@@ -1214,7 +1252,7 @@ func show_pause_menu() -> void:
 	)
 	svb.add_child(_pause_shake_btn)
 
-	_pause_flash_btn = _make_cta(_reduce_flash_text(), Color("#17202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#E2E8F0"), Vector2(380, 32))
+	_pause_flash_btn = _make_cta(_reduce_flash_text(), Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#EFE6D5"), Vector2(380, 32), false, true)
 	_pause_flash_btn.name = "ReduceFlashButton"
 	_pause_flash_btn.add_theme_font_size_override("font_size", 11)
 	_pause_flash_btn.pressed.connect(func():
@@ -1228,11 +1266,11 @@ func show_pause_menu() -> void:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 10)
-	var rst_btn := _make_cta(Loc.t("btn_restart"), Color("#2B1A1E"), ShiftwardTheme.COL_DANGER, Color("#FCA5A5"), Vector2(194, 34))
+	var rst_btn := _make_cta(Loc.t("btn_restart"), Color("#2B161A"), ShiftwardTheme.COL_DANGER, Color("#F5C2C7"), Vector2(194, 34), false, true)
 	rst_btn.add_theme_font_size_override("font_size", 11)
 	rst_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rst_btn.pressed.connect(func(): restart_requested.emit())
-	var ttl_btn := _make_cta(Loc.t("btn_title"), Color("#18202E"), ShiftwardTheme.COL_SLATE_BORDER, Color("#CBD5E1"), Vector2(194, 34))
+	var ttl_btn := _make_cta(Loc.t("btn_title"), Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#D8CCB2"), Vector2(194, 34), false, true)
 	ttl_btn.add_theme_font_size_override("font_size", 11)
 	ttl_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ttl_btn.pressed.connect(func(): return_to_title_requested.emit())
@@ -1367,7 +1405,7 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 	for p in pillars:
 		var box := PanelContainer.new()
 		box.custom_minimum_size = Vector2(246, 260)
-		box.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#151C2B"), p["col"], 6, 10))
+		box.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121722"), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true, 32.0))
 		var bvb := VBoxContainer.new()
 		bvb.add_theme_constant_override("separation", 6)
 		box.add_child(bvb)
@@ -1398,14 +1436,14 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 		cols.add_child(box)
 
 	var hk_panel := PanelContainer.new()
-	hk_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#0D131F"), ShiftwardTheme.COL_SLATE_BORDER, 6, 8, false))
+	hk_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#0C1018"), ShiftwardTheme.COL_BRASS_DIM, 6, 8, false, 24.0))
 	var hk_vb := VBoxContainer.new()
 	hk_vb.add_theme_constant_override("separation", 2)
 	hk_panel.add_child(hk_vb)
 	var hk_hdr := Label.new()
 	hk_hdr.text = Loc.t("hotkeys_guide_hdr")
 	hk_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hk_hdr.add_theme_color_override("font_color", ShiftwardTheme.COL_TEAL)
+	hk_hdr.add_theme_color_override("font_color", ShiftwardTheme.COL_GOLD_BRIGHT)
 	hk_hdr.add_theme_font_size_override("font_size", 10)
 	hk_hdr.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
 	hk_vb.add_child(hk_hdr)
@@ -1413,14 +1451,14 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 	hk_body.text = Loc.t("hotkeys_guide_body")
 	hk_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hk_body.autowrap_mode = TextServer.AUTOWRAP_WORD
-	hk_body.add_theme_color_override("font_color", Color("#CBD5E1"))
+	hk_body.add_theme_color_override("font_color", Color("#D8CCB2"))
 	hk_body.add_theme_font_size_override("font_size", 11)
 	hk_vb.add_child(hk_body)
 	vb.add_child(hk_panel)
 
 	var back_row := HBoxContainer.new()
 	back_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	var back_btn := _make_cta("ĐÃ HIỂU — QUAY LẠI" if is_vi else "GOT IT — BACK", ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(220, 40))
+	var back_btn := _make_cta("ĐÃ HIỂU — QUAY LẠI" if is_vi else "GOT IT — BACK", ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, ShiftwardTheme.COL_OBSIDIAN_INK, Vector2(220, 40))
 	back_btn.pressed.connect(func():
 		if _return_screen_after_help == ScreenId.PAUSE:
 			show_pause_menu()
@@ -1445,12 +1483,12 @@ func show_relic_offer(relic_ids: Array[String], relic_defs: Dictionary) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_backdrop.color = Color(0.03, 0.04, 0.07, 0.86)
 
-	var vb := _create_centered_modal(Vector2(740, 380), ShiftwardTheme.COL_TEAL)
+	var vb := _create_centered_modal(Vector2(760, 410), ShiftwardTheme.COL_BRASS, 20)
 
 	var title := Label.new()
 	title.text = Loc.t("relic_title")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_color_override("font_color", ShiftwardTheme.COL_TEAL)
+	title.add_theme_color_override("font_color", ShiftwardTheme.COL_GOLD_BRIGHT)
 	title.add_theme_font_size_override("font_size", 21)
 	title.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
 	vb.add_child(title)
@@ -1458,7 +1496,7 @@ func show_relic_offer(relic_ids: Array[String], relic_defs: Dictionary) -> void:
 	var sub := Label.new()
 	sub.text = Loc.t("relic_sub")
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_color_override("font_color", Color("#A8B4C4"))
+	sub.add_theme_color_override("font_color", Color("#C9BFA9"))
 	sub.add_theme_font_size_override("font_size", 13)
 	vb.add_child(sub)
 
@@ -1470,31 +1508,47 @@ func show_relic_offer(relic_ids: Array[String], relic_defs: Dictionary) -> void:
 	var first_btn: Button = null
 	for rid in relic_ids:
 		var rdef: Dictionary = relic_defs[rid]
-		var rcol := Color(String(rdef.get("color", "#2EE6D6")))
+		var rcol := Color(String(rdef.get("color", "#E8C97A")))
 		var panel := PanelContainer.new()
-		panel.custom_minimum_size = Vector2(215, 240)
-		panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#15202E"), rcol, 7, 14, true))
+		panel.custom_minimum_size = Vector2(220, 276)
+		panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121722"), ShiftwardTheme.COL_BRASS, 7, 14, true, 34.0))
 
 		var rvb := VBoxContainer.new()
-		rvb.add_theme_constant_override("separation", 10)
+		rvb.add_theme_constant_override("separation", 8)
 		panel.add_child(rvb)
 
+		var icon_tex := ArtRegistry.get_relic_icon(rid)
+		if icon_tex != null:
+			var icon_ctr := CenterContainer.new()
+			var icon_rect := TextureRect.new()
+			icon_rect.name = "RelicIcon_%s" % rid
+			icon_rect.texture = icon_tex
+			icon_rect.custom_minimum_size = Vector2(64, 64)
+			icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			icon_ctr.add_child(icon_rect)
+			rvb.add_child(icon_ctr)
+
 		var nm := Label.new()
-		nm.text = "* " + Loc.relic_name(rdef)
-		nm.add_theme_color_override("font_color", rcol)
+		nm.text = Loc.relic_name(rdef)
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nm.add_theme_color_override("font_color", Color("#F0E4C8").lerp(rcol, 0.35))
 		nm.add_theme_font_size_override("font_size", 15)
 		nm.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
 		rvb.add_child(nm)
 
 		var desc := Label.new()
 		desc.text = Loc.relic_desc(rdef)
+		desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD
-		desc.add_theme_color_override("font_color", Color("#F1F5F9"))
+		desc.add_theme_color_override("font_color", Color("#EFE6D5"))
 		desc.add_theme_font_size_override("font_size", 12)
 		desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		rvb.add_child(desc)
 
-		var btn := _make_cta(Loc.t("btn_equip_relic"), ShiftwardTheme.COL_TEAL, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(184, 38))
+		var btn := _make_cta(Loc.t("btn_equip_relic"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, ShiftwardTheme.COL_OBSIDIAN_INK, Vector2(184, 38))
 		var cap_rid := rid
 		btn.pressed.connect(func(): relic_chosen.emit(cap_rid))
 		rvb.add_child(btn)
@@ -1538,7 +1592,7 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 	# Permanent 24K Gold Heirloom Engraving Bar on Wave 5 Victory!
 	if victory and not mvp_candidates.is_empty():
 		var h_panel := PanelContainer.new()
-		h_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#1A1610"), Color("#FFE28A"), 7, 12, true))
+		h_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#1C160C"), Color("#FFE28A"), 7, 12, true, 34.0))
 		var hvb := VBoxContainer.new()
 		hvb.add_theme_constant_override("separation", 8)
 		h_panel.add_child(hvb)
@@ -1578,7 +1632,7 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 				dmg_lbl.add_theme_font_size_override("font_size", 10)
 				mbox.add_child(dmg_lbl)
 
-				var ebtn := _make_cta(Loc.t("btn_engrave"), Color("#D8A646"), Color("#FFF2C2"), Color("#0E1117"), Vector2(146, 30))
+				var ebtn := _make_cta(Loc.t("btn_engrave"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, ShiftwardTheme.COL_OBSIDIAN_INK, Vector2(146, 30), false, true)
 				ebtn.add_theme_font_size_override("font_size", 11)
 				var cap_lid := lid
 				ebtn.pressed.connect(func(): heirloom_engrave_requested.emit(cap_lid))
@@ -1588,7 +1642,7 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 		vb.add_child(h_panel)
 
 	var grid_panel := PanelContainer.new()
-	grid_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#0D1119"), ShiftwardTheme.COL_SLATE_BORDER, 6, 12))
+	grid_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#0C1018"), ShiftwardTheme.COL_BRASS_DIM, 6, 12))
 
 	var builds := int(telemetry.get("build_uses", 0))
 	var shifts := int(telemetry.get("shift_uses", 0))
@@ -1634,18 +1688,18 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 	btn_row.add_theme_constant_override("separation", 10)
 
 	if victory:
-		var endless_btn := _make_cta(Loc.t("btn_continue_endless"), ShiftwardTheme.COL_TEAL, Color("#A5F3FC"), Color("#0E1117"), Vector2(246, 42))
+		var endless_btn := _make_cta(Loc.t("btn_continue_endless"), Color("#133A36"), ShiftwardTheme.COL_GOLD_BRIGHT, Color("#ECFDF5"), Vector2(246, 42))
 		endless_btn.name = "ContinueEndlessButton"
 		endless_btn.add_theme_font_size_override("font_size", 12)
 		endless_btn.pressed.connect(func(): continue_endless_requested.emit())
 		btn_row.add_child(endless_btn)
 
-	var again_btn := _make_cta(Loc.t("btn_play_again"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, Color("#0E1117"), Vector2(180, 42))
+	var again_btn := _make_cta(Loc.t("btn_play_again"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, ShiftwardTheme.COL_OBSIDIAN_INK, Vector2(180, 42))
 	again_btn.add_theme_font_size_override("font_size", 12)
 	again_btn.pressed.connect(func(): restart_requested.emit())
 	btn_row.add_child(again_btn)
 
-	var binder_btn := _make_cta(Loc.t("btn_binder"), Color("#201438"), ShiftwardTheme.COL_AETHER, Color("#F3E8FF"), Vector2(228, 42))
+	var binder_btn := _make_cta(Loc.t("btn_binder"), Color("#171C28"), ShiftwardTheme.COL_BRASS, Color("#EFE6D5"), Vector2(228, 42))
 	binder_btn.name = "VictoryOpenBinderBtn"
 	binder_btn.add_theme_font_size_override("font_size", 11)
 	binder_btn.pressed.connect(func():
@@ -1654,7 +1708,7 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 	)
 	btn_row.add_child(binder_btn)
 
-	var title_btn := _make_cta(Loc.t("btn_title"), Color("#171E2C"), ShiftwardTheme.COL_SLATE_BORDER, Color("#CBD5E1"), Vector2(138, 42))
+	var title_btn := _make_cta(Loc.t("btn_title"), Color("#121722"), ShiftwardTheme.COL_BRASS_DIM, Color("#D8CCB2"), Vector2(138, 42))
 	title_btn.add_theme_font_size_override("font_size", 12)
 	title_btn.pressed.connect(func(): return_to_title_requested.emit())
 	btn_row.add_child(title_btn)

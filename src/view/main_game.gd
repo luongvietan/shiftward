@@ -59,6 +59,7 @@ var _lbl_next_wave: Label
 var _synergy_panel: PanelContainer
 var _lbl_synergy_hdr: Label
 var _lbl_synergy_body: RichTextLabel
+var _relic_icons_row: HBoxContainer
 var _btn_field_guide: Button
 var _lbl_inspector: RichTextLabel
 var _lbl_log: RichTextLabel
@@ -249,9 +250,18 @@ class _ScreenTacticalOverlay extends Node2D:
 		if _font == null:
 			return
 		var sz := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, fsize)
-		var r := Rect2(center.x - sz.x * 0.5 - 10.0, center.y - sz.y * 0.5 - 4.0, sz.x + 20.0, sz.y + 8.0)
+		var r := Rect2(center.x - sz.x * 0.5 - 11.0, center.y - sz.y * 0.5 - 4.5, sz.x + 22.0, sz.y + 9.0)
+		var outer_gold := border_col if (border_col.a > 0.5 and border_col != Color.WHITE) else ShiftwardTheme.COL_BRASS
+		# Soft obsidian drop shadow
+		draw_rect(Rect2(r.position + Vector2(0.0, 2.0), r.size), Color(0.02, 0.03, 0.05, 0.62))
+		# Outer dark obsidian bevel backing
+		draw_rect(r.grow(1.5), Color("#080A10"))
+		# Sculpted interior plaque fill
 		draw_rect(r, bg)
-		draw_rect(r, border_col, false, 1.5)
+		# Outer antique-gold bezel hairline
+		draw_rect(r, outer_gold, false, 1.5)
+		# Subtle inner burnished-gold double trim hairline
+		draw_rect(r.grow(-2.2), Color(ShiftwardTheme.COL_GOLD_BRIGHT.r, ShiftwardTheme.COL_GOLD_BRIGHT.g, ShiftwardTheme.COL_GOLD_BRIGHT.b, 0.28), false, 1.0)
 		draw_string(_font, Vector2(center.x - sz.x * 0.5, center.y + sz.y * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, txt_col)
 
 
@@ -472,25 +482,52 @@ func _make_hud_btn(label: String, min_w: float = 38.0, accent: Color = Shiftward
 	b.text = label
 	b.custom_minimum_size = Vector2(min_w, 30)
 	b.focus_mode = Control.FOCUS_ALL
-	var st := StyleBoxFlat.new()
-	st.bg_color = Color("#161E2C")
-	st.border_color = accent
-	st.set_border_width_all(1)
-	st.border_width_bottom = 2
-	st.set_corner_radius_all(4)
-	var hov := st.duplicate()
-	hov.bg_color = Color("#243148")
-	hov.border_color = COL_AMBER
-	var foc := st.duplicate()
-	foc.border_color = COL_TEAL
-	foc.set_border_width_all(2)
-	var prs := st.duplicate()
-	prs.bg_color = Color("#101622")
-	b.add_theme_stylebox_override("normal", st)
-	b.add_theme_stylebox_override("hover", hov)
-	b.add_theme_stylebox_override("focus", foc)
-	b.add_theme_stylebox_override("pressed", prs)
-	b.add_theme_color_override("font_color", COL_TEXT)
+	var is_tiny := (min_w > 0.0 and min_w <= 34.0)
+	var pm_x := 10.0 if is_tiny else 16.0
+	var pm_y := 9.0 if is_tiny else 10.0
+	var pad_x := 3.0 if is_tiny else 6.0
+	var tint := ShiftwardTheme._button_obsidian_tint(Color("#151A24"), accent)
+	var st := ShiftwardTheme.make_9slice("btn_obsidian", pm_x, pm_y, pm_x, pm_y, pad_x, 3.0, pad_x, 3.0, tint)
+	if st != null:
+		var hov := st.duplicate() as StyleBoxTexture
+		hov.modulate_color = Color(minf(1.32, tint.r * 1.22), minf(1.28, tint.g * 1.16), minf(1.18, tint.b * 1.04), 1.0)
+		var foc := st.duplicate() as StyleBoxTexture
+		foc.modulate_color = Color(minf(1.36, tint.r * 1.28), minf(1.32, tint.g * 1.22), minf(1.18, tint.b * 1.06), 1.0)
+		var prs := st.duplicate() as StyleBoxTexture
+		prs.modulate_color = Color(tint.r * 0.76, tint.g * 0.76, tint.b * 0.80, 1.0)
+		var dis := st.duplicate() as StyleBoxTexture
+		dis.modulate_color = Color(0.55, 0.57, 0.62, 0.78)
+		b.add_theme_stylebox_override("normal", st)
+		b.add_theme_stylebox_override("hover", hov)
+		b.add_theme_stylebox_override("focus", foc)
+		b.add_theme_stylebox_override("pressed", prs)
+		b.add_theme_stylebox_override("disabled", dis)
+	else:
+		var fb := StyleBoxFlat.new()
+		fb.bg_color = Color("#161E2C")
+		fb.border_color = ShiftwardTheme.COL_BRASS_DIM
+		fb.set_border_width_all(1)
+		fb.border_width_bottom = 2
+		fb.set_corner_radius_all(4)
+		fb.content_margin_left = pad_x
+		fb.content_margin_right = pad_x
+		var hov_fb := fb.duplicate()
+		hov_fb.bg_color = Color("#243148")
+		hov_fb.border_color = COL_AMBER
+		var foc_fb := fb.duplicate()
+		foc_fb.border_color = ShiftwardTheme.COL_GOLD_BRIGHT
+		foc_fb.set_border_width_all(2)
+		var prs_fb := fb.duplicate()
+		prs_fb.bg_color = Color("#101622")
+		b.add_theme_stylebox_override("normal", fb)
+		b.add_theme_stylebox_override("hover", hov_fb)
+		b.add_theme_stylebox_override("focus", foc_fb)
+		b.add_theme_stylebox_override("pressed", prs_fb)
+	b.add_theme_color_override("font_color", Color("#EFE6D5"))
+	b.add_theme_color_override("font_hover_color", ShiftwardTheme.COL_AMBER_LIGHT)
+	b.add_theme_color_override("font_focus_color", ShiftwardTheme.COL_GOLD_BRIGHT)
+	b.add_theme_color_override("font_pressed_color", COL_AMBER)
+	b.add_theme_color_override("font_disabled_color", Color("#666E7C"))
 	b.add_theme_font_size_override("font_size", 11)
 	return b
 
@@ -501,8 +538,8 @@ func _build_top_bar() -> void:
 	bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	bar.offset_bottom = 48.0
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.06, 0.08, 0.12, 0.92)
-	st.border_color = ShiftwardTheme.COL_BRASS_DIM
+	st.bg_color = Color(0.045, 0.055, 0.085, 0.95)
+	st.border_color = ShiftwardTheme.COL_BRASS
 	st.border_width_bottom = 2
 	st.set_content_margin_all(6)
 	bar.add_theme_stylebox_override("panel", st)
@@ -513,8 +550,9 @@ func _build_top_bar() -> void:
 	bar.add_child(hbox)
 
 	var brand := Label.new()
-	brand.text = "[SHIFTWARD]"
-	brand.add_theme_color_override("font_color", COL_AMBER)
+	brand.text = "SHIFTWARD"
+	brand.add_theme_color_override("font_color", ShiftwardTheme.COL_GOLD_BRIGHT)
+	brand.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
 	brand.add_theme_font_size_override("font_size", 14)
 	hbox.add_child(brand)
 
@@ -604,6 +642,7 @@ func _build_top_bar() -> void:
 	_btn_pause = _make_hud_btn("||", 24)
 	_btn_pause.pressed.connect(_toggle_pause)
 	hbox.add_child(_btn_pause)
+	_refresh_speed_pause_visuals()
 
 	_btn_slowmo_mode = _make_hud_btn(Loc.t("top_slow"), 48, COL_TEAL)
 	_btn_slowmo_mode.pressed.connect(_cycle_slowmo_mode)
@@ -637,7 +676,7 @@ func _build_boss_hp_banner() -> void:
 
 	_boss_bar_panel = PanelContainer.new()
 	_boss_bar_panel.custom_minimum_size = Vector2(440, 40)
-	_boss_bar_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.14, 0.05, 0.07, 0.94), COL_DANGER, 6, 6))
+	_boss_bar_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.14, 0.05, 0.07, 0.95), COL_DANGER, 6, 7, true, 22.0))
 	_boss_bar_panel.visible = false
 	holder.add_child(_boss_bar_panel)
 
@@ -647,7 +686,7 @@ func _build_boss_hp_banner() -> void:
 
 	_boss_bar_lbl = Label.new()
 	_boss_bar_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_boss_bar_lbl.add_theme_color_override("font_color", Color("#FCA5A5"))
+	_boss_bar_lbl.add_theme_color_override("font_color", Color("#F5C2C7"))
 	_boss_bar_lbl.add_theme_font_size_override("font_size", 11)
 	vb.add_child(_boss_bar_lbl)
 
@@ -655,8 +694,10 @@ func _build_boss_hp_banner() -> void:
 	_boss_bar_pb.custom_minimum_size = Vector2(416, 12)
 	_boss_bar_pb.show_percentage = false
 	var fill := StyleBoxFlat.new()
-	fill.bg_color = COL_DANGER
-	fill.set_corner_radius_all(3)
+	fill.bg_color = Color("#9E1B2B")
+	fill.border_color = ShiftwardTheme.COL_GOLD_BRIGHT
+	fill.border_width_top = 1
+	fill.set_corner_radius_all(2)
 	_boss_bar_pb.add_theme_stylebox_override("fill", fill)
 	vb.add_child(_boss_bar_pb)
 
@@ -673,13 +714,13 @@ func _build_left_sidebar() -> void:
 	_hud_root.add_child(vbox)
 
 	var p_wave := PanelContainer.new()
-	p_wave.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.09, 0.13, 0.88), ShiftwardTheme.COL_BRASS_DIM, 6, 9, true))
+	p_wave.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.055, 0.068, 0.098, 0.94), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true, 32.0))
 	var wv := VBoxContainer.new()
 	wv.add_theme_constant_override("separation", 4)
 	p_wave.add_child(wv)
 
 	_lbl_wave_title = Label.new()
-	_lbl_wave_title.add_theme_color_override("font_color", COL_AMBER)
+	_lbl_wave_title.add_theme_color_override("font_color", ShiftwardTheme.COL_GOLD_BRIGHT)
 	_lbl_wave_title.add_theme_font_size_override("font_size", 13)
 	wv.add_child(_lbl_wave_title)
 
@@ -692,7 +733,7 @@ func _build_left_sidebar() -> void:
 	wv.add_child(_lbl_wave_roster)
 
 	var nw_sep := HSeparator.new()
-	nw_sep.modulate = Color(1.0, 1.0, 1.0, 0.35)
+	nw_sep.modulate = Color(0.78, 0.61, 0.24, 0.42)
 	wv.add_child(nw_sep)
 
 	_lbl_next_wave = Label.new()
@@ -704,20 +745,26 @@ func _build_left_sidebar() -> void:
 	wv.add_child(_lbl_next_wave)
 	vbox.add_child(p_wave)
 
-	# Compact Relics & Triad Synergy Card (frees the Highland meadow & 6x6 viaduct!)
+	# Compact Relics & Triad Synergy Card (unified obsidian-gold frame!)
 	_synergy_panel = PanelContainer.new()
 	_synergy_panel.name = "SynergyPanel"
-	_synergy_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.10, 0.14, 0.86), Color("#264954"), 6, 9, true))
+	_synergy_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.055, 0.068, 0.098, 0.94), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true, 32.0))
 	var syn_vb := VBoxContainer.new()
 	syn_vb.add_theme_constant_override("separation", 5)
 	_synergy_panel.add_child(syn_vb)
 
 	_lbl_synergy_hdr = Label.new()
 	_lbl_synergy_hdr.text = Loc.t("synergy_hdr")
-	_lbl_synergy_hdr.add_theme_color_override("font_color", COL_TEAL)
+	_lbl_synergy_hdr.add_theme_color_override("font_color", ShiftwardTheme.COL_GOLD_BRIGHT)
 	_lbl_synergy_hdr.add_theme_font_size_override("font_size", 11)
 	_lbl_synergy_hdr.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
 	syn_vb.add_child(_lbl_synergy_hdr)
+
+	_relic_icons_row = HBoxContainer.new()
+	_relic_icons_row.name = "RelicIconsRow"
+	_relic_icons_row.add_theme_constant_override("separation", 4)
+	_relic_icons_row.visible = false
+	syn_vb.add_child(_relic_icons_row)
 
 	_lbl_synergy_body = RichTextLabel.new()
 	_lbl_synergy_body.bbcode_enabled = true
@@ -729,7 +776,7 @@ func _build_left_sidebar() -> void:
 	vbox.add_child(_synergy_panel)
 
 	# Compact Field Guide Button (opens full How-To-Play modal on click or H key)
-	_btn_field_guide = _make_hud_btn(Loc.t("btn_guide_short"), 206, COL_TEAL)
+	_btn_field_guide = _make_hud_btn(Loc.t("btn_guide_short"), 206, ShiftwardTheme.COL_BRASS)
 	_btn_field_guide.name = "FieldGuideButton"
 	_btn_field_guide.custom_minimum_size = Vector2(0, 32)
 	_btn_field_guide.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -750,7 +797,7 @@ func _build_right_sidebar() -> void:
 	_hud_root.add_child(vbox)
 
 	var p_insp := PanelContainer.new()
-	p_insp.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.09, 0.13, 0.88), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true))
+	p_insp.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.055, 0.068, 0.098, 0.94), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true, 32.0))
 	p_insp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_lbl_inspector = RichTextLabel.new()
 	_lbl_inspector.bbcode_enabled = true
@@ -763,7 +810,7 @@ func _build_right_sidebar() -> void:
 	_legend_action_pill = PanelContainer.new()
 	_legend_action_pill.name = "LegendActionPill"
 	_legend_action_pill.visible = false
-	_legend_action_pill.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.09, 0.14, 0.94), COL_AMBER, 6, 8, true))
+	_legend_action_pill.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.075, 0.11, 0.95), ShiftwardTheme.COL_GOLD_BRIGHT, 6, 8, true, 26.0))
 	var pill_vb := VBoxContainer.new()
 	pill_vb.add_theme_constant_override("separation", 5)
 	_legend_action_pill.add_child(pill_vb)
@@ -772,19 +819,19 @@ func _build_right_sidebar() -> void:
 	_lbl_legend_pill_hdr.name = "LegendPillHeader"
 	_lbl_legend_pill_hdr.clip_text = true
 	_lbl_legend_pill_hdr.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_lbl_legend_pill_hdr.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER_LIGHT)
+	_lbl_legend_pill_hdr.add_theme_color_override("font_color", ShiftwardTheme.COL_GOLD_BRIGHT)
 	_lbl_legend_pill_hdr.add_theme_font_size_override("font_size", 11)
 	_lbl_legend_pill_hdr.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
 	pill_vb.add_child(_lbl_legend_pill_hdr)
 
-	_btn_legend_targeting = _make_hud_btn("", 196, COL_TEAL)
+	_btn_legend_targeting = _make_hud_btn("", 196, ShiftwardTheme.COL_BRASS)
 	_btn_legend_targeting.name = "LegendTargetingBtn"
 	_btn_legend_targeting.custom_minimum_size = Vector2(196, 28)
 	_btn_legend_targeting.add_theme_font_size_override("font_size", 10)
 	_btn_legend_targeting.pressed.connect(_on_legend_targeting_pressed)
 	pill_vb.add_child(_btn_legend_targeting)
 
-	_btn_legend_recall = _make_hud_btn("", 196, COL_AMBER)
+	_btn_legend_recall = _make_hud_btn("", 196, ShiftwardTheme.COL_AMBER)
 	_btn_legend_recall.name = "LegendRecallBtn"
 	_btn_legend_recall.custom_minimum_size = Vector2(196, 28)
 	_btn_legend_recall.add_theme_font_size_override("font_size", 10)
@@ -793,7 +840,7 @@ func _build_right_sidebar() -> void:
 	vbox.add_child(_legend_action_pill)
 
 	var p_log := PanelContainer.new()
-	p_log.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.08, 0.12, 0.88), Color("#253045"), 6, 9))
+	p_log.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.055, 0.068, 0.098, 0.94), ShiftwardTheme.COL_BRASS_DIM, 6, 10, false, 32.0))
 	p_log.custom_minimum_size = Vector2(222, 130)
 	_lbl_log = RichTextLabel.new()
 	_lbl_log.bbcode_enabled = true
@@ -810,8 +857,8 @@ func _build_bottom_dock() -> void:
 	dock.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	dock.offset_top = -190.0
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.05, 0.07, 0.10, 0.94)
-	st.border_color = ShiftwardTheme.COL_BRASS_DIM
+	st.bg_color = Color(0.045, 0.055, 0.085, 0.95)
+	st.border_color = ShiftwardTheme.COL_BRASS
 	st.border_width_top = 2
 	st.set_content_margin_all(10)
 	dock.add_theme_stylebox_override("panel", st)
@@ -823,7 +870,7 @@ func _build_bottom_dock() -> void:
 
 	var res_panel := PanelContainer.new()
 	res_panel.custom_minimum_size = Vector2(246, 166)
-	res_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121824"), ShiftwardTheme.COL_SLATE_BORDER, 6, 8, true))
+	res_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121824"), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true, 32.0))
 	row.add_child(res_panel)
 
 	var rv := VBoxContainer.new()
@@ -885,12 +932,13 @@ func _build_bottom_dock() -> void:
 	_btn_start_wave.name = "StartWaveButton"
 	_btn_start_wave.custom_minimum_size = Vector2(210, 114)
 	_btn_start_wave.focus_mode = Control.FOCUS_ALL
-	var cta := ShiftwardTheme.make_cta_button_styles(COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT)
+	var cta := ShiftwardTheme.make_cta_button_styles(COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, false)
 	for k in cta.keys():
 		_btn_start_wave.add_theme_stylebox_override(k, cta[k])
-	_btn_start_wave.add_theme_color_override("font_color", Color("#0E1117"))
-	_btn_start_wave.add_theme_color_override("font_hover_color", Color("#0E1117"))
-	_btn_start_wave.add_theme_color_override("font_focus_color", Color("#0E1117"))
+	_btn_start_wave.add_theme_color_override("font_color", ShiftwardTheme.COL_OBSIDIAN_INK)
+	_btn_start_wave.add_theme_color_override("font_hover_color", ShiftwardTheme.COL_OBSIDIAN_INK)
+	_btn_start_wave.add_theme_color_override("font_focus_color", ShiftwardTheme.COL_OBSIDIAN_INK)
+	_btn_start_wave.add_theme_color_override("font_pressed_color", ShiftwardTheme.COL_OBSIDIAN_INK)
 	_btn_start_wave.add_theme_color_override("font_disabled_color", Color("#94A3B8"))
 	_btn_start_wave.add_theme_font_size_override("font_size", 18)
 	_btn_start_wave.pressed.connect(_on_start_wave_pressed)
@@ -905,7 +953,7 @@ func _build_bottom_dock() -> void:
 func _apply_compact_btn_margins(b: Button, horiz_pad: int) -> void:
 	for state_name in ["normal", "hover", "focus", "pressed", "disabled"]:
 		if b.has_theme_stylebox_override(state_name):
-			var sb := b.get_theme_stylebox(state_name) as StyleBoxFlat
+			var sb: StyleBox = b.get_theme_stylebox(state_name)
 			if sb != null:
 				sb.content_margin_left = horiz_pad
 				sb.content_margin_right = horiz_pad
@@ -1017,6 +1065,8 @@ func _on_continue_saved_run() -> void:
 	board_diorama.title_showcase_mode = false
 	board_diorama.xray_slices_enabled = false
 	juice.reset_all()
+	if cutin_banner != null:
+		cutin_banner.reset_cutin()
 	_selected_card_uid = -1
 	_select_tower(-1)
 	_dragging_card_uid = -1
@@ -1158,6 +1208,8 @@ func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 	board_diorama.reset_visuals()
 	board_diorama.xray_slices_enabled = false
 	juice.reset_all()
+	if cutin_banner != null:
+		cutin_banner.reset_cutin()
 
 	_selected_card_uid = -1
 	_select_tower(-1)
@@ -1211,7 +1263,7 @@ func _process(delta: float) -> void:
 	_last_proc_tick_usec = now_usec
 
 	_decal_cooldown = maxf(0.0, _decal_cooldown - delta)
-	_hover_sfx_cooldown = maxf(0.0, _hover_sfx_cooldown - delta)
+	_hover_sfx_cooldown = maxf(0.0, _hover_sfx_cooldown - cam_dt)
 
 	# Frame-rate-independent camera zoom smoothing + bounds-clamped pan + pixel-snapped shake & roll
 	var target_zoom := 1.0
@@ -1313,7 +1365,7 @@ func _process(delta: float) -> void:
 				dio_dt = delta * 0.35
 		board_diorama.tick_visuals(dio_dt)
 	_screen_overlay.queue_redraw()
-	_update_hand_layout(delta)
+	_update_hand_layout(cam_dt)
 	_refresh_all_hud()
 
 
@@ -1478,7 +1530,7 @@ func _consume_sim_events() -> void:
 				if oc_cells.size() > 0:
 					oc_screen_pos = world_to_screen(center_sum / float(oc_cells.size()))
 				AudioManager.duck_bgm(0.55, -7.5)
-				juice.feedback(JuiceController.FeedbackTier.LARGE, oc_screen_pos, Color(1.0, 0.85, 0.30))
+				juice.feedback(JuiceController.FeedbackTier.LARGE, oc_screen_pos, Color(1.0, 0.85, 0.30), { "skip_if_active": true })
 				juice.record_overclock_streak(oc_screen_pos + Vector2(0, -64), mult)
 				AudioManager.play_overclock_chime(maxi(0, oc_cells.size() - 3))
 				_push_log(Loc.tf("log_overclock", [mult]))
@@ -1623,6 +1675,8 @@ func _consume_sim_events() -> void:
 				if not _end_screen_shown:
 					_end_screen_shown = true
 					juice.cancel_hit_stop()
+					if cutin_banner != null:
+						cutin_banner.reset_cutin()
 					AudioManager.play_sfx("victory_chord", "SFX_Combo", 0.0)
 					_clear_run_autosave()
 					TelemetryLogger.record_run_end(sim.telemetry)
@@ -1635,6 +1689,8 @@ func _consume_sim_events() -> void:
 				if not _end_screen_shown:
 					_end_screen_shown = true
 					juice.cancel_hit_stop()
+					if cutin_banner != null:
+						cutin_banner.reset_cutin()
 					AudioManager.play_sfx("core_hit_gong", "SFX_Tactile", 1.5, 0.72)
 					_clear_run_autosave()
 					TelemetryLogger.record_run_end(sim.telemetry)
@@ -2268,6 +2324,22 @@ func _refresh_synergy_panel() -> void:
 	else:
 		prog_line = "[color=#94E8DF]%s[/color]" % Loc.tf("synergy_triad_need", [triad_count])
 	var rel_lines: Array[String] = []
+	if _relic_icons_row != null:
+		for ch in _relic_icons_row.get_children():
+			ch.queue_free()
+		_relic_icons_row.visible = not sim.relics.is_empty()
+		for rid in sim.relics:
+			var rtex := ArtRegistry.get_relic_icon(rid)
+			if rtex != null:
+				var rdef_ic: Dictionary = sim.relic_defs.get(rid, {})
+				var r_rect := TextureRect.new()
+				r_rect.texture = rtex
+				r_rect.custom_minimum_size = Vector2(22, 22)
+				r_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				r_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				r_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+				r_rect.tooltip_text = "%s — %s" % [Loc.relic_name(rdef_ic), Loc.relic_desc(rdef_ic)]
+				_relic_icons_row.add_child(r_rect)
 	if sim.relics.is_empty():
 		rel_lines.append("[color=#64748B]%s[/color]" % Loc.t("synergy_relics_empty"))
 	else:
@@ -2389,9 +2461,7 @@ func _set_speed(mult: float) -> void:
 	_paused = false
 	if _btn_pause != null:
 		_btn_pause.text = "||"
-	_set_btn_accent(_btn_speed_1, COL_TEAL if mult < 1.5 else ShiftwardTheme.COL_SLATE_BORDER)
-	_set_btn_accent(_btn_speed_2, COL_AMBER if (mult >= 1.5 and mult < 2.5) else ShiftwardTheme.COL_SLATE_BORDER)
-	_set_btn_accent(_btn_speed_3, COL_AMBER if mult >= 2.5 else ShiftwardTheme.COL_SLATE_BORDER)
+	_refresh_speed_pause_visuals()
 
 
 func _cycle_speed() -> void:
@@ -2406,14 +2476,33 @@ func _cycle_speed() -> void:
 func _toggle_pause() -> void:
 	_paused = not _paused
 	_btn_pause.text = ">" if _paused else "||"
+	_refresh_speed_pause_visuals()
+
+
+func _refresh_speed_pause_visuals() -> void:
+	_set_btn_accent(_btn_speed_1, COL_AMBER if (not _paused and _speed_mult < 1.5) else ShiftwardTheme.COL_SLATE_BORDER)
+	_set_btn_accent(_btn_speed_2, COL_AMBER if (not _paused and _speed_mult >= 1.5 and _speed_mult < 2.5) else ShiftwardTheme.COL_SLATE_BORDER)
+	_set_btn_accent(_btn_speed_3, COL_AMBER if (not _paused and _speed_mult >= 2.5) else ShiftwardTheme.COL_SLATE_BORDER)
+	_set_btn_accent(_btn_pause, COL_AMBER if _paused else ShiftwardTheme.COL_SLATE_BORDER)
 
 
 func _set_btn_accent(btn: Button, border_col: Color) -> void:
 	if btn == null:
 		return
-	var sb := btn.get_theme_stylebox("normal") as StyleBoxFlat
-	if sb != null:
-		sb.border_color = border_col
+	var sb: StyleBox = btn.get_theme_stylebox("normal")
+	if sb is StyleBoxTexture:
+		var st := sb as StyleBoxTexture
+		if border_col == COL_AMBER:
+			st.modulate_color = Color(1.30, 1.18, 0.90, 1.0)
+			btn.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER_LIGHT)
+		elif border_col == COL_TEAL:
+			st.modulate_color = Color(0.95, 1.14, 1.10, 1.0)
+			btn.add_theme_color_override("font_color", Color("#EFE6D5"))
+		else:
+			st.modulate_color = Color(0.96, 0.97, 1.00, 1.0)
+			btn.add_theme_color_override("font_color", Color("#D8CCB2"))
+	elif sb is StyleBoxFlat:
+		(sb as StyleBoxFlat).border_color = border_col
 
 
 func _cycle_slowmo_mode() -> void:
@@ -2860,6 +2949,8 @@ func _tick_capture_driver(delta: float) -> void:
 			3:
 				if _capture_timer >= 0.45:
 					_save_viewport_png("shot_03_shift_overclock_preview.png")
+					if cutin_banner != null:
+						cutin_banner.manual_clock = true
 					var uid_s := _find_row_shift_uid()
 					sim.play_card_shift(uid_s, SlabShiftEngine.ShiftKind.ROW_SLIDE, 4, -1)
 					_cancel_card_selection()
@@ -2867,12 +2958,18 @@ func _tick_capture_driver(delta: float) -> void:
 					for _t in range(4):
 						sim.step(SimEngine.FIXED_DT)
 						_consume_sim_events()
+					if cutin_banner != null:
+						cutin_banner.update_cutin(0.18)
 					_capture_stage = 4
 					_capture_timer = 0.0
 			4:
-				if _capture_timer >= 0.16:
-					# Captures LIVE 0.45s Holographic 3D Parallax Overclock Legend Cut-In Banner!
+				if _capture_timer >= 0.0:
+					# Captures the live 0.45s Overclock cut-in banner at peak sweep regardless of Engine.time_scale
 					_save_viewport_png("shot_04_overclock_cutin.png")
+					if cutin_banner != null:
+						cutin_banner.manual_clock = false
+						cutin_banner.reset_cutin()
+					juice.cancel_hit_stop()
 					# Ensure live combat continues smoothly with Boss + Golem + Crawlers for X-Ray & Boss shots!
 					overlays.hide_overlay()
 					_set_hud_modal_locked(false)

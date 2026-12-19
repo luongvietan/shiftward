@@ -16,6 +16,16 @@ const PATHS: Dictionary = {
 	"card_cryo": "res://assets/voxels/icons/card_cryo.png",
 }
 
+const UI_PATHS: Dictionary = {
+	"panel_obsidian": "res://assets/art/ui/ui_panel_obsidian_gold.png",
+	"panel_modal": "res://assets/art/ui/ui_panel_modal_ornate.png",
+	"btn_gold_primary": "res://assets/art/ui/ui_btn_gold_primary.png",
+	"btn_gold_ornate": "res://assets/art/ui/ui_btn_gold_ornate.png",
+	"btn_obsidian": "res://assets/art/ui/ui_btn_obsidian_slate.png",
+	"card_back": "res://assets/art/ui/card_back_obsidian_gold.png",
+	"title_crest": "res://assets/art/ui/ui_title_crest.png",
+}
+
 static var _cache: Dictionary = {}
 static var _gbuffer_cache: Dictionary = {} # legend_id -> { "albedo", "depth", "normal", "mask" }
 
@@ -31,6 +41,18 @@ static func get_tex(key: String) -> Texture2D:
 		_cache[key] = tex
 		return tex
 	return null
+
+
+static func get_ui_tex(key: String) -> Texture2D:
+	if not UI_PATHS.has(key):
+		return null
+	return _load_tex_path(String(UI_PATHS[key]))
+
+
+static func get_relic_icon(relic_id: String) -> Texture2D:
+	if relic_id == "":
+		return null
+	return _load_tex_path("res://assets/art/ui/relics/relic_%s.png" % relic_id)
 
 
 static func _load_tex_path(res_path: String) -> Texture2D:

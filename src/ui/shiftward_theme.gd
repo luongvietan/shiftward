@@ -17,6 +17,9 @@ const COL_TEXT := Color("#F1F5F9")
 const COL_MUTED := Color("#94A3B8")
 const COL_AETHER := Color("#9D4EDD")
 const COL_CORRODE := Color("#7AE582")
+const COL_GOLD_BRIGHT := Color("#E8C97A")
+const COL_BRONZE_DEEP := Color("#5C4622")
+const COL_OBSIDIAN_INK := Color("#0B0E14")
 
 const FONT_REGULAR_PATH := "res://assets/fonts/BeVietnamPro-Regular.ttf"
 const FONT_BOLD_PATH := "res://assets/fonts/BeVietnamPro-Bold.ttf"
@@ -71,65 +74,119 @@ static func build_theme() -> Theme:
 	var panel_sb := make_obsidian_panel(COL_SURFACE, COL_SLATE_BORDER, 6, 10)
 	t.set_stylebox("panel", "PanelContainer", panel_sb)
 
-	# 2. Button
-	var btn_normal := StyleBoxFlat.new()
-	btn_normal.bg_color = Color("#182030")
-	btn_normal.border_color = Color("#3A4863")
-	btn_normal.set_border_width_all(1)
-	btn_normal.border_width_bottom = 2
-	btn_normal.set_corner_radius_all(5)
-	btn_normal.set_content_margin_all(6)
+	# 2. Button (sculpted carved obsidian & antique brass 9-slice)
+	var btn_styles := make_cta_button_styles(Color("#151A24"), COL_BRASS_DIM, false, true)
+	t.set_stylebox("normal", "Button", btn_styles["normal"])
+	t.set_stylebox("hover", "Button", btn_styles["hover"])
+	t.set_stylebox("pressed", "Button", btn_styles["pressed"])
+	t.set_stylebox("focus", "Button", btn_styles["focus"])
+	t.set_stylebox("disabled", "Button", btn_styles["disabled"])
 
-	var btn_hover := btn_normal.duplicate()
-	btn_hover.bg_color = Color("#243149")
-	btn_hover.border_color = COL_AMBER
-
-	var btn_pressed := btn_normal.duplicate()
-	btn_pressed.bg_color = Color("#101622")
-	btn_pressed.border_color = COL_AMBER_LIGHT
-
-	var btn_focus := btn_normal.duplicate()
-	btn_focus.bg_color = Color("#1A2D38")
-	btn_focus.border_color = COL_TEAL
-	btn_focus.set_border_width_all(2)
-
-	var btn_disabled := btn_normal.duplicate()
-	btn_disabled.bg_color = Color("#11151E")
-	btn_disabled.border_color = Color("#212938")
-
-	t.set_stylebox("normal", "Button", btn_normal)
-	t.set_stylebox("hover", "Button", btn_hover)
-	t.set_stylebox("pressed", "Button", btn_pressed)
-	t.set_stylebox("focus", "Button", btn_focus)
-	t.set_stylebox("disabled", "Button", btn_disabled)
-
-	t.set_color("font_color", "Button", COL_TEXT)
+	t.set_color("font_color", "Button", Color("#EFE6D5"))
 	t.set_color("font_hover_color", "Button", COL_AMBER_LIGHT)
-	t.set_color("font_focus_color", "Button", COL_TEAL)
+	t.set_color("font_focus_color", "Button", COL_GOLD_BRIGHT)
 	t.set_color("font_pressed_color", "Button", COL_AMBER)
-	t.set_color("font_disabled_color", "Button", Color("#566378"))
+	t.set_color("font_disabled_color", "Button", Color("#666E7C"))
 	t.set_font_size("font_size", "Button", 12)
 
 	# 3. Label & RichTextLabel defaults
 	t.set_color("font_color", "Label", COL_TEXT)
 	t.set_color("default_color", "RichTextLabel", COL_TEXT)
 
-	# 4. ProgressBar
+	# 4. ProgressBar (obsidian recess + brushed antique-gold fill with bright top highlight)
 	var pb_bg := StyleBoxFlat.new()
-	pb_bg.bg_color = Color("#0D1119")
-	pb_bg.border_color = COL_SLATE_BORDER
+	pb_bg.bg_color = COL_VOID
+	pb_bg.border_color = COL_BRONZE_DEEP
 	pb_bg.set_border_width_all(1)
-	pb_bg.set_corner_radius_all(4)
+	pb_bg.set_corner_radius_all(3)
 	var pb_fill := StyleBoxFlat.new()
-	pb_fill.bg_color = COL_AMBER
-	pb_fill.set_corner_radius_all(3)
+	pb_fill.bg_color = COL_BRASS
+	pb_fill.border_color = COL_GOLD_BRIGHT
+	pb_fill.border_width_top = 1
+	pb_fill.set_corner_radius_all(2)
 	t.set_stylebox("background", "ProgressBar", pb_bg)
 	t.set_stylebox("fill", "ProgressBar", pb_fill)
 
 	return t
 
 
-static func make_obsidian_panel(bg: Color = COL_SURFACE, border: Color = COL_SLATE_BORDER, radius: int = 6, margin: int = 10, accent_top: bool = false) -> StyleBoxFlat:
+static func make_9slice(
+	tex_key: String,
+	pm_l: float, pm_t: float, pm_r: float, pm_b: float,
+	pad_l: float, pad_t: float, pad_r: float, pad_b: float,
+	tint: Color = Color.WHITE
+) -> StyleBoxTexture:
+	var tex := ArtRegistry.get_ui_tex(tex_key)
+	if tex == null:
+		return null
+	var sb := StyleBoxTexture.new()
+	sb.texture = tex
+	sb.texture_margin_left = pm_l
+	sb.texture_margin_top = pm_t
+	sb.texture_margin_right = pm_r
+	sb.texture_margin_bottom = pm_b
+	sb.content_margin_left = pad_l
+	sb.content_margin_top = pad_t
+	sb.content_margin_right = pad_r
+	sb.content_margin_bottom = pad_b
+	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	sb.modulate_color = tint
+	return sb
+
+
+static func _panel_tint_for(bg: Color, border: Color) -> Color:
+	var alpha := clampf(bg.a, 0.90, 1.0)
+	if border == COL_DANGER or (bg.r > bg.g * 1.55 and bg.r > bg.b * 1.35 and bg.r > 0.10):
+		return Color(1.06, 0.88, 0.88, alpha)
+	if border == Color("#FFE28A") or border == COL_AMBER_LIGHT or (bg.r > 0.095 and bg.r > bg.b * 1.35 and bg.g > bg.b * 1.15):
+		return Color(1.05, 1.00, 0.90, alpha)
+	if border == COL_TEAL or border == Color("#34D399"):
+		return Color(0.95, 1.01, 1.01, alpha)
+	if border == COL_AETHER:
+		return Color(0.98, 0.95, 1.03, alpha)
+	if border == COL_BRASS or border == COL_GOLD_BRIGHT or border == COL_AMBER:
+		return Color(1.02, 1.00, 0.96, alpha)
+	if border == COL_SLATE_BORDER or border == COL_BRASS_DIM or border == Color("#242D3E") or border == Color("#2B364A") or border == Color("#253045"):
+		return Color(0.96, 0.97, 1.00, alpha)
+	return Color.WHITE.lerp(Color(maxf(0.76, border.r), maxf(0.76, border.g), maxf(0.76, border.b), 1.0), 0.18) * Color(1.0, 1.0, 1.0, alpha)
+
+
+static func _is_gold_cta(bg: Color, use_ornate_gold: bool) -> bool:
+	if use_ornate_gold:
+		return true
+	if bg == COL_AMBER or bg == Color("#D8A646") or bg == COL_BRASS or bg == COL_GOLD_BRIGHT:
+		return true
+	if bg.r >= 0.72 and bg.g >= 0.55 and bg.b <= 0.35 and (bg.r - bg.b) >= 0.45:
+		return true
+	return false
+
+
+static func _button_obsidian_tint(bg: Color, border: Color) -> Color:
+	if bg.r > bg.g * 1.35 and bg.r > bg.b * 1.25 and bg.r > 0.13:
+		return Color(1.16, 0.90, 0.90, 1.0) # Subtle crimson-obsidian glaze
+	if (bg.g > bg.r * 1.35 and bg.b > bg.r * 1.15 and bg.g > 0.16) or border == Color("#34D399"):
+		return Color(0.92, 1.14, 1.10, 1.0) # Refined gilded jade-obsidian glaze
+	if border == COL_AETHER or (bg.b > bg.g * 1.4 and bg.r > bg.g):
+		return Color(1.04, 0.96, 1.10, 1.0) # Subtle royal amethyst-obsidian glaze
+	if border == COL_BRASS or border == COL_GOLD_BRIGHT or border == COL_AMBER:
+		return Color(1.04, 1.00, 0.94, 1.0) # Warm antique-brass glaze
+	return Color(0.98, 0.98, 1.00, 1.0) # Pure carved obsidian-slate
+
+
+static func make_obsidian_panel(
+	bg: Color = COL_SURFACE,
+	border: Color = COL_SLATE_BORDER,
+	radius: int = 6,
+	margin: int = 10,
+	accent_top: bool = false,
+	patch_margin: float = 34.0
+) -> StyleBox:
+	var pad := float(margin)
+	var tint := _panel_tint_for(bg, border)
+	var tex_sb := make_9slice("panel_obsidian", patch_margin, patch_margin, patch_margin, patch_margin, pad, pad, pad, pad, tint)
+	if tex_sb != null:
+		return tex_sb
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
@@ -144,7 +201,63 @@ static func make_obsidian_panel(bg: Color = COL_SURFACE, border: Color = COL_SLA
 	return sb
 
 
-static func make_cta_button_styles(bg: Color, border: Color) -> Dictionary:
+static func make_modal_panel(pad: int = 18, tint: Color = Color.WHITE, patch_margin: float = 52.0) -> StyleBox:
+	var p := float(pad)
+	var tex_sb := make_9slice("panel_modal", patch_margin, patch_margin, patch_margin, patch_margin, p, p, p, p, tint)
+	if tex_sb != null:
+		return tex_sb
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#101520")
+	sb.border_color = COL_BRASS
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	sb.set_content_margin_all(pad)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0, 4)
+	return sb
+
+
+static func make_cta_button_styles(bg: Color, border: Color, use_ornate_gold: bool = false, compact_pm: bool = false) -> Dictionary:
+	var is_gold := _is_gold_cta(bg, use_ornate_gold)
+	var pad_x := 6.0 if compact_pm else 8.0
+	var pad_y := 3.0 if compact_pm else 5.0
+
+	if is_gold:
+		var tex_key := "btn_gold_ornate" if use_ornate_gold else "btn_gold_primary"
+		var pm_x := 16.0 if compact_pm else (48.0 if use_ornate_gold else 28.0)
+		var pm_y := 10.0 if compact_pm else (24.0 if use_ornate_gold else 18.0)
+		var n_tex := make_9slice(tex_key, pm_x, pm_y, pm_x, pm_y, pad_x, pad_y, pad_x, pad_y, Color(1.0, 0.99, 0.96, 1.0))
+		if n_tex != null:
+			var h_tex := n_tex.duplicate() as StyleBoxTexture
+			h_tex.modulate_color = Color(1.14, 1.08, 0.96, 1.0)
+			var p_tex := n_tex.duplicate() as StyleBoxTexture
+			p_tex.modulate_color = Color(0.80, 0.74, 0.64, 1.0)
+			var f_tex := n_tex.duplicate() as StyleBoxTexture
+			f_tex.modulate_color = Color(1.18, 1.12, 0.96, 1.0)
+			var d_pm_x := 14.0 if compact_pm else 24.0
+			var d_pm_y := 10.0 if compact_pm else 14.0
+			var d_tex := make_9slice("btn_obsidian", d_pm_x, d_pm_y, d_pm_x, d_pm_y, pad_x, pad_y, pad_x, pad_y, Color(0.55, 0.56, 0.62, 0.92))
+			if d_tex == null:
+				d_tex = n_tex.duplicate() as StyleBoxTexture
+				d_tex.modulate_color = Color(0.50, 0.50, 0.54, 0.85)
+			return { "normal": n_tex, "hover": h_tex, "pressed": p_tex, "focus": f_tex, "disabled": d_tex }
+	else:
+		var pm_x := 14.0 if compact_pm else 24.0
+		var pm_y := 10.0 if compact_pm else 14.0
+		var base_tint := _button_obsidian_tint(bg, border)
+		var n_tex := make_9slice("btn_obsidian", pm_x, pm_y, pm_x, pm_y, pad_x, pad_y, pad_x, pad_y, base_tint)
+		if n_tex != null:
+			var h_tex := n_tex.duplicate() as StyleBoxTexture
+			h_tex.modulate_color = Color(minf(1.32, base_tint.r * 1.22), minf(1.28, base_tint.g * 1.16), minf(1.18, base_tint.b * 1.04), 1.0)
+			var p_tex := n_tex.duplicate() as StyleBoxTexture
+			p_tex.modulate_color = Color(base_tint.r * 0.76, base_tint.g * 0.76, base_tint.b * 0.80, 1.0)
+			var f_tex := n_tex.duplicate() as StyleBoxTexture
+			f_tex.modulate_color = Color(minf(1.36, base_tint.r * 1.28), minf(1.32, base_tint.g * 1.22), minf(1.18, base_tint.b * 1.06), 1.0)
+			var d_tex := n_tex.duplicate() as StyleBoxTexture
+			d_tex.modulate_color = Color(0.55, 0.57, 0.62, 0.80)
+			return { "normal": n_tex, "hover": h_tex, "pressed": p_tex, "focus": f_tex, "disabled": d_tex }
+
 	var n := StyleBoxFlat.new()
 	n.bg_color = bg
 	n.border_color = border
