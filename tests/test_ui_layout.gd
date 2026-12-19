@@ -1695,6 +1695,89 @@ func _initialize() -> void:
 			else:
 				print("  [PASS] Pass 3 Binder Milestones clean vector pips (0 Markdown bullets) OK!")
 
+			# Pass 4: EN Hand Legend Micro-Plaque + Modal Craft + Focus Recovery + Clean Deploy Log + Skip Hint + Cut-In Dedupe
+			var p4_ok := true
+			# 4a. EN hand-scale Legend micro-plaque enabled (<220px), 360 Inspector unobstructed (>=220px)
+			if not CardWidget.should_show_micro_plaque("L01", "EN", 134.0, 0) or CardWidget.should_show_micro_plaque("L01", "EN", 304.0, 0):
+				p4_ok = false
+				push_error("[FAIL] Pass 4: CardWidget.should_show_micro_plaque failed EN Legend width gate!")
+			# 4b. Defeat modal height <= 320 & PlayAgainButton width >= 220
+			var empty_mvps: Array[Dictionary] = []
+			ui.overlays.show_end_screen(false, ui.sim.telemetry, empty_mvps, false)
+			await process_frame
+			await process_frame
+			var again_btn := ui.overlays.find_child("PlayAgainButton", true, false) as Button
+			var defeat_panel: PanelContainer = null
+			if again_btn != null:
+				var anc: Node = again_btn.get_parent()
+				while anc != null:
+					if anc is PanelContainer and anc.get_parent() is CenterContainer:
+						defeat_panel = anc as PanelContainer
+						break
+					anc = anc.get_parent()
+			if defeat_panel == null or defeat_panel.size.y > 320.0:
+				p4_ok = false
+				push_error("[FAIL] Pass 4: Defeat modal height exceeds 320px dead-void cap: %.1f" % (defeat_panel.size.y if defeat_panel != null else -1.0))
+			if again_btn == null or again_btn.size.x < 220.0:
+				p4_ok = false
+				push_error("[FAIL] Pass 4: Defeat PlayAgainButton width < 220px: %.1f" % (again_btn.size.x if again_btn != null else -1.0))
+			# 4c. Pause modal 2-col button width >= 220 & closing Pause/Guide restores non-null focus
+			ui.overlays.show_pause_menu()
+			await process_frame
+			await process_frame
+			var p_binder_btn := ui.overlays.find_child("PauseBinderButton", true, false) as Button
+			var p_guide_btn := ui.overlays.find_child("PauseGuideButton", true, false) as Button
+			if p_binder_btn == null or p_binder_btn.size.x < 220.0 or p_guide_btn == null or p_guide_btn.size.x < 220.0:
+				p4_ok = false
+				push_error("[FAIL] Pass 4: Pause 2-col button width < 220px (binder=%.1f guide=%.1f)" % [
+					p_binder_btn.size.x if p_binder_btn != null else -1.0,
+					p_guide_btn.size.x if p_guide_btn != null else -1.0,
+				])
+			ui._close_pause_menu()
+			await process_frame
+			if vp.gui_get_focus_owner() == null:
+				p4_ok = false
+				push_error("[FAIL] Pass 4: Closing Pause menu left gui_get_focus_owner() == null!")
+			ui._open_field_guide_from_hud()
+			await process_frame
+			ui._close_hud_modal_restore_pause()
+			await process_frame
+			if vp.gui_get_focus_owner() == null:
+				p4_ok = false
+				push_error("[FAIL] Pass 4: Closing [H] Field Guide left gui_get_focus_owner() == null!")
+			# 4d. Deploy combat log contains zero raw (d,d) coordinate tuple in EN & VI
+			var re_coord := RegEx.new()
+			re_coord.compile("\\(\\d+,\\s*\\d+\\)")
+			if loc_node != null:
+				for lng_d in ["EN", "VI"]:
+					loc_node.set_language(lng_d)
+					var dep_line := String(loc_node.tf("log_deployed", ["KAZURA", 3, 4]))
+					if re_coord.search(dep_line) != null:
+						p4_ok = false
+						push_error("[FAIL] Pass 4: log_deployed (%s) leaked raw coord tuple: %s" % [lng_d, dep_line])
+				loc_node.set_language("VI")
+			# 4e. Overclock Cut-In suppresses duplicate big callout when spawn_callout=false & adds exclusion rects
+			ui.juice._popups.clear()
+			var streak_before: int = ui.juice._overclock_streak
+			ui.juice.record_overclock_streak(Vector2(640, 140), 3.5, false)
+			if ui.juice._overclock_streak != streak_before + 1 or not ui.juice._popups.is_empty():
+				p4_ok = false
+				push_error("[FAIL] Pass 4: record_overclock_streak(..., false) must increment streak without spawning duplicate callout!")
+			# 4f. Skip Hint persists across Restart Run
+			var orig_tut_flag: bool = ui._tut_enabled
+			ui._tut_enabled = true
+			ui._btn_skip_tut.pressed.emit()
+			ui._start_fresh_run(ui._run_seed + 1, false)
+			await process_frame
+			if ui._tut_enabled or ui._tut_step < 2 or ui._btn_skip_tut.visible:
+				p4_ok = false
+				push_error("[FAIL] Pass 4: Skip Hint did not persist across Restart Run!")
+			ui._tut_enabled = orig_tut_flag
+			if not p4_ok:
+				failed += 1
+			else:
+				print("  [PASS] Pass 4 Modal Craft + Focus Recovery + EN Legend Plaques + Clean Deploy Log + Skip Hint + Cut-In Dedupe OK!")
+
 			# Clean test boss & restore run cleanly before cleanup
 			ui._start_fresh_run(ui._run_seed + 1, false)
 			await process_frame

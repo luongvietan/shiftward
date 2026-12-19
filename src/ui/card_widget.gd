@@ -563,10 +563,10 @@ func _draw_star4(c: CanvasItem, ctr: Vector2, r_out: float, r_in: float, col: Co
 	c.draw_colored_polygon(pts, col)
 
 
-static func should_show_micro_plaque(cid_str: String, loc_lang_str: String, card_width: float, dbg_mode: int = 0) -> bool:
+static func should_show_micro_plaque(_cid_str: String, _loc_lang_str: String, card_width: float, dbg_mode: int = 0) -> bool:
 	if card_width >= 220.0 or dbg_mode == 2:
 		return false
-	return (not cid_str.begins_with("L")) or loc_lang_str == "VI"
+	return true
 
 
 static func get_vi_spell_nameplate_rect(card_size: Vector2) -> Rect2:

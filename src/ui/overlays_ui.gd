@@ -1332,8 +1332,8 @@ func show_pause_menu() -> void:
 		setting_bgm_slider = clampf(float(am.bgm_slider), 0.0, 1.0)
 		setting_sfx_slider = clampf(float(am.sfx_slider), 0.0, 1.0)
 
-	var vb := _create_centered_modal(Vector2(448, 0), ShiftwardTheme.COL_TEAL, 16)
-	vb.add_theme_constant_override("separation", 8)
+	var vb := _create_centered_modal(Vector2(520, 0), ShiftwardTheme.COL_TEAL, 16)
+	vb.add_theme_constant_override("separation", 9)
 
 	var title := Label.new()
 	title.text = Loc.t("pause_title")
@@ -1343,22 +1343,25 @@ func show_pause_menu() -> void:
 	title.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
 	vb.add_child(title)
 
-	var resume_btn := _make_cta(Loc.t("btn_resume"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, ShiftwardTheme.COL_OBSIDIAN_INK, Vector2(400, 40))
+	var resume_btn := _make_cta(Loc.t("btn_resume"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, ShiftwardTheme.COL_OBSIDIAN_INK, Vector2(468, 40))
 	resume_btn.name = "ResumeButton"
+	resume_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	resume_btn.pressed.connect(func(): resume_requested.emit())
 	vb.add_child(resume_btn)
 
 	var nav_row := HBoxContainer.new()
 	nav_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	nav_row.add_theme_constant_override("separation", 8)
-	var binder_btn := _make_cta(Loc.t("btn_binder"), Color("#151A26"), ShiftwardTheme.COL_BRASS, Color("#EFE6D5"), Vector2(196, 34), false, true)
+	nav_row.add_theme_constant_override("separation", 10)
+	var binder_btn := _make_cta(Loc.t("btn_binder"), Color("#151A26"), ShiftwardTheme.COL_BRASS, Color("#EFE6D5"), Vector2(228, 36), false, true)
+	binder_btn.name = "PauseBinderButton"
 	binder_btn.add_theme_font_size_override("font_size", 11)
 	binder_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	binder_btn.pressed.connect(func():
 		_return_screen_after_binder = ScreenId.PAUSE
 		open_binder_requested.emit()
 	)
-	var help_btn := _make_cta(Loc.t("btn_how_to_play"), Color("#151A26"), ShiftwardTheme.COL_BRASS_DIM, ShiftwardTheme.COL_GOLD_BRIGHT, Vector2(196, 34), false, true)
+	var help_btn := _make_cta(Loc.t("btn_how_to_play"), Color("#151A26"), ShiftwardTheme.COL_BRASS_DIM, ShiftwardTheme.COL_GOLD_BRIGHT, Vector2(228, 36), false, true)
+	help_btn.name = "PauseGuideButton"
 	help_btn.add_theme_font_size_override("font_size", 11)
 	help_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	help_btn.pressed.connect(func(): show_how_to_play(ScreenId.PAUSE))
@@ -1369,18 +1372,18 @@ func show_pause_menu() -> void:
 	var util_row := HBoxContainer.new()
 	util_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	util_row.add_theme_constant_override("separation", 8)
-	var lang_btn := _make_cta(Loc.t("btn_lang_short"), Color("#151A26"), ShiftwardTheme.COL_BRASS, Color("#EFE6D5"), Vector2(128, 32), false, true)
+	var lang_btn := _make_cta(Loc.t("btn_lang_short"), Color("#151A26"), ShiftwardTheme.COL_BRASS, Color("#EFE6D5"), Vector2(150, 32), false, true)
 	lang_btn.add_theme_font_size_override("font_size", 11)
 	lang_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lang_btn.pressed.connect(func(): language_toggle_requested.emit())
-	var b_slow := _make_cta(setting_slowmo_label, Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#D8CCB2"), Vector2(128, 32), false, true)
+	var b_slow := _make_cta(setting_slowmo_label, Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#D8CCB2"), Vector2(150, 32), false, true)
 	b_slow.add_theme_font_size_override("font_size", 11)
 	b_slow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_slow.pressed.connect(func():
 		slowmo_cycle_requested.emit()
 		b_slow.text = setting_slowmo_label
 	)
-	var b_sfx := _make_cta(setting_mute_label, Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#D8CCB2"), Vector2(128, 32), false, true)
+	var b_sfx := _make_cta(setting_mute_label, Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#D8CCB2"), Vector2(150, 32), false, true)
 	b_sfx.add_theme_font_size_override("font_size", 11)
 	b_sfx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_sfx.pressed.connect(func():
@@ -1392,9 +1395,19 @@ func show_pause_menu() -> void:
 	util_row.add_child(b_sfx)
 	vb.add_child(util_row)
 
-	# Compact Audio & Accessibility Panel
+	# Clean recessed Audio & Accessibility Panel (hairline brass border — no inner ornate corner flourishes!)
 	var set_panel := PanelContainer.new()
-	set_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#0D131F"), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true))
+	var set_sb := StyleBoxFlat.new()
+	set_sb.bg_color = Color("#0A101B")
+	set_sb.border_color = Color(ShiftwardTheme.COL_BRASS_DIM.r, ShiftwardTheme.COL_BRASS_DIM.g, ShiftwardTheme.COL_BRASS_DIM.b, 0.58)
+	set_sb.set_border_width_all(1)
+	set_sb.border_width_top = 2
+	set_sb.set_corner_radius_all(6)
+	set_sb.content_margin_left = 14.0
+	set_sb.content_margin_right = 14.0
+	set_sb.content_margin_top = 12.0
+	set_sb.content_margin_bottom = 12.0
+	set_panel.add_theme_stylebox_override("panel", set_sb)
 	var svb := VBoxContainer.new()
 	svb.add_theme_constant_override("separation", 8)
 	set_panel.add_child(svb)
@@ -1484,8 +1497,8 @@ func show_pause_menu() -> void:
 
 	var access_row := HBoxContainer.new()
 	access_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	access_row.add_theme_constant_override("separation", 8)
-	_pause_flash_btn = _make_cta(_reduce_flash_text(), Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#EFE6D5"), Vector2(186, 32), false, true)
+	access_row.add_theme_constant_override("separation", 10)
+	_pause_flash_btn = _make_cta(_reduce_flash_text(), Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#EFE6D5"), Vector2(214, 34), false, true)
 	_pause_flash_btn.name = "ReduceFlashButton"
 	_pause_flash_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_pause_flash_btn.add_theme_font_size_override("font_size", 11)
@@ -1494,7 +1507,7 @@ func show_pause_menu() -> void:
 		if _pause_flash_btn != null:
 			_pause_flash_btn.text = _reduce_flash_text()
 	)
-	_pause_motion_btn = _make_cta(_reduce_motion_text(), Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#EFE6D5"), Vector2(186, 32), false, true)
+	_pause_motion_btn = _make_cta(_reduce_motion_text(), Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#EFE6D5"), Vector2(214, 34), false, true)
 	_pause_motion_btn.name = "ReduceMotionButton"
 	_pause_motion_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_pause_motion_btn.add_theme_font_size_override("font_size", 11)
@@ -1511,11 +1524,11 @@ func show_pause_menu() -> void:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 10)
-	var rst_btn := _make_cta(Loc.t("btn_restart"), Color("#2B161A"), ShiftwardTheme.COL_DANGER, Color("#F5C2C7"), Vector2(194, 34), false, true)
+	var rst_btn := _make_cta(Loc.t("btn_restart"), Color("#2B161A"), ShiftwardTheme.COL_DANGER, Color("#F5C2C7"), Vector2(228, 36), false, true)
 	rst_btn.add_theme_font_size_override("font_size", 11)
 	rst_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rst_btn.pressed.connect(func(): restart_requested.emit())
-	var ttl_btn := _make_cta(Loc.t("btn_title"), Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#D8CCB2"), Vector2(194, 34), false, true)
+	var ttl_btn := _make_cta(Loc.t("btn_title"), Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#D8CCB2"), Vector2(228, 36), false, true)
 	ttl_btn.add_theme_font_size_override("font_size", 11)
 	ttl_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ttl_btn.pressed.connect(func(): return_to_title_requested.emit())
@@ -1824,8 +1837,9 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_backdrop.color = Color(0.03, 0.04, 0.07, 0.90)
 
-	var modal_h := 560.0 if (victory and not mvp_candidates.is_empty()) else 410.0
-	var vb := _create_centered_modal(Vector2(860, modal_h), Color("#FFE28A") if victory else ShiftwardTheme.COL_DANGER, 18)
+	var modal_w := 920.0 if victory else 840.0
+	var modal_h := 540.0 if (victory and not mvp_candidates.is_empty()) else 0.0
+	var vb := _create_centered_modal(Vector2(modal_w, modal_h), Color("#FFE28A") if victory else ShiftwardTheme.COL_DANGER, 18)
 
 	var title := Label.new()
 	title.text = Loc.t("victory_title") if victory else Loc.t("defeat_title")
@@ -1870,7 +1884,10 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 				cw.showcase_mode = true
 				cw.reduce_flashing = setting_reduce_flash
 				cw.reduce_camera_motion = setting_reduce_motion
-				cw.setup(6600, cdef, { "id": lid, "finish_tier": 4, "seal_id": String(cand.get("seal_id", "RESONANT")), "serial_tag": String(ldef.get("serial", "001/006")), "battle_mark": Loc.t("heirloom_badge_short") }, ldef)
+				var is_already_engraved := bool(cand.get("is_heirloom", false))
+				var preview_finish := 4 if is_already_engraved else clampi(int(cand.get("best_finish", 3 if String(ldef.get("rarity", "")) == "SSR" else 1)), 0, 3)
+				var preview_mark := Loc.t("heirloom_badge_short") if is_already_engraved else ""
+				cw.setup(6600, cdef, { "id": lid, "finish_tier": preview_finish, "seal_id": String(cand.get("seal_id", "RESONANT")), "serial_tag": String(ldef.get("serial", "001/006")), "battle_mark": preview_mark }, ldef)
 				mbox.add_child(cw)
 
 				var dmg_lbl := Label.new()
@@ -1906,7 +1923,8 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 	var stats := RichTextLabel.new()
 	stats.bbcode_enabled = true
 	stats.fit_content = true
-	stats.custom_minimum_size = Vector2(780, 108)
+	stats.scroll_active = false
+	stats.custom_minimum_size = Vector2(760, 78)
 	stats.add_theme_font_size_override("normal_font_size", 12)
 	stats.text = (
 		"[color=#FF9E2C][b]%s[/b][/color]  |  %s: [color=#2EE6D6][b]%s[/b][/color]  |  %s: [color=#FFE28A][b]%d[/b][/color]  |  [color=#94A3B8]%s[/color]\n"
@@ -1936,18 +1954,19 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 	btn_row.add_theme_constant_override("separation", 10)
 
 	if victory:
-		var endless_btn := _make_cta(Loc.t("btn_continue_endless"), Color("#133A36"), ShiftwardTheme.COL_GOLD_BRIGHT, Color("#ECFDF5"), Vector2(246, 42))
+		var endless_btn := _make_cta(Loc.t("btn_continue_endless"), Color("#133A36"), ShiftwardTheme.COL_GOLD_BRIGHT, Color("#ECFDF5"), Vector2(236, 42))
 		endless_btn.name = "ContinueEndlessButton"
 		endless_btn.add_theme_font_size_override("font_size", 12)
 		endless_btn.pressed.connect(func(): continue_endless_requested.emit())
 		btn_row.add_child(endless_btn)
 
-	var again_btn := _make_cta(Loc.t("btn_play_again"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, ShiftwardTheme.COL_OBSIDIAN_INK, Vector2(180, 42))
+	var again_btn := _make_cta(Loc.t("btn_play_again"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, ShiftwardTheme.COL_OBSIDIAN_INK, Vector2(236, 42))
+	again_btn.name = "PlayAgainButton"
 	again_btn.add_theme_font_size_override("font_size", 12)
 	again_btn.pressed.connect(func(): restart_requested.emit())
 	btn_row.add_child(again_btn)
 
-	var binder_btn := _make_cta(Loc.t("btn_binder"), Color("#171C28"), ShiftwardTheme.COL_BRASS, Color("#EFE6D5"), Vector2(228, 42))
+	var binder_btn := _make_cta(Loc.t("btn_binder"), Color("#171C28"), ShiftwardTheme.COL_BRASS, Color("#EFE6D5"), Vector2(236, 42))
 	binder_btn.name = "VictoryOpenBinderBtn"
 	binder_btn.add_theme_font_size_override("font_size", 11)
 	binder_btn.pressed.connect(func():
@@ -1956,7 +1975,7 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 	)
 	btn_row.add_child(binder_btn)
 
-	var title_btn := _make_cta(Loc.t("btn_title"), Color("#121722"), ShiftwardTheme.COL_BRASS_DIM, Color("#D8CCB2"), Vector2(138, 42))
+	var title_btn := _make_cta(Loc.t("btn_title"), Color("#121722"), ShiftwardTheme.COL_BRASS_DIM, Color("#D8CCB2"), Vector2(136, 42))
 	title_btn.add_theme_font_size_override("font_size", 12)
 	title_btn.pressed.connect(func(): return_to_title_requested.emit())
 	btn_row.add_child(title_btn)

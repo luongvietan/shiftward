@@ -82,6 +82,7 @@ var _lbl_wave_title: Label
 var _lbl_wave_roster: RichTextLabel
 var _lbl_next_wave: Label
 var _synergy_panel: PanelContainer
+var _lbl_triad_prefix: Label
 var _triad_pips_row: HBoxContainer
 var _triad_ready_badge: PanelContainer
 var _triad_ready_star: _TriadStarIcon
@@ -895,6 +896,7 @@ func _build_top_bar() -> void:
 	_btn_skip_tut.add_theme_font_size_override("font_size", 10)
 	_apply_compact_btn_margins(_btn_skip_tut, 6)
 	_btn_skip_tut.pressed.connect(func():
+		_tut_enabled = false
 		_tut_step = 2
 		_tut_slowmo_nudge = false
 		_btn_skip_tut.visible = false
@@ -1044,7 +1046,7 @@ func _build_left_hud_cluster() -> void:
 	_synergy_panel = PanelContainer.new()
 	_synergy_panel.name = "SynergyPanel"
 	_synergy_panel.custom_minimum_size = Vector2(192, 50)
-	_synergy_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.96, 0.97, 1.0, 0.94), 12.0, 7.0))
+	_synergy_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.96, 0.97, 1.0, 0.94), 9.0, 7.0))
 	_left_hud_cluster.add_child(_synergy_panel)
 
 	var syn_vb := VBoxContainer.new()
@@ -1052,13 +1054,23 @@ func _build_left_hud_cluster() -> void:
 	_synergy_panel.add_child(syn_vb)
 
 	var syn_top := HBoxContainer.new()
-	syn_top.add_theme_constant_override("separation", 4)
+	syn_top.add_theme_constant_override("separation", 3)
 	syn_top.alignment = BoxContainer.ALIGNMENT_CENTER
 	syn_vb.add_child(syn_top)
 
+	_lbl_triad_prefix = Label.new()
+	_lbl_triad_prefix.name = "TriadPrefixLabel"
+	_lbl_triad_prefix.text = Loc.t("triad_chip_lbl")
+	_lbl_triad_prefix.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_lbl_triad_prefix.add_theme_color_override("font_color", Color("#D8CCB2"))
+	_lbl_triad_prefix.add_theme_font_size_override("font_size", 9)
+	_lbl_triad_prefix.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
+	_lbl_triad_prefix.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	syn_top.add_child(_lbl_triad_prefix)
+
 	_triad_pips_row = HBoxContainer.new()
 	_triad_pips_row.name = "TriadPipsRow"
-	_triad_pips_row.add_theme_constant_override("separation", 3)
+	_triad_pips_row.add_theme_constant_override("separation", 2)
 	syn_top.add_child(_triad_pips_row)
 
 	_triad_ready_badge = PanelContainer.new()
@@ -1092,11 +1104,11 @@ func _build_left_hud_cluster() -> void:
 	syn_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	syn_top.add_child(syn_spacer)
 
-	_btn_field_guide = _make_hud_btn(Loc.t("btn_guide_short"), 46, ShiftwardTheme.COL_BRASS)
+	_btn_field_guide = _make_hud_btn(Loc.t("btn_guide_short"), 42, ShiftwardTheme.COL_BRASS)
 	_btn_field_guide.name = "FieldGuideButton"
-	_btn_field_guide.custom_minimum_size = Vector2(46, 22)
+	_btn_field_guide.custom_minimum_size = Vector2(42, 22)
 	_btn_field_guide.add_theme_font_size_override("font_size", 10)
-	_apply_compact_btn_margins(_btn_field_guide, 5)
+	_apply_compact_btn_margins(_btn_field_guide, 4)
 	_btn_field_guide.pressed.connect(_open_field_guide_from_hud)
 	syn_top.add_child(_btn_field_guide)
 
@@ -1705,26 +1717,29 @@ func get_telemetry_exclusion_rects() -> Array[Rect2]:
 	for br in _last_oc_badge_rects:
 		if br.has_area():
 			rects.append(br.grow(4.0))
+	if cutin_banner != null and cutin_banner.visible:
+		for cr in cutin_banner.get_active_exclusion_rects():
+			if cr.has_area():
+				rects.append(cr)
 	if sim != null and board_diorama != null:
-		var tr_s := float(_get_world_display_transform()["scale"])
-		var boss_bar_w := maxf(68.0, 34.0 * tr_s)
-		var boss_bar_h := maxf(26.0, 13.0 * tr_s)
 		var std_enemies: Array[Dictionary] = []
 		for enemy in sim.enemies:
 			if not bool(enemy["alive"]):
 				continue
 			if bool(enemy["is_boss"]):
-				var hp_ctr := world_to_screen(board_diorama.get_enemy_hp_bar_world_pos(enemy))
-				rects.append(Rect2(hp_ctr - Vector2(boss_bar_w * 0.5, boss_bar_h * 0.65), Vector2(boss_bar_w, boss_bar_h)))
+				var bw := board_diorama.get_enemy_hp_bar_world_rect(enemy)
+				var b_tl := world_to_screen(bw.position)
+				var b_br := world_to_screen(bw.end)
+				rects.append(Rect2(b_tl, b_br - b_tl).abs().grow_individual(12.0, 12.0, 12.0, 10.0))
 			else:
 				std_enemies.append(enemy)
 		if not std_enemies.is_empty():
 			std_enemies.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["max_hp"]) > float(b["max_hp"]))
-			var std_bar_w := maxf(44.0, 20.0 * tr_s)
-			var std_bar_h := maxf(16.0, 6.0 * tr_s)
-			for i in range(mini(4, std_enemies.size())):
-				var se_ctr := world_to_screen(board_diorama.get_enemy_hp_bar_world_pos(std_enemies[i]))
-				rects.append(Rect2(se_ctr - Vector2(std_bar_w * 0.5, std_bar_h * 0.5), Vector2(std_bar_w, std_bar_h)))
+			for i in range(mini(12, std_enemies.size())):
+				var sw := board_diorama.get_enemy_hp_bar_world_rect(std_enemies[i])
+				var s_tl := world_to_screen(sw.position)
+				var s_br := world_to_screen(sw.end)
+				rects.append(Rect2(s_tl, s_br - s_tl).abs().grow_individual(10.0, 10.0, 10.0, 8.0))
 	return rects
 
 
@@ -1990,6 +2005,10 @@ func _grab_initial_gameplay_focus() -> void:
 		_btn_start_wave.grab_focus()
 	elif not _card_widgets.is_empty() and _card_widgets[0] != null and _card_widgets[0].is_visible_in_tree():
 		_card_widgets[0].grab_focus()
+	elif _btn_pause != null and _btn_pause.is_visible_in_tree() and not _btn_pause.disabled:
+		_btn_pause.grab_focus()
+	elif _btn_field_guide != null and _btn_field_guide.is_visible_in_tree() and not _btn_field_guide.disabled:
+		_btn_field_guide.grab_focus()
 
 
 func enter_gameplay_from_title() -> void:
@@ -2184,12 +2203,15 @@ func _close_pause_menu() -> void:
 	overlays.hide_overlay()
 	_set_hud_modal_locked(false)
 	_paused = false
+	_grab_initial_gameplay_focus()
 
 
 func _close_hud_modal_restore_pause() -> void:
 	overlays.hide_overlay()
 	_set_hud_modal_locked(false)
 	_paused = _was_paused_before_overlay
+	if overlays == null or not overlays.visible:
+		_grab_initial_gameplay_focus()
 
 
 func _on_return_to_title() -> void:
@@ -2441,7 +2463,8 @@ func _consume_sim_events() -> void:
 				AudioManager.play_sfx("tower_drop_slam", "SFX_Tactile", 0.0)
 				var d_id := String(ev["def_id"])
 				var d_name := String(sim.tower_defs.get(d_id, {}).get("name", d_id))
-				_push_log_key("log_deployed", [d_name, Board6x6.from_idx(c_idx).x, Board6x6.from_idx(c_idx).y])
+				var dep_c := Board6x6.from_idx(c_idx)
+				_push_log_key("log_deployed", [d_name, dep_c.y + 1, dep_c.x + 1])
 				trigger_legend_bark(d_id, "deploy")
 				if _tut_step == 0:
 					_tut_step = 1
@@ -2547,6 +2570,9 @@ func _consume_sim_events() -> void:
 					var oc_lid := String(ev.get("legend_id", ""))
 					var oc_bark := _get_bark_line(oc_lid, "overclock")
 					cutin_banner.trigger_cutin(ev, oc_bark)
+					sync_juice_exclusion_rects()
+					if juice != null:
+						juice.nudge_popups_clear_of_rects(cutin_banner.get_active_exclusion_rects())
 				juice.begin_cutin_freeze(OverclockCutIn.TOTAL_DURATION, JuiceController.DEFAULT_CUTIN_SLOW)
 			"enemy_spawned":
 				if bool(ev.get("is_boss", false)) and not _bark_seen_deploys.has("boss_spawn"):
@@ -2615,7 +2641,8 @@ func _consume_sim_events() -> void:
 					oc_screen_pos = world_to_screen(center_sum / float(oc_cells.size()))
 				AudioManager.duck_bgm(0.55, -7.5)
 				juice.feedback(JuiceController.FeedbackTier.LARGE, oc_screen_pos, Color(1.0, 0.85, 0.30), { "skip_if_active": true })
-				juice.record_overclock_streak(oc_screen_pos + Vector2(0, -64), mult)
+				var cutin_showing := cutin_banner != null and cutin_banner.visible
+				juice.record_overclock_streak(oc_screen_pos + Vector2(0, -64), mult, not cutin_showing)
 				AudioManager.play_overclock_chime(maxi(0, oc_cells.size() - 3))
 				_push_log_key("log_overclock", [mult])
 				_evaluate_live_milestones()
@@ -3544,7 +3571,7 @@ func _refresh_synergy_panel() -> void:
 	var pip_count := maxi(3, elems.size())
 	for pi in range(mini(4, pip_count)):
 		var gem := ColorRect.new()
-		gem.custom_minimum_size = Vector2(9, 9)
+		gem.custom_minimum_size = Vector2(7, 9)
 		gem.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if pi < elems.size():
 			gem.color = ShiftwardTheme.element_color(elems[pi])
@@ -4197,6 +4224,8 @@ func _sync_static_hud_locale_labels() -> void:
 		_btn_menu_hud.text = Loc.t("btn_menu")
 	if _btn_field_guide != null:
 		_btn_field_guide.text = Loc.t("btn_guide_short")
+	if _lbl_triad_prefix != null:
+		_lbl_triad_prefix.text = Loc.t("triad_chip_lbl")
 	if _log_expanded_hdr_lbl != null:
 		_log_expanded_hdr_lbl.text = Loc.t("combat_log_title")
 	if _wave_chip_btn != null:

@@ -110,6 +110,7 @@ const STRINGS: Dictionary = {
 	"wave_chip_endless_fmt": { "EN": "ENDLESS %d", "VI": "VÔ TẬN %d" },
 	"wave_chip_foes_fmt": { "EN": "%d foes", "VI": "%d quái" },
 	"wave_roster_close_tip": { "EN": "Click to inspect wave roster", "VI": "Bấm để xem đội hình quái" },
+	"triad_chip_lbl": { "EN": "TRIAD", "VI": "TAM HỆ" },
 	"triad_chip_ready": { "EN": "OK", "VI": "OK" },
 	"triad_chip_ready_fmt": { "EN": "%d/3", "VI": "%d/3" },
 	"tip_cam_zoom_out": { "EN": "Zoom Out (−)", "VI": "Thu Nhỏ (−)" },
@@ -153,7 +154,7 @@ const STRINGS: Dictionary = {
 
 	# --- Combat Log Lines ---
 	"log_bastion_ready": { "EN": "[color=#FF9E2C]Bastion ready.[/color] Prep Wave 1 — deploy or shift!", "VI": "[color=#FF9E2C]Thành Lũy sẵn sàng.[/color] Chuẩn bị Đợt 1 — đặt hoặc trượt!" },
-	"log_deployed": { "EN": "[color=#FF9E2C]Deployed %s[/color] @ (%d,%d)", "VI": "[color=#FF9E2C]Đã triển khai %s[/color] @ (%d,%d)" },
+	"log_deployed": { "EN": "[color=#FF9E2C]Deployed %s[/color] (Row %d, Col %d)", "VI": "[color=#FF9E2C]Đã triển khai %s[/color] (Hàng %d, Cột %d)" },
 	"log_awakened": { "EN": "[color=#FFF2C2]Awakened » Lv%d![/color]", "VI": "[color=#FFF2C2]Thức Tỉnh » Lv%d![/color]" },
 	"log_shifted": { "EN": "[color=#2EE6D6]Shifted %s![/color]", "VI": "[color=#2EE6D6]Đã trượt %s![/color]" },
 	"log_overclock": { "EN": "[color=#FFF2C2][b]OVERCLOCK ×%.1f![/b][/color]", "VI": "[color=#FFF2C2][b]QUÁ TẢI ×%.1f![/b][/color]" },

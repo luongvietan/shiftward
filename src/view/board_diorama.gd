@@ -425,6 +425,19 @@ func get_enemy_hp_bar_world_pos(enemy: Dictionary) -> Vector2:
 	return Vector2(floorf(pos.x), hp_y + 1.5)
 
 
+func get_enemy_hp_bar_world_rect(enemy: Dictionary) -> Rect2:
+	var pos := grid_to_iso(float(enemy["fx"]), float(enemy["fy"]), 1.0) + _get_enemy_shift_offset(enemy)
+	var is_boss := bool(enemy["is_boss"])
+	var hp_w := 30.0 if is_boss else 17.0
+	var hp_y := floorf(pos.y - ((49.0 if xray_slices_enabled else 40.0) if is_boss else (34.0 if xray_slices_enabled else 25.0)))
+	# Covers HP bar, dark border, right-side armor/shred pips, and overhead status icons
+	var left_x := floorf(pos.x - hp_w * 0.5) - 5.0
+	var top_y := hp_y - 14.0
+	var total_w := hp_w + 18.0
+	var total_h := 22.0
+	return Rect2(left_x, top_y, total_w, total_h)
+
+
 func _allow_large_flash() -> bool:
 	if reduce_flashing:
 		return false

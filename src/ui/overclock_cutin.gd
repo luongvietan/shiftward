@@ -107,6 +107,19 @@ func reset_cutin() -> void:
 		_popout_overlay.scale = Vector2.ONE
 
 
+func get_active_exclusion_rects() -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	if not _active or not visible:
+		return rects
+	var vp := get_viewport_rect().size
+	var band_y := vp.y * 0.24
+	var band_h := 138.0
+	rects.append(Rect2(0.0, band_y - 16.0, vp.x, band_h + 32.0))
+	if _portrait != null and _portrait.visible:
+		rects.append(Rect2(_portrait.position, _portrait.size).grow(12.0))
+	return rects
+
+
 func _apply_holo_params(
 	mat: ShaderMaterial,
 	gb: Dictionary,

@@ -87,6 +87,12 @@ const POPUP_STAGGER_OFFSETS: Array[Vector2] = [
 	Vector2(0.0, 48.0),
 	Vector2(80.0, -48.0),
 	Vector2(-80.0, -48.0),
+	Vector2(0.0, -96.0),
+	Vector2(48.0, -72.0),
+	Vector2(-48.0, -72.0),
+	Vector2(0.0, 72.0),
+	Vector2(64.0, 48.0),
+	Vector2(-64.0, 48.0),
 ]
 
 const REST_SCALE_META: StringName = &"_juice_rest_scale"
@@ -342,11 +348,13 @@ func pop_visual_scale(
 	return tween
 
 
-func record_overclock_streak(pos: Vector2, mult: float) -> void:
+func record_overclock_streak(pos: Vector2, mult: float, spawn_callout: bool = true) -> void:
 	if not is_finite(mult):
 		return
 	_overclock_streak += 1
 	_overclock_streak_timer = OVERCLOCK_STREAK_WINDOW_SEC
+	if not spawn_callout:
+		return
 	var loc_node := _get_loc()
 	var label := ""
 	if _overclock_streak >= 2:
@@ -466,11 +474,29 @@ func _find_non_overlapping_popup_pos(
 
 	var best_pos := clamped_base
 	var best_penalty := INF
+	var candidates: Array[Vector2] = []
 	for off in POPUP_STAGGER_OFFSETS:
-		var cand := Vector2(
+		candidates.append(Vector2(
 			clampf(clamped_base.x + off.x, min_x, max_x),
 			clampf(clamped_base.y + off.y, min_y, max_y)
-		)
+		))
+	# Add direct escape candidates outside any tall or clustered exclusion rects (e.g. Cut-In band or Spawn HP bars)
+	for ex_r in avoid_rects:
+		if not ex_r.has_area():
+			continue
+		var g_ex := ex_r.grow(4.0)
+		if est_r.intersects(g_ex):
+			var below_y := clampf(g_ex.end.y + est_r.size.y + 8.0, min_y, max_y)
+			var above_y := clampf(g_ex.position.y - 8.0, min_y, max_y)
+			var left_x := clampf(g_ex.position.x - est_r.size.x * 0.5 - 8.0, min_x, max_x)
+			var right_x := clampf(g_ex.end.x + est_r.size.x * 0.5 + 8.0, min_x, max_x)
+			candidates.append(Vector2(clamped_base.x, below_y))
+			candidates.append(Vector2(clampf(clamped_base.x + 48.0, min_x, max_x), below_y))
+			candidates.append(Vector2(clampf(clamped_base.x - 48.0, min_x, max_x), below_y))
+			candidates.append(Vector2(clamped_base.x, above_y))
+			candidates.append(Vector2(right_x, clamped_base.y))
+			candidates.append(Vector2(left_x, clamped_base.y))
+	for cand in candidates:
 		var cand_rect := _estimate_popup_rect(cand, text, scale_val)
 		var cand_top_rect := _estimate_popup_rect(cand + Vector2(0.0, -rise), text, scale_val)
 		var penalty := 0.0
@@ -512,6 +538,33 @@ func _find_non_overlapping_popup_pos(
 			best_penalty = penalty
 			best_pos = cand
 	return best_pos
+
+
+func nudge_popups_clear_of_rects(rects: Array[Rect2]) -> void:
+	if rects.is_empty() or _popups.is_empty():
+		return
+	var vp := _get_playfield_vp_size()
+	var moved := false
+	for p in _popups:
+		if bool(p.get("is_big", false)):
+			continue
+		var allow_dock := bool(p.get("allow_near_dock", false))
+		var base_p: Vector2 = p["pos"]
+		var prog := clampf(float(p["age"]) / maxf(0.01, float(p["life"])), 0.0, 1.0)
+		var rise_y := float(p["rise"]) * (1.0 - pow(1.0 - prog, 2.5))
+		var cur_p := base_p + Vector2(0.0, -rise_y)
+		var est := _estimate_popup_rect(cur_p, String(p["text"]), float(p["scale"]))
+		var max_y := (vp.y - 24.0) if allow_dock else maxf(PLAYFIELD_MIN_Y + est.size.y + 10.0, vp.y - PLAYFIELD_DOCK_RESERVE_H)
+		for ex_r in rects:
+			if not ex_r.has_area():
+				continue
+			if est.intersects(ex_r.grow(4.0)):
+				var target_cur_y := clampf(ex_r.end.y + est.size.y + 10.0, PLAYFIELD_MIN_Y + est.size.y, max_y)
+				p["pos"] = Vector2(base_p.x, target_cur_y + rise_y)
+				moved = true
+				break
+	if moved and is_inside_tree():
+		queue_redraw()
 
 
 func _collect_avoid_rects(extra_rect: Rect2 = Rect2()) -> Array[Rect2]:
@@ -620,6 +673,16 @@ func spawn_damage_popup(
 			existing["life"] = minf(DAMAGE_COALESCE_MAX_LIFE_SEC, minf(cur_age + 0.72, float(existing["life"]) + DAMAGE_COALESCE_LIFE_REFRESH_SEC))
 			existing["coalesce_age"] = 0.0
 			existing["punch_age"] = 0.0
+			var c_avoid := _collect_avoid_rects(avoid_rect)
+			var c_prog := clampf(cur_age / maxf(0.01, float(existing["life"])), 0.0, 1.0)
+			var c_rise := float(existing["rise"]) * (1.0 - pow(1.0 - c_prog, 2.5))
+			var c_cur_pos := Vector2(existing["pos"]) + Vector2(0.0, -c_rise)
+			var c_rect := _estimate_popup_rect(c_cur_pos, String(existing["text"]), float(existing["scale"]))
+			for ex_r in c_avoid:
+				if ex_r.has_area() and c_rect.intersects(ex_r.grow(3.0)):
+					var new_p := _find_non_overlapping_popup_pos(c_cur_pos, String(existing["text"]), float(existing["scale"]), float(existing["rise"]), c_avoid, false)
+					existing["pos"] = new_p + Vector2(0.0, c_rise)
+					break
 			return
 
 	# Cap simultaneous active combat damage popups without disturbing callouts or status toasts
