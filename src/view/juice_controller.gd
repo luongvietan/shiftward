@@ -39,6 +39,8 @@ const ZOOM_DECAY_RATE: float = 11.0
 const ZOOM_SNAP_EPS: float = 0.0004
 
 const MAX_POPUPS: int = 70
+const MAX_DAMAGE_POPUPS: int = 10
+const DAMAGE_COALESCE_WINDOW_SEC: float = 0.24
 const MAX_PARTICLES: int = 260
 const POPUP_BASE_FONT_SIZE: float = 15.0
 const POPUP_RING_ASPECT: float = 0.52
@@ -418,7 +420,103 @@ func spawn_popup(
 		"age": 0.0,
 		"life": life,
 		"pop_back": pop_back,
-		"is_big": scale_val >= 1.2,
+		"is_big": false,
+	})
+
+
+func spawn_damage_popup(
+	bucket_key: int,
+	pos: Vector2,
+	dmg: int,
+	color: Color,
+	is_crit: bool = false,
+	is_overclock: bool = false,
+	avoid_rect: Rect2 = Rect2()
+) -> void:
+	if dmg <= 0:
+		return
+	# Coalesce rapid combat hits in the same half-tile bucket within DAMAGE_COALESCE_WINDOW_SEC
+	for i in range(_popups.size() - 1, -1, -1):
+		var existing: Dictionary = _popups[i]
+		if not bool(existing.get("is_dmg", false)):
+			continue
+		if int(existing.get("dmg_key", -1)) == bucket_key and float(existing["age"]) < DAMAGE_COALESCE_WINDOW_SEC:
+			var total := int(existing.get("dmg_total", 0)) + dmg
+			var merged_crit := bool(existing.get("is_crit", false)) or is_crit
+			var merged_oc := bool(existing.get("is_oc", false)) or is_overclock
+			existing["dmg_total"] = total
+			existing["is_crit"] = merged_crit
+			existing["is_oc"] = merged_oc
+			existing["text"] = "%d!" % total if (merged_crit or merged_oc) else str(total)
+			if merged_crit:
+				existing["color"] = Color("#FFE28A")
+				existing["scale"] = 1.14
+			elif merged_oc:
+				existing["color"] = ShiftwardTheme.COL_AMBER_LIGHT
+				existing["scale"] = 1.02
+			existing["age"] = minf(float(existing["age"]), 0.06)
+			return
+
+	# Cap simultaneous active combat damage popups without disturbing callouts or status toasts
+	var dmg_indices: Array[int] = []
+	for i in range(_popups.size()):
+		if bool(_popups[i].get("is_dmg", false)):
+			dmg_indices.append(i)
+	while dmg_indices.size() >= MAX_DAMAGE_POPUPS:
+		var evict_idx := dmg_indices[0]
+		for idx in dmg_indices:
+			if not bool(_popups[idx].get("is_crit", false)):
+				evict_idx = idx
+				break
+		_popups.remove_at(evict_idx)
+		dmg_indices.clear()
+		for i in range(_popups.size()):
+			if bool(_popups[i].get("is_dmg", false)):
+				dmg_indices.append(i)
+
+	while _popups.size() >= MAX_POPUPS:
+		_popups.pop_front()
+
+	var lane_x: float = POPUP_LANES[_popup_lane_idx % POPUP_LANES.size()]
+	_popup_lane_idx = (_popup_lane_idx + 1) % POPUP_LANES.size()
+	var spawn_pos := pos + Vector2(lane_x, randf_range(-4.0, 4.0))
+	if avoid_rect.has_area() and avoid_rect.has_point(spawn_pos):
+		spawn_pos = Vector2(maxf(spawn_pos.x, avoid_rect.end.x + 14.0), maxf(spawn_pos.y, avoid_rect.end.y + 8.0))
+	var base_pos := spawn_pos
+	for attempt in range(POPUP_FAN_MAX_ATTEMPTS):
+		var crowded := false
+		for existing in _popups:
+			if bool(existing.get("is_big", false)):
+				continue
+			if Vector2(existing["pos"]).distance_to(spawn_pos) < POPUP_FAN_RADIUS_PX:
+				crowded = true
+				break
+		if not crowded and (not avoid_rect.has_area() or not avoid_rect.has_point(spawn_pos)):
+			break
+		var sign_dir := -1.0 if (attempt % 2 == 1) else 1.0
+		var ring := 1.0 + floorf(float(attempt) * 0.5)
+		spawn_pos = base_pos + Vector2(sign_dir * POPUP_FAN_STEP_X * ring, -POPUP_FAN_STEP_Y * ring)
+		if avoid_rect.has_area() and avoid_rect.has_point(spawn_pos):
+			spawn_pos.y = avoid_rect.end.y + 10.0 + ring * 6.0
+
+	var scale_val := 1.14 if is_crit else (1.02 if is_overclock else 0.82)
+	var rise_val := 28.0 if (is_crit or is_overclock) else 22.0
+	var life_val := 0.62 if is_crit else (0.54 if is_overclock else 0.48)
+	_popups.append({
+		"pos": spawn_pos,
+		"text": "%d!" % dmg if (is_crit or is_overclock) else str(dmg),
+		"color": color,
+		"scale": scale_val,
+		"rise": rise_val,
+		"age": 0.0,
+		"life": life_val,
+		"pop_back": false,
+		"is_big": false,
+		"is_dmg": true,
+		"dmg_key": bucket_key,
+		"dmg_total": dmg,
+		"is_crit": is_crit,
+		"is_oc": is_overclock,
 	})
 
 

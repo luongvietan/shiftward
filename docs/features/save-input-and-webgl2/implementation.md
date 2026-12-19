@@ -10,13 +10,13 @@ Persistence logic is centralized in pure static helpers on `BinderStore` (`save_
 
 | File / module | Role in this feature |
 |---|---|
-| `src/core/binder_store.gd`, `src/core/settings_store.gd` | Atomic `.tmp`/`.bak` IO, `v1->v2` migrations, `FUTURE_VERSION` write-lock for Binder, Autosave, Prefs & Settings |
+| `src/core/binder_store.gd`, `src/core/settings_store.gd` | Atomic `.tmp`/`.bak` IO, `v1->v2` migrations, primary + `.bak` `FUTURE_VERSION` write/delete-lock (`clear_active_run()` guarded) for Binder, Autosave, Prefs & Settings |
 | `src/core/sim_engine.gd` | `RUN_SAVE_VERSION = 2` and `migrate_run_state()` (`v1->v2` + future refusal) |
 | `src/autoloads/telemetry_logger.gd` | Versioned (`version=1`) atomic telemetry writer via `BinderStore.save_json_atomic()` |
-| `src/input/input_bindings.gd` | `InputBindings` autoload: conflict detection, swap/rebind, `user://input_bindings.json` atomic IO, reset, `deadzone_radial()` |
+| `src/input/input_bindings.gd` | `InputBindings` autoload: conflict detection, pre-mutation `PROTECTED_ACTION` swap guard, `user://input_bindings.json` atomic IO, reset, `deadzone_radial()` |
 | `project.godot` | `msaa_2d=0`, `InputBindings` autoload, 14 named `[input]` actions (`physical_keycode` + `device=-1` gamepad) |
-| `src/view/main_game.gd` | Named action `_input()`, exponential camera zoom/hand smoothing, bounds-clamped pan + additive shake, HUD dirty-caching, user prefs load/save |
-| `src/view/board_diorama.gd`, `voxel_stack_node.gd`, `src/ui/card_widget.gd` | Exponential smoothing, VFX bucket quantization/dirty redraw, cached `StyleBoxFlat` & shader uniform guards |
+| `src/view/main_game.gd` | Named action `_input()` with `set_input_as_handled()`, exponential camera zoom/hand smoothing, bounds-clamped pan + additive shake, `_vignette_mat` `reduce_flashing` wiring, HUD dirty-caching, user prefs load/save |
+| `src/view/board_diorama.gd`, `juice_controller.gd`, `voxel_stack_node.gd`, `src/ui/card_widget.gd` | Exponential smoothing, VFX bucket quantization/dirty redraw, damage popup coalescing (`MAX_DAMAGE_POPUPS = 10`) & spawn-badge avoidance, cached `StyleBoxFlat`s (`_sb_back`) & expanded `hud_sig` |
 | `src/shaders/*.gdshader` (10 files) | GLES3 WebGL2 safety fixes (13 inverted `smoothstep` calls fixed, `normalize()` & denominator guards) |
 | `steam/app_build.vdf`, `steam/depot_win.vdf`, `steam/STEAM_RELEASE_CHECKLIST.md` | SteamPipe preview build config (AppID `480000`, DepotID `480001`) + accurate AI disclosure checklist |
 | `.itch.toml`, `tools/publish_itch.ps1`, `tools/check_itch_html5.py`, `export_presets.cfg` | itch.io launch manifest, butler push script, HTML5 limit checker, clean `.pck` export filters |

@@ -112,6 +112,16 @@ func rebind(
 		if old_ev.get_class() == bound.get_class():
 			old_matching.append(old_ev)
 
+	# Pre-validate PROTECTED_ACTIONS BEFORE mutating InputMap so a protected action
+	# can never be stripped of its last binding of the swapped input class (e.g. KEY_ESCAPE on pause_menu)!
+	if conflict != &"" and allow_swap and PROTECTED_ACTIONS.has(conflict):
+		var remaining_same_class := 0
+		for ce in InputMap.action_get_events(conflict):
+			if ce.get_class() == bound.get_class() and not ce.is_match(bound, true):
+				remaining_same_class += 1
+		if old_matching.is_empty() and remaining_same_class == 0:
+			return { "ok": false, "conflict_action": conflict, "swapped": false, "reason": "PROTECTED_ACTION" }
+
 	var swapped := false
 	if conflict != &"" and allow_swap:
 		for ce in InputMap.action_get_events(conflict):
@@ -120,8 +130,6 @@ func rebind(
 		if not old_matching.is_empty():
 			InputMap.action_add_event(conflict, old_matching[0].duplicate())
 			swapped = true
-		elif PROTECTED_ACTIONS.has(conflict) and InputMap.action_get_events(conflict).is_empty():
-			return { "ok": false, "conflict_action": conflict, "swapped": false, "reason": "PROTECTED_ACTION" }
 
 	for old_ev in old_matching:
 		InputMap.action_erase_event(action, old_ev)

@@ -279,14 +279,17 @@ func _load_user_prefs() -> void:
 		AudioManager.set_bus_volume_slider("BGM_Bus", float(prefs.get("bgm_slider", 1.0)))
 		AudioManager.set_bus_volume_slider("SFX_Bus", float(prefs.get("sfx_slider", 1.0)))
 		AudioManager.set_muted(bool(prefs.get("muted", false)))
+	var rf := bool(prefs.get("reduce_flashing", false))
 	if juice != null:
 		juice.shake_enabled = bool(prefs.get("shake_enabled", true))
 		juice.shake_strength = float(prefs.get("shake_strength", 1.0))
-		juice.reduce_flashing = bool(prefs.get("reduce_flashing", false))
+		juice.reduce_flashing = rf
 	if board_diorama != null:
-		board_diorama.reduce_flashing = bool(prefs.get("reduce_flashing", false))
+		board_diorama.reduce_flashing = rf
 	if cutin_banner != null:
-		cutin_banner.reduce_flashing = bool(prefs.get("reduce_flashing", false))
+		cutin_banner.reduce_flashing = rf
+	if _vignette_mat != null:
+		_vignette_mat.set_shader_parameter("reduce_flashing", 1.0 if rf else 0.0)
 	_slowmo_setting = clampi(int(prefs.get("slowmo_setting", 0)), 0, 2)
 
 
@@ -380,6 +383,7 @@ func _build_scene_hierarchy() -> void:
 	_vignette_mat.shader = VignetteShader
 	_vignette_mat.set_shader_parameter("slowmo_amount", 0.0)
 	_vignette_mat.set_shader_parameter("danger_pulse", 0.0)
+	_vignette_mat.set_shader_parameter("reduce_flashing", 0.0)
 	_vignette_rect.material = _vignette_mat
 	vig_layer.add_child(_vignette_rect)
 
@@ -1327,11 +1331,14 @@ func _consume_sim_events() -> void:
 					if not is_oc:
 						_decal_cooldown = 0.06
 				var wp := board_diorama.grid_to_iso(efx, efy, 10.0)
+				var sp_badge := world_to_screen(board_diorama.cell_center_iso(Board6x6.to_idx(Board6x6.SPAWN_CELL.x, Board6x6.SPAWN_CELL.y), false)) + Vector2(0.0, -42.0)
+				var spawn_avoid := Rect2(sp_badge - Vector2(68.0, 26.0), Vector2(136.0, 52.0))
+				var bucket_key := clampi(int(floor(efx * 2.0)), 0, 15) + clampi(int(floor(efy * 2.0)), 0, 15) * 16
 				if is_crit:
 					AudioManager.play_sfx("overclock_chime", "SFX_Combat", -6.0, 1.55, 0.05)
-					juice.spawn_popup(world_to_screen(wp), "%d!" % dmg, Color("#FFE28A"), 1.32, 32.0, 0.72)
+					juice.spawn_damage_popup(bucket_key, world_to_screen(wp), dmg, Color("#FFE28A"), true, is_oc, spawn_avoid)
 				elif is_oc or dmg >= 16:
-					juice.spawn_popup(world_to_screen(wp), str(dmg) + ("!" if is_oc else ""), ShiftwardTheme.COL_AMBER_LIGHT if is_oc else Color("#FFB366"), 1.2 if is_oc else 0.85, 28.0, 0.62)
+					juice.spawn_damage_popup(bucket_key, world_to_screen(wp), dmg, ShiftwardTheme.COL_AMBER_LIGHT if is_oc else Color("#FFB366"), false, is_oc, spawn_avoid)
 			"enemy_killed":
 				var wp := board_diorama.grid_to_iso(float(ev["fx"]), float(ev["fy"]), 4.0)
 				var sp := world_to_screen(wp)
@@ -1447,12 +1454,15 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_xray", false):
 		if not overlays.visible or overlays.current_screen == OverlaysUI.ScreenId.TITLE:
 			_toggle_xray_slices()
+			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"toggle_binder", false):
 		if overlays.current_screen == OverlaysUI.ScreenId.BINDER or overlays.current_screen == OverlaysUI.ScreenId.INSPECTOR:
 			overlays._close_binder_return()
+			get_viewport().set_input_as_handled()
 		elif not overlays.visible:
 			_open_binder_from_hud()
+			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"toggle_guide", false):
 		if overlays.current_screen == OverlaysUI.ScreenId.HOW_TO_PLAY:
@@ -1462,18 +1472,23 @@ func _input(event: InputEvent) -> void:
 				overlays.show_pause_menu()
 			else:
 				_close_hud_modal_restore_pause()
+			get_viewport().set_input_as_handled()
 		elif not overlays.visible:
 			_open_field_guide_from_hud()
+			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"pause_menu", false):
 		if overlays.current_screen == OverlaysUI.ScreenId.PAUSE:
 			_close_pause_menu()
+			get_viewport().set_input_as_handled()
 			return
 		elif overlays.current_screen == OverlaysUI.ScreenId.BINDER:
 			overlays._close_binder_return()
+			get_viewport().set_input_as_handled()
 			return
 		elif overlays.current_screen == OverlaysUI.ScreenId.INSPECTOR:
 			overlays.show_binder(binder, sim.legend_defs, sim.card_defs)
+			get_viewport().set_input_as_handled()
 			return
 		elif overlays.current_screen == OverlaysUI.ScreenId.HOW_TO_PLAY:
 			if overlays._return_screen_after_help == OverlaysUI.ScreenId.TITLE:
@@ -1482,6 +1497,7 @@ func _input(event: InputEvent) -> void:
 				overlays.show_pause_menu()
 			else:
 				_close_hud_modal_restore_pause()
+			get_viewport().set_input_as_handled()
 			return
 		elif not overlays.visible:
 			if _selected_card_uid != -1 or _dragging_card_uid != -1:
@@ -1490,6 +1506,7 @@ func _input(event: InputEvent) -> void:
 				_select_tower(-1)
 			else:
 				open_pause_menu()
+			get_viewport().set_input_as_handled()
 			return
 
 	if overlays.visible:
@@ -1504,26 +1521,33 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed(&"speed_1x", false):
 		_set_speed(1.0)
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"speed_2x", false):
 		_set_speed(2.0)
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"speed_3x", false):
 		_set_speed(3.0)
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"speed_toggle", false):
 		_cycle_speed()
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"action_undo", false):
 		_on_undo_pressed()
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"action_mulligan", false):
 		if sim.phase == SimEngine.Phase.WAVE_PREP:
 			_on_mulligan_pressed()
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"target_mode_cycle", false):
 		if _selected_tower_id != -1:
 			_on_legend_targeting_pressed()
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"cycle_legend", false):
 		_cycle_selected_board_legend()
@@ -1535,6 +1559,7 @@ func _input(event: InputEvent) -> void:
 		else:
 			_shift_dir_flip = -_shift_dir_flip
 			_push_log(Loc.tf("log_quick_flip", [Loc.t("dir_right_lbl") if _shift_dir_flip > 0 else Loc.t("dir_left_lbl")]))
+		get_viewport().set_input_as_handled()
 		return
 
 	if event is InputEventMouseMotion:
@@ -2198,6 +2223,8 @@ func _toggle_reduce_flashing() -> void:
 		board_diorama.reduce_flashing = next_val
 	if cutin_banner != null:
 		cutin_banner.reduce_flashing = next_val
+	if _vignette_mat != null:
+		_vignette_mat.set_shader_parameter("reduce_flashing", 1.0 if next_val else 0.0)
 	_sync_overlay_setting_labels()
 	_save_user_prefs()
 
@@ -2578,9 +2605,13 @@ func _tick_capture_driver(delta: float) -> void:
 					_cancel_card_selection()
 					sim.start_wave_combat()
 					_consume_sim_events()
+					juice.manual_clock = true
 					for _t in range(156):
 						sim.step(SimEngine.FIXED_DT)
 						_consume_sim_events()
+						juice.update_juice(SimEngine.FIXED_DT)
+						board_diorama.tick_visuals(SimEngine.FIXED_DT)
+					juice.manual_clock = false
 					var uid_s := _find_row_shift_uid()
 					_dragging_card_uid = uid_s
 					_selected_card_uid = uid_s
@@ -2622,9 +2653,13 @@ func _tick_capture_driver(delta: float) -> void:
 					rs_e["fy"] = 4.6
 					sim._refresh_enemy_auras()
 					sim._spawn_enemy("crawler")
+					juice.manual_clock = true
 					for _t in range(95):
 						sim.step(SimEngine.FIXED_DT)
 						_consume_sim_events()
+						juice.update_juice(SimEngine.FIXED_DT)
+						board_diorama.tick_visuals(SimEngine.FIXED_DT)
+					juice.manual_clock = false
 					overlays.hide_overlay()
 					_set_hud_modal_locked(false)
 					board_diorama.xray_slices_enabled = true

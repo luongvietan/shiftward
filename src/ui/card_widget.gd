@@ -74,6 +74,7 @@ var _hud_overlay: _CardOverlayDraw
 var _sb_shadow: StyleBoxFlat
 var _sb_border: StyleBoxFlat
 var _sb_dim: StyleBoxFlat
+var _sb_back: StyleBoxFlat
 var _last_hud_sig: String = ""
 var _last_shader_static_sig: String = ""
 
@@ -413,10 +414,14 @@ func _process(delta: float) -> void:
 		_fallback_mat.set_shader_parameter("shift_mode", shift_morph)
 
 	if _hud_overlay != null:
-		var hud_sig := "%s|%d|%d|%d|%d|%d|%d|%s|%s|%.2f|%.0f" % [
+		var loc_sig := _get_autoload("Loc")
+		var loc_lang := String(loc_sig.lang) if loc_sig != null else ""
+		var hud_sig := "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%s|%.2f|%.0f" % [
 			card_id, int(show_card_back), int(is_hovered), int(is_selected),
 			int(playable_build), int(playable_shift), awaken_lv,
-			seal_id, battle_mark, shift_morph, size.x
+			finish_tier, int(showcase_mode),
+			int(card_inst.get("bonus_atk", 0)), int(card_inst.get("bonus_def", 0)),
+			seal_id, battle_mark, loc_lang, shift_morph, size.x
 		]
 		if tutorial_pulse or hud_sig != _last_hud_sig:
 			_last_hud_sig = hud_sig
@@ -683,20 +688,21 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 func _draw_card_back_face(c: CanvasItem, s: Vector2, sc: float, accent: Color) -> void:
 	# Ornate Forged Obsidian & Brass Collector Card Back!
 	var cr := int(round(s.x * 0.052))
-	var bg_sb := StyleBoxFlat.new()
-	bg_sb.bg_color = Color("#0C1018")
+	if _sb_back == null:
+		_sb_back = StyleBoxFlat.new()
+		_sb_back.bg_color = Color("#0C1018")
 	var bcol := COL_GOLD_24K if finish_tier == 4 else COL_BRASS
-	bg_sb.border_color = bcol
+	_sb_back.border_color = bcol
 	var bw := maxi(2, int(round(3.5 * sc)))
-	bg_sb.border_width_left = bw
-	bg_sb.border_width_right = bw
-	bg_sb.border_width_top = bw
-	bg_sb.border_width_bottom = bw
-	bg_sb.corner_radius_top_left = cr
-	bg_sb.corner_radius_top_right = cr
-	bg_sb.corner_radius_bottom_left = cr
-	bg_sb.corner_radius_bottom_right = cr
-	c.draw_style_box(bg_sb, Rect2(Vector2.ZERO, s))
+	_sb_back.border_width_left = bw
+	_sb_back.border_width_right = bw
+	_sb_back.border_width_top = bw
+	_sb_back.border_width_bottom = bw
+	_sb_back.corner_radius_top_left = cr
+	_sb_back.corner_radius_top_right = cr
+	_sb_back.corner_radius_bottom_left = cr
+	_sb_back.corner_radius_bottom_right = cr
+	c.draw_style_box(_sb_back, Rect2(Vector2.ZERO, s))
 
 	_draw_rounded_border(c, Rect2(Vector2(8.0 * sc, 8.0 * sc), s - Vector2(16.0 * sc, 16.0 * sc)), Color(bcol.r, bcol.g, bcol.b, 0.45), maxf(1.2, 1.5 * sc), maxf(3.0, cr - 4.0))
 	var ctr := s * 0.5

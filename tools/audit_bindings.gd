@@ -115,6 +115,41 @@ func _initialize() -> void:
 	if bool(conf_res["ok"]) or conf_res["conflict_action"] != &"wave_start_or_pause":
 		problems.append("rebind conflict detection failed: %s" % str(conf_res))
 
+	# Protected-action swap guard test: if action_undo has NO keyboard binding (only gamepad),
+	# rebind(allow_swap=true) onto pause_menu's KEY_ESCAPE MUST reject with PROTECTED_ACTION
+	# WITHOUT stripping KEY_ESCAPE from pause_menu!
+	for ev in InputMap.action_get_events(&"action_undo").duplicate():
+		if ev is InputEventKey:
+			InputMap.action_erase_event(&"action_undo", ev)
+	var ev_escape := InputEventKey.new()
+	ev_escape.physical_keycode = KEY_ESCAPE
+	var prot_res: Dictionary = ib.rebind(&"action_undo", ev_escape, true, false)
+	if bool(prot_res["ok"]) or String(prot_res["reason"]) != "PROTECTED_ACTION" or prot_res["conflict_action"] != &"pause_menu":
+		problems.append("protected action swap guard failed: %s" % str(prot_res))
+	var pause_still_has_esc := false
+	for ev in InputMap.action_get_events(&"pause_menu"):
+		if ev is InputEventKey and (ev as InputEventKey).physical_keycode == KEY_ESCAPE:
+			pause_still_has_esc = true
+	if not pause_still_has_esc:
+		problems.append("protected action swap guard mutated pause_menu and stripped KEY_ESCAPE!")
+	var undo_stole_esc := false
+	for ev in InputMap.action_get_events(&"action_undo"):
+		if ev is InputEventKey and (ev as InputEventKey).physical_keycode == KEY_ESCAPE:
+			undo_stole_esc = true
+	if undo_stole_esc:
+		problems.append("protected action swap guard wrongly bound KEY_ESCAPE onto action_undo!")
+	ib.reset_to_defaults(false)
+
+	# Valid swap test: when action_undo HAS KEY_Z, swapping with pause_menu's KEY_ESCAPE must succeed and give pause_menu KEY_Z!
+	var valid_swap: Dictionary = ib.rebind(&"action_undo", ev_escape, true, false)
+	var pause_got_z := false
+	for ev in InputMap.action_get_events(&"pause_menu"):
+		if ev is InputEventKey and (ev as InputEventKey).physical_keycode == KEY_Z:
+			pause_got_z = true
+	if not bool(valid_swap["ok"]) or not bool(valid_swap["swapped"]) or not pause_got_z:
+		problems.append("valid keyboard swap with pause_menu failed: %s pause_got_z=%s" % [str(valid_swap), str(pause_got_z)])
+	ib.reset_to_defaults(false)
+
 	# Non-conflicting rebind + atomic save + reset + reload round-trip
 	var ev_u := InputEventKey.new()
 	ev_u.physical_keycode = KEY_U

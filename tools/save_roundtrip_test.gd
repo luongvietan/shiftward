@@ -158,7 +158,8 @@ func _initialize() -> void:
 	var loaded_fut_auto := bs_fut.load_active_run()
 	_check(loaded_fut_auto.is_empty() and bs_fut.last_autosave_error == "FUTURE_VERSION", "Autosave v999 must be explicitly refused with FUTURE_VERSION")
 	_check(not bs_fut.save_active_run(run_v2_a), "save_active_run() must refuse to overwrite a v999 Autosave file")
-	_check(FileAccess.get_file_as_string(AUTOSAVE_P) == fut_auto_raw, "v999 Autosave file must remain byte-for-byte identical on disk!")
+	_check(not bs_fut.clear_active_run(), "clear_active_run() must refuse to delete a v999 Autosave file")
+	_check(FileAccess.file_exists(AUTOSAVE_P) and FileAccess.get_file_as_string(AUTOSAVE_P) == fut_auto_raw, "v999 Autosave file must remain byte-for-byte identical on disk after save/clear attempts!")
 
 	var fut_prefs_raw := "{\"version\":999,\"lang\":\"JP\",\"hdr\":true}"
 	var fp999 := FileAccess.open(PREFS_P, FileAccess.WRITE)
@@ -199,6 +200,41 @@ func _initialize() -> void:
 	var ss_fut := SettingsStore.new(SETTINGS_P, true)
 	_check(ss_fut.last_load_error == "FUTURE_VERSION" and ss_fut.save_locked_future_version and not ss_fut.save_to_disk(), "SettingsStore v999 must be refused and write-locked")
 	_check(FileAccess.get_file_as_string(SETTINGS_P) == fut_ss_raw, "SettingsStore v999 file must remain byte-for-byte identical on disk!")
+
+	# ------------------------------------------------------------------
+	# 6. .bak-ONLY FUTURE-VERSION (v999) PROTECTION (no primary file)
+	# ------------------------------------------------------------------
+	_cleanup_paths(all_paths)
+
+	var fb_bak999 := FileAccess.open(BINDER_P + ".bak", FileAccess.WRITE)
+	fb_bak999.store_string(fut_binder_raw)
+	fb_bak999.close()
+	var bs_bak999 := BinderStore.new(BINDER_P, AUTOSAVE_P, PREFS_P)
+	_check(bs_bak999.last_load_error == "FUTURE_VERSION" and bs_bak999.save_locked_future_version, ".bak-only v999 Binder must be refused with FUTURE_VERSION")
+	_check(not bs_bak999.save_to_disk(), "save_to_disk() must refuse to clobber a .bak-only v999 Binder")
+	_check(not FileAccess.file_exists(BINDER_P) and FileAccess.get_file_as_string(BINDER_P + ".bak") == fut_binder_raw, ".bak-only v999 Binder must remain byte-for-byte intact!")
+
+	var fa_bak999 := FileAccess.open(AUTOSAVE_P + ".bak", FileAccess.WRITE)
+	fa_bak999.store_string(fut_auto_raw)
+	fa_bak999.close()
+	_check(bs_bak999.load_active_run().is_empty() and bs_bak999.last_autosave_error == "FUTURE_VERSION", ".bak-only v999 Autosave must be refused with FUTURE_VERSION")
+	_check(not bs_bak999.save_active_run(run_v2_a), "save_active_run() must refuse to clobber a .bak-only v999 Autosave")
+	_check(not bs_bak999.clear_active_run(), "clear_active_run() must refuse to delete a .bak-only v999 Autosave")
+	_check(not FileAccess.file_exists(AUTOSAVE_P) and FileAccess.get_file_as_string(AUTOSAVE_P + ".bak") == fut_auto_raw, ".bak-only v999 Autosave must remain byte-for-byte intact!")
+
+	var fp_bak999 := FileAccess.open(PREFS_P + ".bak", FileAccess.WRITE)
+	fp_bak999.store_string(fut_prefs_raw)
+	fp_bak999.close()
+	_check(bs_bak999.load_prefs().is_empty() and bs_bak999.last_prefs_error == "FUTURE_VERSION", ".bak-only v999 Prefs must be refused with FUTURE_VERSION")
+	_check(not bs_bak999.save_prefs(p1), "save_prefs() must refuse to clobber a .bak-only v999 Prefs")
+	_check(not FileAccess.file_exists(PREFS_P) and FileAccess.get_file_as_string(PREFS_P + ".bak") == fut_prefs_raw, ".bak-only v999 Prefs must remain byte-for-byte intact!")
+
+	var fs_bak999 := FileAccess.open(SETTINGS_P + ".bak", FileAccess.WRITE)
+	fs_bak999.store_string(fut_ss_raw)
+	fs_bak999.close()
+	var ss_bak999 := SettingsStore.new(SETTINGS_P, true)
+	_check(ss_bak999.last_load_error == "FUTURE_VERSION" and ss_bak999.save_locked_future_version and not ss_bak999.save_to_disk(), ".bak-only v999 SettingsStore must be refused and write-locked")
+	_check(not FileAccess.file_exists(SETTINGS_P) and FileAccess.get_file_as_string(SETTINGS_P + ".bak") == fut_ss_raw, ".bak-only v999 SettingsStore must remain byte-for-byte intact!")
 
 	_cleanup_paths(all_paths)
 	if failed == 0:

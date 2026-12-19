@@ -66,12 +66,14 @@ static func _parse_json_dict(txt: String) -> Dictionary:
 
 
 static func _file_has_future_version(path: String, max_version: int) -> bool:
-	if max_version <= 0 or not FileAccess.file_exists(path):
+	if max_version <= 0 or path.strip_edges() == "":
 		return false
-	var d := _parse_json_dict(FileAccess.get_file_as_string(path))
-	if d.is_empty():
-		return false
-	return int(d.get("version", 0)) > max_version
+	for fp: String in [path, path + ".bak"]:
+		if FileAccess.file_exists(fp):
+			var d := _parse_json_dict(FileAccess.get_file_as_string(fp))
+			if not d.is_empty() and int(d.get("version", 0)) > max_version:
+				return true
+	return false
 
 
 static func save_json_atomic(path: String, data: Dictionary, indent: String = "", max_version: int = 0) -> Error:
@@ -392,9 +394,12 @@ static func remove_save_files(path: String) -> void:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(fp))
 
 
-func clear_active_run(custom_path: String = "") -> void:
+func clear_active_run(custom_path: String = "") -> bool:
 	var path := custom_path if custom_path != "" else autosave_path
+	if _file_has_future_version(path, AUTOSAVE_VERSION):
+		return false
 	remove_save_files(path)
+	return true
 
 
 # ==============================================================================

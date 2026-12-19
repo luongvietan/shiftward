@@ -141,7 +141,7 @@ void fragment() {
 	// Dynamic warm honey-gold firelight bounce using V = m / (1 + 0.68 * m)
 	if (firelight_m > 0.02 && hit_mat >= 0.36) {
 		float v = firelight_m / (1.0 + 0.68 * firelight_m);
-		final_col += vec3(0.95, 0.64, 0.20) * v * 0.36;
+		final_col += vec3(0.95, 0.64, 0.20) * v * 0.26;
 	}
 
 	// Gameplay Status Tints (Cryo Slow, Overclock Gold Rim, Crisp Hit-Flash)
@@ -150,7 +150,7 @@ void fragment() {
 	}
 	if (overclock_glow > 0.01) {
 		float rim_f = pow(max(0.0, 1.0 - ndotv), 1.8);
-		final_col += vec3(1.0, 0.78, 0.24) * (0.22 + rim_f * 0.68) * overclock_glow;
+		final_col += vec3(1.0, 0.78, 0.24) * (0.11 + rim_f * 0.50) * overclock_glow;
 	}
 	if (hit_flash > 0.01) {
 		final_col = mix(final_col, hit_flash_color, hit_flash * 0.88);
