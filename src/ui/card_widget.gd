@@ -1,13 +1,13 @@
 class_name CardWidget
 extends Control
-## Collectible Full-Slab Holo 3D POM + GGX TCG Card Widget for SHIFTWARD v0.4 — Legends of the Faultline.
-## Powered by BlacksoilShi/banana-relight-card calibrated 4-Plane G-Buffers (512x727):
+## Collectible Full-Slab Holo 3D POM + GGX TCG Card Widget for SHIFTWARD — Legends of the Faultline.
+## Powered by calibrated 4-Plane G-Buffers (512x727):
 ## - True 3D Parallax Occlusion Mapping (POM) + sRGB GGX Physical Relighting (`relight_holo_card.gdshader`)
 ## - All 5 Finish Tiers: 0=PBR, 1=SAR Etch, 2=Cosmos Holo, 3=SSR Prism 3D, 4=24K Brushed Gold Heirloom
-## - Legend Cards (L01-L12) render the complete sculpted obsidian-and-gold TCG card slab edge-to-edge
-##   with rounded corners and clean dynamic gameplay chips ONLY when modified in-run (SWIFT discount,
+## - Legend Cards (L01-L06) render the complete sculpted obsidian-and-gold TCG card slab edge-to-edge
+##   with rounded corners and dynamic gameplay chips only when modified in-run (SWIFT discount,
 ##   Tectonic Seal, Awaken Lv2/3, 24K Heirloom trophy ribbon, Shift-mode highlight).
-## - Classic Spells / Slab Runes (C05-C10) keep their crisp tactical Dual-Cast layout.
+## - Classic Spells / Slab Runes (C05-C10) keep their tactical Dual-Cast layout.
 
 signal card_pressed(card_uid: int)
 signal card_drag_started(card_uid: int)
@@ -52,6 +52,9 @@ var show_card_back: bool = false
 var reveal_wave: float = -1.0 # 0..1 scanline awakening sweep
 var debug_mode: int = 0 # 0=Final 3D Holo, 1=2D|3D Compare Split, 2=Clay Sculpt Proof
 var custom_light_offset: Vector2 = Vector2.ZERO
+var reduce_camera_motion: bool = false
+var reduce_flashing: bool = false
+var reject_jiggle_x: float = 0.0
 
 var _font_reg: Font
 var _font_bold: Font
@@ -60,6 +63,9 @@ var _pointer_down: bool = false
 var _press_pos: Vector2 = Vector2.ZERO
 var _drag_triggered: bool = false
 var _hover_tilt: Vector2 = Vector2.ZERO
+var _pop_scale_mult: float = 1.0
+var _pop_tween: Tween = null
+var _reject_tween: Tween = null
 
 var _art_view: TextureRect
 var _frame_view: TextureRect
@@ -130,7 +136,7 @@ func _ready() -> void:
 	_popout_view.visible = false
 	add_child(_popout_view)
 
-	# 2. Fallback foil sheen for classic Spells/Runes (C05..C10)
+	# 4. Fallback foil sheen for classic Spells/Runes (C05..C10)
 	_fallback_foil = ColorRect.new()
 	_fallback_foil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fallback_foil.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -140,7 +146,7 @@ func _ready() -> void:
 	_fallback_foil.material = _fallback_mat
 	add_child(_fallback_foil)
 
-	# 3. Dynamic State Overlays (Tectonic Seal / Awaken Lv / Shift-Morph / Spell Layout)
+	# 5. Dynamic State Overlays (Tectonic Seal / Awaken Lv / Shift-Morph / Spell Layout)
 	_hud_overlay = _CardOverlayDraw.new()
 	_hud_overlay.owner_card = self
 	_hud_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -155,6 +161,49 @@ func _ready() -> void:
 		queue_redraw()
 		if _hud_overlay != null:
 			_hud_overlay.queue_redraw()
+
+
+func _exit_tree() -> void:
+	if _reject_tween != null and _reject_tween.is_valid():
+		_reject_tween.kill()
+	_reject_tween = null
+	reject_jiggle_x = 0.0
+	if _pop_tween != null and _pop_tween.is_valid():
+		_pop_tween.kill()
+	_pop_tween = null
+	_pop_scale_mult = 1.0
+
+
+func get_pop_scale_mult() -> float:
+	return _pop_scale_mult
+
+
+func trigger_select_pop() -> void:
+	if _pop_tween != null and _pop_tween.is_valid():
+		_pop_tween.kill()
+	_pop_tween = null
+	if reduce_camera_motion or not is_inside_tree():
+		_pop_scale_mult = 1.0
+		return
+	_pop_scale_mult = 1.10
+	_pop_tween = create_tween()
+	_pop_tween.set_ignore_time_scale(true)
+	_pop_tween.tween_property(self, "_pop_scale_mult", 1.0, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func play_reject_jiggle() -> void:
+	if _reject_tween != null and _reject_tween.is_valid():
+		_reject_tween.kill()
+	_reject_tween = null
+	reject_jiggle_x = 0.0
+	if not is_inside_tree():
+		return
+	_reject_tween = create_tween()
+	_reject_tween.set_ignore_time_scale(true)
+	_reject_tween.tween_property(self, "reject_jiggle_x", 8.0, 0.05)
+	_reject_tween.tween_property(self, "reject_jiggle_x", -6.0, 0.06)
+	_reject_tween.tween_property(self, "reject_jiggle_x", 4.0, 0.06)
+	_reject_tween.tween_property(self, "reject_jiggle_x", 0.0, 0.05)
 
 
 func _calc_card_scale() -> float:
@@ -287,7 +336,8 @@ func _bind_art_material() -> void:
 				_frame_mat.set_shader_parameter("finish_tier", finish_tier)
 				_frame_mat.set_shader_parameter("aspect_ratio", CARD_ASPECT)
 				_frame_mat.set_shader_parameter("perspective_amt", 0.18 if showcase_mode else 0.12)
-				_frame_mat.set_shader_parameter("foil_strength", 0.88 if showcase_mode else 0.68)
+				var base_foil := (0.42 if showcase_mode else 0.28) if reduce_flashing else (0.88 if showcase_mode else 0.68)
+				_frame_mat.set_shader_parameter("foil_strength", base_foil)
 		if _popout_view != null:
 			if is_legend and ftex != null and pztex != null:
 				_popout_view.texture = gb["albedo"] as Texture2D
@@ -331,7 +381,9 @@ func _bind_art_material() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	if reveal_wave >= 0.0:
+	if reduce_flashing:
+		reveal_wave = -1.0
+	elif reveal_wave >= 0.0:
 		reveal_wave += delta * 1.45
 		if reveal_wave > 1.38:
 			reveal_wave = -1.0
@@ -346,18 +398,18 @@ func _process(delta: float) -> void:
 			)
 			_hover_tilt = _hover_tilt.lerp(target_t, 1.0 - exp(-14.0 * delta))
 		elif showcase_mode:
-			# Smooth figure-8 showcase motion demonstrating live 3D POM + GGX specular!
-			var auto_t := Vector2(sin(_time * 1.35) * 0.68, cos(_time * 0.95) * 0.42)
+			var auto_t := Vector2.ZERO if reduce_camera_motion else Vector2(sin(_time * 1.35) * 0.68, cos(_time * 0.95) * 0.42)
 			_hover_tilt = _hover_tilt.lerp(auto_t, 1.0 - exp(-6.0 * delta))
 		else:
 			_hover_tilt = _hover_tilt.lerp(Vector2.ZERO, 1.0 - exp(-9.0 * delta))
 	else:
-		# Subtle living holographic shimmer on cards in hand!
-		var idle_amp := 0.34 if finish_tier >= 3 else (0.22 if finish_tier >= 1 else 0.10)
-		var idle_t := Vector2(
-			sin(_time * 1.55 + float(card_uid) * 1.1) * idle_amp,
-			cos(_time * 1.15 + float(card_uid)) * idle_amp * 0.65
-		)
+		var idle_t := Vector2.ZERO
+		if not reduce_camera_motion:
+			var idle_amp := 0.34 if finish_tier >= 3 else (0.22 if finish_tier >= 1 else 0.10)
+			idle_t = Vector2(
+				sin(_time * 1.55 + float(card_uid) * 1.1) * idle_amp,
+				cos(_time * 1.15 + float(card_uid)) * idle_amp * 0.65
+			)
 		_hover_tilt = _hover_tilt.lerp(idle_t, 1.0 - exp(-6.0 * delta))
 
 	if _art_view != null:
@@ -372,7 +424,6 @@ func _process(delta: float) -> void:
 		var ty := clampf(_hover_tilt.y + custom_light_offset.y, -1.25, 1.25)
 		var tilt_v := Vector2(tx, ty)
 		var light_v := Vector2(0.42 + tx * 0.55, -0.45 - ty * 0.55)
-		# Synchronize 3D mouse-tilt across ALL 3 Layers (Base Holo + Gold Frame + Pop-Out Break-Frame)!
 		_holo_mat.set_shader_parameter("tilt", tilt_v)
 		_holo_mat.set_shader_parameter("light_pos_xy", light_v)
 		if _frame_mat != null:
@@ -382,15 +433,16 @@ func _process(delta: float) -> void:
 			_popout_mat.set_shader_parameter("light_pos_xy", light_v)
 
 		var p_amt := 0.20 if (showcase_mode or is_hovered or is_selected) else 0.11
-		var f_str := 0.90 if (is_hovered or is_selected or showcase_mode) else 0.65
+		var f_str := (0.42 if (is_hovered or is_selected or showcase_mode) else 0.28) if reduce_flashing else (0.90 if (is_hovered or is_selected or showcase_mode) else 0.65)
+		var effective_wave := -1.0 if reduce_flashing else reveal_wave
 		var d_amp := 0.064 if showcase_mode else 0.044
 		var c_scale := _calc_card_scale()
-		var static_sig := "%d|%.2f|%.3f|%.3f|%.3f|%.3f|%d" % [finish_tier, f_str, reveal_wave, d_amp, p_amt, c_scale, debug_mode]
+		var static_sig := "%d|%.2f|%.3f|%.3f|%.3f|%.3f|%d|%d" % [finish_tier, f_str, effective_wave, d_amp, p_amt, c_scale, debug_mode, int(reduce_flashing)]
 		if static_sig != _last_shader_static_sig:
 			_last_shader_static_sig = static_sig
 			_holo_mat.set_shader_parameter("finish_tier", finish_tier)
 			_holo_mat.set_shader_parameter("foil_strength", f_str)
-			_holo_mat.set_shader_parameter("wave_pos", reveal_wave)
+			_holo_mat.set_shader_parameter("wave_pos", effective_wave)
 			_holo_mat.set_shader_parameter("depth_amp", d_amp)
 			_holo_mat.set_shader_parameter("perspective_amt", p_amt)
 			_holo_mat.set_shader_parameter("card_scale", c_scale)
@@ -402,7 +454,7 @@ func _process(delta: float) -> void:
 			if _popout_mat != null:
 				_popout_mat.set_shader_parameter("finish_tier", finish_tier)
 				_popout_mat.set_shader_parameter("foil_strength", f_str)
-				_popout_mat.set_shader_parameter("wave_pos", reveal_wave)
+				_popout_mat.set_shader_parameter("wave_pos", effective_wave)
 				_popout_mat.set_shader_parameter("depth_amp", d_amp)
 				_popout_mat.set_shader_parameter("perspective_amt", p_amt)
 				_popout_mat.set_shader_parameter("card_scale", c_scale)
@@ -416,14 +468,14 @@ func _process(delta: float) -> void:
 	if _hud_overlay != null:
 		var loc_sig := _get_autoload("Loc")
 		var loc_lang := String(loc_sig.lang) if loc_sig != null else ""
-		var hud_sig := "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%s|%.2f|%.0f" % [
+		var hud_sig := "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%s|%.2f|%.0f|%d" % [
 			card_id, int(show_card_back), int(is_hovered), int(is_selected),
 			int(playable_build), int(playable_shift), awaken_lv,
 			finish_tier, int(showcase_mode),
 			int(card_inst.get("bonus_atk", 0)), int(card_inst.get("bonus_def", 0)),
-			seal_id, battle_mark, loc_lang, shift_morph, size.x
+			int(tutorial_pulse), seal_id, battle_mark, loc_lang, shift_morph, size.x, int(reduce_flashing)
 		]
-		if tutorial_pulse or hud_sig != _last_hud_sig:
+		if (tutorial_pulse and not reduce_flashing) or hud_sig != _last_hud_sig:
 			_last_hud_sig = hud_sig
 			_hud_overlay.queue_redraw()
 
@@ -458,7 +510,8 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
-	if _using_holo_gbuffer and not show_card_back:
+	var use_rounded_shadow := (_using_holo_gbuffer and not show_card_back) or (show_card_back and ArtRegistry.get_ui_tex("card_back") != null)
+	if use_rounded_shadow:
 		# Soft rounded physical card drop shadow behind sculpted collector slab (cached StyleBoxFlat)
 		if _sb_shadow == null:
 			_sb_shadow = StyleBoxFlat.new()
@@ -517,9 +570,11 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 	if _using_holo_gbuffer:
 		var corner_px := s.x * 0.052
 
-		# 1. Interactive state glow rim (Hovered / Selected / Shift-Morph / Tutorial only — static card frame stays 100% pure!)
+		# 1. Interactive state glow rim (Hovered / Selected / Shift-Morph / Tutorial only)
 		if is_selected or is_hovered or shift_morph > 0.12 or tutorial_pulse:
-			var rim_col := COL_AMBER.lerp(COL_GOLD_24K, 0.5 + 0.5 * sin(_time * 8.0)) if tutorial_pulse else mode_col
+			var rim_col := mode_col
+			if tutorial_pulse:
+				rim_col = COL_AMBER if reduce_flashing else COL_AMBER.lerp(COL_GOLD_24K, 0.5 + 0.5 * sin(_time * 8.0))
 			_draw_rounded_border(c, Rect2(Vector2(-1.5, -1.5), s + Vector2(3.0, 3.0)), Color(rim_col.r, rim_col.g, rim_col.b, 0.95), maxf(2.4, 2.6 * sc), corner_px + 1.5)
 			_draw_rounded_border(c, Rect2(Vector2(-3.5, -3.5), s + Vector2(7.0, 7.0)), Color(rim_col.r, rim_col.g, rim_col.b, 0.30), maxf(1.5, 2.0 * sc), corner_px + 3.5)
 
@@ -686,7 +741,32 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 
 
 func _draw_card_back_face(c: CanvasItem, s: Vector2, sc: float, accent: Color) -> void:
-	# Ornate Forged Obsidian & Brass Collector Card Back!
+	var back_tex := ArtRegistry.get_ui_tex("card_back")
+	if back_tex != null:
+		c.draw_texture_rect(back_tex, Rect2(Vector2.ZERO, s), false)
+		var bcol_tex := COL_GOLD_24K if finish_tier == 4 else Color("#F0D484")
+		var shadow_c := Color(0.02, 0.03, 0.05, 0.92)
+		var lbl := "SHIFTWARD"
+		var fsz := maxi(7, int(round(9.4 * sc)))
+		var lsz := _font_bold.get_string_size(lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, fsz)
+		var max_plaque_w := s.x * 0.50
+		if lsz.x > max_plaque_w and fsz > 6:
+			fsz = maxi(6, int(floor(float(fsz) * max_plaque_w / lsz.x)))
+			lsz = _font_bold.get_string_size(lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, fsz)
+		# Centered inside lower sculpted bronze nameplate (measured interior y=0.781..0.842, center=0.810)
+		var lbl_pos := Vector2((s.x - lsz.x) * 0.5, s.y * 0.810 + lsz.y * 0.28)
+		c.draw_string(_font_bold, lbl_pos + Vector2(0.0, 1.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, shadow_c)
+		c.draw_string(_font_bold, lbl_pos, lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, bcol_tex)
+		if serial_tag != "":
+			var f2 := maxi(6, int(round(7.4 * sc)))
+			var s3 := _font_bold.get_string_size(serial_tag, HORIZONTAL_ALIGNMENT_CENTER, -1, f2)
+			# Clean dark band between lower nameplate and bottom gold diamond (measured y=0.864..0.902, center=0.884)
+			var st_pos := Vector2((s.x - s3.x) * 0.5, s.y * 0.884 + f2 * 0.30)
+			c.draw_string(_font_bold, st_pos + Vector2(0.0, 1.0), serial_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, f2, shadow_c)
+			c.draw_string(_font_bold, st_pos, serial_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, f2, bcol_tex)
+		return
+
+	# Ornate Forged Obsidian & Brass Collector Card Back fallback (when texture is missing)
 	var cr := int(round(s.x * 0.052))
 	if _sb_back == null:
 		_sb_back = StyleBoxFlat.new()
@@ -735,10 +815,10 @@ func _frame_border_color(accent: Color, mode_col: Color) -> Color:
 	if is_selected or is_hovered or shift_morph > 0.1:
 		return mode_col
 	if tutorial_pulse:
-		return COL_AMBER.lerp(COL_GOLD_24K, 0.5 + 0.5 * sin(_time * 8.0))
+		return COL_AMBER if reduce_flashing else COL_AMBER.lerp(COL_GOLD_24K, 0.5 + 0.5 * sin(_time * 8.0))
 	match finish_tier:
 		4: return COL_GOLD_24K
-		3: return Color.from_hsv(fposmod(_time * 0.16 + float(card_uid) * 0.1, 1.0), 0.65, 1.0)
+		3: return COL_AMBER.lightened(0.20) if reduce_flashing else Color.from_hsv(fposmod(_time * 0.16 + float(card_uid) * 0.1, 1.0), 0.65, 1.0)
 		2: return accent.lightened(0.25)
 		1: return COL_BRASS
 		_: return COL_BRASS.darkened(0.26)

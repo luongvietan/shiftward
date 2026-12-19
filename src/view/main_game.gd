@@ -1,11 +1,11 @@
 extends Control
-## Main Game Scene Controller for SHIFTWARD v0.3 (@BeyondTheBoxCN Pure-2D Voxel Sprite-Stacking Edition).
+## Main Game Scene Controller for SHIFTWARD (Pure-2D Voxel Sprite-Stacking Edition).
 ## Architecture:
-## - Pure-2D 426x240 logical pixel canvas SubViewport upscaled 3x nearest-neighbor (zero 3D meshes!)
+## - Pure-2D 426x240 logical pixel canvas SubViewport upscaled 3x nearest-neighbor (zero 3D meshes)
 ## - Living Highland Wildflower Meadow + 5-Layer Pebbled Mountain Stream + Unified Vector Wind Field
-## - 17 Articulated Voxel Slice Stacks with dynamic 3D normals, quadratic wind bend & 2.15x X-Ray Slices (V)
-## - Native-resolution crisp HUD CanvasLayer + ScreenTacticalOverlay (Bezier targeting arrow & callout pills)
-## - True Screen Stack (Live Diorama Title -> Gameplay -> Pause / How-To-Play / Draft / Relic / Victory)
+## - Articulated Voxel Slice Stacks with dynamic 3D normals, quadratic wind bend & 2.15x X-Ray Slices (V)
+## - Native-resolution HUD CanvasLayer + ScreenTacticalOverlay (Bezier targeting arrow & callout pills)
+## - Screen Stack (Live Diorama Title -> Gameplay -> Pause / How-To-Play / Draft / Relic / Victory)
 
 const VignetteShader = preload("res://src/shaders/tactical_vignette.gdshader")
 
@@ -105,6 +105,7 @@ var _title_wind_timer: float = 0.0
 # Camera Smoothing & HUD Dirty-Check Caches
 var _cam_zoom: float = 1.0
 var _cam_pan: Vector2 = Vector2.ZERO
+var _last_proc_tick_usec: int = 0
 var _hud_wave_sig: String = ""
 var _hud_synergy_sig: String = ""
 var _hud_relics_sig: String = ""
@@ -141,7 +142,7 @@ class _ScreenTacticalOverlay extends Node2D:
 
 		# 1. Crisp Native-Res SPAWN & CORE Badges (hidden during Title Screen so diorama stays pure art!)
 		if not hide_for_title:
-			var loc_o := CardWidget._get_autoload("Loc")
+			var loc_o := get_node_or_null("/root/Loc") if is_inside_tree() else null
 			var sp_lbl := String(loc_o.t("lbl_spawn")) if loc_o != null else "SPAWN"
 			var core_lbl := String(loc_o.tf("lbl_core_fmt", [sim_ref.core_hp, sim_ref.max_core_hp])) if loc_o != null else ("CORE %d/%d" % [sim_ref.core_hp, sim_ref.max_core_hp])
 			var sp_p: Vector2 = owner_ctrl.world_to_screen(dio.cell_center_iso(Board6x6.to_idx(Board6x6.SPAWN_CELL.x, Board6x6.SPAWN_CELL.y), false))
@@ -165,14 +166,14 @@ class _ScreenTacticalOverlay extends Node2D:
 		var cx := get_viewport_rect().size.x * 0.5
 		var vp_h := get_viewport_rect().size.y
 		if dio.xray_slices_enabled and not hide_for_title:
-			var loc_x := CardWidget._get_autoload("Loc")
+			var loc_x := get_node_or_null("/root/Loc") if is_inside_tree() else null
 			var xtxt := String(loc_x.t("xray_banner")) if loc_x != null else "X-RAY LAYER VIEW (2.15×)  [PRESS V TO EXIT]"
 			_draw_pill(Vector2(cx, vp_h - 210.0), xtxt, Color(0.06, 0.16, 0.20, 0.94), COL_TEAL, 12, COL_TEAL)
 
 		if hide_for_title:
 			return
 
-		var loc_p := CardWidget._get_autoload("Loc")
+		var loc_p := get_node_or_null("/root/Loc") if is_inside_tree() else null
 
 		# 3. Boss Row Slam Warning Pill
 		for e in sim_ref.enemies:
@@ -284,12 +285,7 @@ func _load_user_prefs() -> void:
 		juice.shake_enabled = bool(prefs.get("shake_enabled", true))
 		juice.shake_strength = float(prefs.get("shake_strength", 1.0))
 		juice.reduce_flashing = rf
-	if board_diorama != null:
-		board_diorama.reduce_flashing = rf
-	if cutin_banner != null:
-		cutin_banner.reduce_flashing = rf
-	if _vignette_mat != null:
-		_vignette_mat.set_shader_parameter("reduce_flashing", 1.0 if rf else 0.0)
+	_sync_accessibility_to_children()
 	_slowmo_setting = clampi(int(prefs.get("slowmo_setting", 0)), 0, 2)
 
 
@@ -411,6 +407,14 @@ func _build_scene_hierarchy() -> void:
 	cutin_banner = OverclockCutIn.new()
 	cutin_banner.name = "OverclockCutInBanner"
 	cutin_layer.add_child(cutin_banner)
+
+	# Wire tactile diorama settle signal, shared WCAG 2.3.1 flash gate, and video capture clocks
+	board_diorama.slab_shift_settled.connect(_on_slab_shift_settled)
+	board_diorama.flash_gate = Callable(juice, "try_consume_large_flash")
+	cutin_banner.flash_gate = Callable(juice, "try_consume_large_flash")
+	if _capture_mode == "video":
+		juice.manual_clock = true
+		cutin_banner.manual_clock = true
 
 	# 6. Modal Screen Stack Layer (CanvasLayer 20 — strictly above Cut-In, JuiceController & HUD!)
 	var overlay_layer := CanvasLayer.new()
@@ -617,7 +621,7 @@ func _build_top_bar() -> void:
 	hbox.add_child(_btn_mute)
 
 	_btn_menu_hud = _make_hud_btn(Loc.t("btn_menu"), 42, COL_AMBER)
-	_btn_menu_hud.pressed.connect(open_pause_menu)
+	_btn_menu_hud.pressed.connect(_on_menu_button_pressed)
 	_apply_compact_btn_margins(_btn_menu_hud, 6)
 	hbox.add_child(_btn_menu_hud)
 
@@ -970,7 +974,9 @@ func _notify_milestones(newly_unlocked: Array[String]) -> void:
 	for mid in newly_unlocked:
 		var mname := Loc.t(mid + "_name")
 		var msg := Loc.tf("milestone_unlocked_toast", [mname])
-		juice.spawn_big_callout(Vector2(vp_cx, 118.0), msg, Color("#FFE28A"), 1.25, 22.0, 2.2)
+		var toast_pos := Vector2(vp_cx, 118.0)
+		juice.spawn_big_callout(toast_pos, msg, Color("#FFE28A"), 1.25, 22.0, 2.2, true)
+		juice.feedback(JuiceController.FeedbackTier.SMALL, toast_pos, Color("#FFE28A"), { "trauma": 0.06, "particles": 8 })
 		_push_log("[color=#FFE28A][b]%s[/b][/color]" % msg)
 
 
@@ -1025,6 +1031,7 @@ func _on_continue_saved_run() -> void:
 	_rebuild_hand_widgets()
 	_update_hand_layout(0.0, true)
 	_sync_overlay_setting_labels()
+	_set_speed(_speed_mult)
 	_refresh_all_hud()
 	_set_default_inspector()
 	_hud_root.visible = true
@@ -1041,14 +1048,88 @@ func _on_continue_saved_run() -> void:
 	_push_log(Loc.tf("log_wave_prep_ready", [sim.wave_index]))
 
 
-func open_pause_menu() -> void:
-	if overlays.current_screen == OverlaysUI.ScreenId.TITLE:
+func _on_menu_button_pressed() -> void:
+	if overlays.current_screen in [
+		OverlaysUI.ScreenId.TITLE,
+		OverlaysUI.ScreenId.DRAFT,
+		OverlaysUI.ScreenId.RELIC,
+		OverlaysUI.ScreenId.END,
+		OverlaysUI.ScreenId.BINDER,
+		OverlaysUI.ScreenId.INSPECTOR,
+		OverlaysUI.ScreenId.HOW_TO_PLAY,
+	]:
 		return
+	if overlays.current_screen == OverlaysUI.ScreenId.PAUSE:
+		_close_pause_menu()
+		return
+	open_pause_menu()
+
+
+func open_pause_menu() -> void:
+	if overlays.current_screen in [
+		OverlaysUI.ScreenId.TITLE,
+		OverlaysUI.ScreenId.DRAFT,
+		OverlaysUI.ScreenId.RELIC,
+		OverlaysUI.ScreenId.BINDER,
+		OverlaysUI.ScreenId.INSPECTOR,
+		OverlaysUI.ScreenId.HOW_TO_PLAY,
+	]:
+		return
+	if juice != null:
+		juice.cancel_hit_stop()
 	_paused = true
 	overlays.current_run_seed = _run_seed
 	_sync_overlay_setting_labels()
 	overlays.show_pause_menu()
 	_set_hud_modal_locked(true)
+
+
+func _on_slab_shift_settled(is_pivot: bool) -> void:
+	AudioManager.play_sfx("slab_lock_clunk", "SFX_Tactile", 0.0 if is_pivot else -0.8)
+	if juice != null and board_diorama != null:
+		var center_pos := world_to_screen(board_diorama.grid_to_iso(3.0, 3.0, 1.0))
+		juice.feedback(
+			JuiceController.FeedbackTier.SMALL,
+			center_pos,
+			COL_TEAL,
+			{ "trauma": 0.14 if is_pivot else 0.10, "particles": 4 }
+		)
+
+
+func _sync_accessibility_to_children() -> void:
+	if juice == null:
+		return
+	var rf := juice.reduce_flashing
+	var rcm := juice.reduce_camera_motion
+	if board_diorama != null:
+		board_diorama.reduce_flashing = rf
+		board_diorama.reduce_camera_motion = rcm
+	if cutin_banner != null:
+		cutin_banner.reduce_flashing = rf
+		cutin_banner.reduce_camera_motion = rcm
+	if _vignette_mat != null:
+		_vignette_mat.set_shader_parameter("reduce_flashing", 1.0 if rf else 0.0)
+	for w in _card_widgets:
+		if w != null:
+			w.reduce_flashing = rf
+			w.reduce_camera_motion = rcm
+
+
+func _exit_tree() -> void:
+	if _world_display != null:
+		_world_display.position = Vector2.ZERO
+		_world_display.rotation = 0.0
+		_world_display.scale = Vector2.ONE
+	if _screen_overlay != null:
+		_screen_overlay.position = Vector2.ZERO
+		_screen_overlay.rotation = 0.0
+		_screen_overlay.scale = Vector2.ONE
+	_cam_zoom = 1.0
+	_cam_pan = Vector2.ZERO
+	if juice != null:
+		juice.reset_all()
+	if cutin_banner != null:
+		cutin_banner.reset_cutin()
 
 
 func _close_pause_menu() -> void:
@@ -1096,6 +1177,7 @@ func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 	_update_hand_layout(0.0, true)
 	_sync_tutorial_highlights()
 	_sync_overlay_setting_labels()
+	_set_speed(_speed_mult)
 	_refresh_all_hud()
 	_set_default_inspector()
 
@@ -1120,13 +1202,22 @@ func _process(delta: float) -> void:
 	if _capture_mode != "":
 		_tick_capture_driver(delta)
 
-	juice.update_juice(delta)
+	var now_usec := Time.get_ticks_usec()
+	var cam_dt := delta
+	if _capture_mode == "":
+		if _last_proc_tick_usec == 0:
+			_last_proc_tick_usec = now_usec
+		cam_dt = clampf(float(now_usec - _last_proc_tick_usec) / 1_000_000.0, 0.0, 0.1)
+	_last_proc_tick_usec = now_usec
+
 	_decal_cooldown = maxf(0.0, _decal_cooldown - delta)
 	_hover_sfx_cooldown = maxf(0.0, _hover_sfx_cooldown - delta)
 
-	# Frame-rate-independent camera zoom smoothing + bounds-clamped pan + strictly additive trauma shake
-	var target_zoom := 1.0 + clampf(juice.zoom_offset * (juice.shake_strength if juice.shake_enabled else 0.0), 0.0, JuiceController.ZOOM_OFFSET_MAX)
-	_cam_zoom = lerpf(_cam_zoom, target_zoom, 1.0 - exp(-18.0 * delta))
+	# Frame-rate-independent camera zoom smoothing + bounds-clamped pan + pixel-snapped shake & roll
+	var target_zoom := 1.0
+	if not juice.reduce_camera_motion:
+		target_zoom = 1.0 + clampf(juice.zoom_offset * (juice.shake_strength if juice.shake_enabled else 0.0), 0.0, JuiceController.ZOOM_OFFSET_MAX)
+	_cam_zoom = lerpf(_cam_zoom, target_zoom, 1.0 - exp(-18.0 * cam_dt))
 	if absf(_cam_zoom - 1.0) <= 0.0001 and absf(target_zoom - 1.0) <= 0.0001:
 		_cam_zoom = 1.0
 	var max_pan := _world_display.size * maxf(0.0, (_cam_zoom - 1.0) * 0.5)
@@ -1134,11 +1225,23 @@ func _process(delta: float) -> void:
 		clampf(_cam_pan.x, -max_pan.x, max_pan.x),
 		clampf(_cam_pan.y, -max_pan.y, max_pan.y)
 	)
-	var shake_add := juice.shake_offset.clamp(Vector2(-14.0, -10.0), Vector2(14.0, 10.0))
-	_world_display.pivot_offset = _world_display.size * 0.5
-	_world_display.scale = Vector2.ONE if is_equal_approx(_cam_zoom, 1.0) else Vector2.ONE * _cam_zoom
+	var clamped_shake := juice.shake_offset.clamp(Vector2(-14.0, -10.0), Vector2(14.0, 10.0))
+	var shake_add := Vector2(roundf(clamped_shake.x), roundf(clamped_shake.y))
+	var cam_scale_vec := Vector2.ONE if is_equal_approx(_cam_zoom, 1.0) else Vector2.ONE * _cam_zoom
+	var cam_rot := 0.0 if juice.reduce_camera_motion else juice.shake_roll
+	var cam_center := _world_display.size * 0.5
+	if cam_center.x <= 1.0 or cam_center.y <= 1.0:
+		cam_center = get_viewport_rect().size * 0.5
+	_world_display.pivot_offset = cam_center
+	_world_display.scale = cam_scale_vec
+	_world_display.rotation = cam_rot
 	_world_display.position = _cam_pan + shake_add
-	_screen_overlay.position = _cam_pan + shake_add
+	_screen_overlay.rotation = cam_rot
+	_screen_overlay.scale = cam_scale_vec
+	if is_equal_approx(cam_rot, 0.0) and cam_scale_vec == Vector2.ONE and _cam_pan == Vector2.ZERO and shake_add == Vector2.ZERO:
+		_screen_overlay.position = Vector2.ZERO
+	else:
+		_screen_overlay.position = cam_center + _cam_pan + shake_add - (cam_center * cam_scale_vec).rotated(cam_rot)
 	juice.position = _cam_pan + shake_add
 
 	var modal_active := overlays.visible
@@ -1156,8 +1259,6 @@ func _process(delta: float) -> void:
 			0: slowmo_scale = 0.25
 			1: slowmo_scale = 0.0
 			2: slowmo_scale = 1.0
-	if _tut_slowmo_nudge and _slowmo_setting == 2:
-		slowmo_scale = 0.25
 
 	AudioManager.set_tactical_slowmo(is_targeting_in_combat and slowmo_scale < 0.9)
 
@@ -1183,6 +1284,7 @@ func _process(delta: float) -> void:
 	juice.slowmo_vignette = lerpf(juice.slowmo_vignette, target_vig, 1.0 - exp(-10.0 * delta))
 	_vignette_mat.set_shader_parameter("slowmo_amount", juice.slowmo_vignette)
 	_vignette_mat.set_shader_parameter("danger_pulse", juice.danger_vignette)
+	_vignette_mat.set_shader_parameter("reduce_flashing", 1.0 if juice.reduce_flashing else 0.0)
 
 	if not modal_active and not _paused and not juice.is_hit_stopped() and sim.phase == SimEngine.Phase.WAVE_COMBAT:
 		var effective_dt := delta * _speed_mult * slowmo_scale
@@ -1202,7 +1304,14 @@ func _process(delta: float) -> void:
 				_push_log(Loc.t("log_tut_shift"))
 				break
 
-	board_diorama.tick_visuals(delta * (0.35 if is_targeting_in_combat and slowmo_scale < 0.9 else 1.0))
+	if _capture_mode != "video":
+		var dio_dt := delta
+		if is_targeting_in_combat:
+			if slowmo_scale <= 0.001:
+				dio_dt = 0.0
+			elif slowmo_scale < 0.9:
+				dio_dt = delta * 0.35
+		board_diorama.tick_visuals(dio_dt)
 	_screen_overlay.queue_redraw()
 	_update_hand_layout(delta)
 	_refresh_all_hud()
@@ -1216,8 +1325,17 @@ func _consume_sim_events() -> void:
 		match etype:
 			"tower_built":
 				var c_idx := int(ev["cell_idx"])
-				board_diorama.notify_tower_drop(int(ev["tower_id"]))
-				juice.add_trauma(0.24)
+				var tid := int(ev["tower_id"])
+				var deploy_slot := String(ev.get("deploy_slot", "HIGH"))
+				var elem_col := ShiftwardTheme.element_color(String(ev.get("tag", "AETHER")))
+				var screen_pos := world_to_screen(board_diorama.cell_center_iso(c_idx, deploy_slot != "PATH"))
+				board_diorama.notify_tower_drop(tid, deploy_slot)
+				juice.feedback(
+					JuiceController.FeedbackTier.MEDIUM,
+					screen_pos,
+					elem_col,
+					{ "trauma": 0.28, "hit_stop": 0.04, "skip_if_active": true, "particles": 8 }
+				)
 				AudioManager.play_sfx("tower_drop_slam", "SFX_Tactile", 0.0)
 				var d_id := String(ev["def_id"])
 				var d_name := String(sim.tower_defs.get(d_id, {}).get("name", d_id))
@@ -1228,11 +1346,17 @@ func _consume_sim_events() -> void:
 				need_hand_rebuild = true
 			"tower_merged":
 				var c_idx := int(ev["cell_idx"])
-				board_diorama.notify_tower_drop(int(ev["tower_id"]))
-				var sp := world_to_screen(board_diorama.cell_center_iso(c_idx, true))
-				juice.spawn_popup(sp + Vector2(0, -48), Loc.tf("call_merge_lv", [int(ev["level"])]), ShiftwardTheme.COL_AMBER_LIGHT, 1.25)
-				juice.trigger_hit_stop(0.025)
-				juice.add_trauma(0.32)
+				var tid := int(ev["tower_id"])
+				var deploy_slot := String(ev.get("deploy_slot", sim.towers.get(tid, {}).get("deploy_slot", "HIGH")))
+				board_diorama.notify_tower_drop(tid, deploy_slot)
+				var sp := world_to_screen(board_diorama.cell_center_iso(c_idx, deploy_slot != "PATH"))
+				juice.spawn_popup(sp + Vector2(0, -48), Loc.tf("call_merge_lv", [int(ev["level"])]), ShiftwardTheme.COL_AMBER_LIGHT, 1.25, 34.0, 0.95, true)
+				juice.feedback(
+					JuiceController.FeedbackTier.MEDIUM,
+					sp,
+					ShiftwardTheme.COL_AMBER_LIGHT,
+					{ "trauma": 0.42, "hit_stop": 0.055, "skip_if_active": false, "particles": 14 }
+				)
 				AudioManager.play_sfx("awaken_fanfare", "SFX_Combo", 0.0)
 				_push_log(Loc.tf("log_awakened", [int(ev["level"])]))
 				_evaluate_live_milestones()
@@ -1240,19 +1364,46 @@ func _consume_sim_events() -> void:
 			"rune_applied":
 				var c_idx := int(ev["cell_idx"])
 				var wp := board_diorama.cell_center_iso(c_idx, false)
+				var screen_pos := world_to_screen(wp)
 				board_diorama.spawn_physical_burst(wp, 2.0, COL_AMBER, 8, 28.0, 26.0, 2, 0.45)
+				juice.feedback(JuiceController.FeedbackTier.SMALL, screen_pos, COL_AMBER)
 				var rune_raw := String(ev["rune"]).to_upper()
 				var rune_disp := Loc.t("rune_oil_short") if rune_raw == "OIL" else Loc.t("rune_haste_short")
-				juice.spawn_popup(world_to_screen(wp) + Vector2(0, -24), Loc.tf("call_rune_suffix", [rune_disp]), COL_AMBER, 1.1)
+				juice.spawn_popup(screen_pos + Vector2(0, -24), Loc.tf("call_rune_suffix", [rune_disp]), COL_AMBER, 1.1)
 				AudioManager.play_sfx("tower_drop_slam", "SFX_Tactile", -1.5)
 				need_hand_rebuild = true
 			"spell_row_blast":
-				board_diorama.notify_row_blast(int(ev["row"]))
-				juice.add_trauma(0.35)
+				var blast_row := int(ev["row"])
+				board_diorama.notify_row_blast(blast_row)
+				var row_screen_pos := world_to_screen(board_diorama.grid_to_iso(3.0, float(blast_row) + 0.5, 2.0))
+				juice.feedback(
+					JuiceController.FeedbackTier.MEDIUM,
+					row_screen_pos,
+					Color("#FF7422"),
+					{ "trauma": 0.40, "hit_stop": 0.05, "skip_if_active": true, "particles": 12 }
+				)
 				AudioManager.play_sfx("fire_pyro", "SFX_Tactile", 1.5, 0.78)
 				_push_log(Loc.tf("log_spell_row_blast", [int(ev["hits"])]))
 				need_hand_rebuild = true
-			"spell_surge", "spell_draw", "spell_overclock_extend", "spell_freeze", "spell_overdrive", "spell_detonate", "spell_cool_axes":
+			"spell_surge", "spell_draw", "spell_overdrive", "spell_detonate", "spell_cool_axes":
+				board_diorama.notify_spell_fx(etype, ev)
+				var spell_world := board_diorama.grid_to_iso(3.0, 3.0, 2.0)
+				if ev.has("cell_idx"):
+					var sc_idx := int(ev["cell_idx"])
+					if sc_idx >= 0 and sc_idx < Board6x6.CELL_COUNT:
+						spell_world = board_diorama.cell_center_iso(sc_idx, true)
+				var spell_pos := world_to_screen(spell_world)
+				var spell_col := COL_TEAL
+				if etype == "spell_detonate":
+					spell_col = Color("#FF7422")
+					juice.feedback(JuiceController.FeedbackTier.MEDIUM, spell_pos, spell_col)
+				else:
+					match etype:
+						"spell_overdrive": spell_col = COL_AMBER
+						"spell_cool_axes": spell_col = Color("#7CF6FF")
+						"spell_draw": spell_col = Color("#C084FC")
+						_: spell_col = COL_TEAL
+					juice.feedback(JuiceController.FeedbackTier.SMALL, spell_pos, spell_col)
 				AudioManager.play_sfx("overclock_chime", "SFX_Tactile", -2.0, 1.15)
 				if etype == "spell_overdrive":
 					_push_log(Loc.tf("log_spell_overdrive", [int(ev.get("extended", 0))]))
@@ -1265,11 +1416,16 @@ func _consume_sim_events() -> void:
 				need_hand_rebuild = true
 			"slab_shifted":
 				var remap: Dictionary = ev["cell_remap"]
-				board_diorama.notify_shift_executed(remap)
 				var is_pivot := int(ev["kind"]) == SlabShiftEngine.ShiftKind.PIVOT_2X2
+				board_diorama.notify_shift_executed(remap, is_pivot)
 				AudioManager.play_sfx("slab_pivot_gear" if is_pivot else "slab_slide_heavy", "SFX_Tactile", 0.5)
-				AudioManager.play_sfx("slab_lock_clunk", "SFX_Tactile", -1.0)
-				juice.add_trauma(0.28)
+				var board_center_screen := world_to_screen(board_diorama.grid_to_iso(3.0, 3.0, 1.5))
+				juice.feedback(
+					JuiceController.FeedbackTier.MEDIUM,
+					board_center_screen,
+					COL_TEAL,
+					{ "trauma": 0.30, "skip_hit_stop": true, "particles": 8 }
+				)
 				_push_log(Loc.tf("log_shifted", [Loc.t("vec_pivot") if is_pivot else Loc.t("vec_row")]))
 				if _tut_step == 1:
 					_tut_step = 2
@@ -1280,9 +1436,17 @@ func _consume_sim_events() -> void:
 			"overclock_cutin":
 				if cutin_banner != null:
 					cutin_banner.trigger_cutin(ev)
+				juice.begin_cutin_freeze(OverclockCutIn.TOTAL_DURATION, JuiceController.DEFAULT_CUTIN_SLOW)
 			"vanguard_dragged_foes":
 				var cnt := int(ev.get("count", 1))
-				juice.spawn_big_callout(Vector2(get_viewport_rect().size.x * 0.5, 220.0), Loc.tf("call_vanguard_drag", [cnt]), COL_TEAL, 1.2, 28.0, 1.0)
+				var drag_center := world_to_screen(board_diorama.grid_to_iso(3.0, 3.0, 1.5))
+				juice.feedback(
+					JuiceController.FeedbackTier.MEDIUM,
+					drag_center,
+					COL_TEAL,
+					{ "trauma": 0.34, "hit_stop": 0.045, "skip_if_active": true, "particles": 10 }
+				)
+				juice.spawn_big_callout(Vector2(get_viewport_rect().size.x * 0.5, 220.0), Loc.tf("call_vanguard_drag", [cnt]), COL_TEAL, 1.2, 28.0, 1.0, true)
 				_push_log(Loc.tf("log_vanguard_drag", [cnt]))
 				_evaluate_live_milestones()
 			"legend_retreated":
@@ -1331,29 +1495,44 @@ func _consume_sim_events() -> void:
 					if not is_oc:
 						_decal_cooldown = 0.06
 				var wp := board_diorama.grid_to_iso(efx, efy, 10.0)
+				var hit_screen_pos := world_to_screen(wp)
+				var kb_dir := _compute_enemy_knockback_dir(efx, efy)
+				board_diorama.notify_enemy_hit(int(ev["enemy_id"]), kb_dir, is_crit or is_oc)
 				var sp_badge := world_to_screen(board_diorama.cell_center_iso(Board6x6.to_idx(Board6x6.SPAWN_CELL.x, Board6x6.SPAWN_CELL.y), false)) + Vector2(0.0, -42.0)
 				var spawn_avoid := Rect2(sp_badge - Vector2(68.0, 26.0), Vector2(136.0, 52.0))
 				var bucket_key := clampi(int(floor(efx * 2.0)), 0, 15) + clampi(int(floor(efy * 2.0)), 0, 15) * 16
 				if is_crit:
 					AudioManager.play_sfx("overclock_chime", "SFX_Combat", -6.0, 1.55, 0.05)
-					juice.spawn_damage_popup(bucket_key, world_to_screen(wp), dmg, Color("#FFE28A"), true, is_oc, spawn_avoid)
-				elif is_oc or dmg >= 16:
-					juice.spawn_damage_popup(bucket_key, world_to_screen(wp), dmg, ShiftwardTheme.COL_AMBER_LIGHT if is_oc else Color("#FFB366"), false, is_oc, spawn_avoid)
+					juice.feedback(JuiceController.FeedbackTier.SMALL, hit_screen_pos, Color("#FFE28A"), { "trauma": 0.08, "particles": 4 })
+					juice.spawn_popup(hit_screen_pos, "%d!" % dmg, Color("#FFE28A"), 1.14, 28.0, 0.62, true)
+				elif is_oc:
+					juice.spawn_popup(hit_screen_pos, "%d!" % dmg, ShiftwardTheme.COL_AMBER_LIGHT, 1.04, 26.0, 0.56, true)
+				elif not is_dot and dmg >= 8:
+					if juice.has_method("spawn_damage_popup"):
+						juice.spawn_damage_popup(bucket_key, hit_screen_pos, dmg, Color("#FFB366"), false, false, spawn_avoid)
+					else:
+						juice.spawn_popup(hit_screen_pos, str(dmg), Color("#FFB366"), 0.85, 22.0, 0.48, false)
 			"enemy_killed":
-				var wp := board_diorama.grid_to_iso(float(ev["fx"]), float(ev["fy"]), 4.0)
+				var efx := float(ev["fx"])
+				var efy := float(ev["fy"])
+				var wp := board_diorama.grid_to_iso(efx, efy, 4.0)
 				var sp := world_to_screen(wp)
 				var is_boss := bool(ev.get("is_boss", false))
-				board_diorama.spawn_physical_burst(wp, 3.0, COL_AMBER if is_boss else COL_DANGER, 22 if is_boss else 9, 44.0, 48.0, 0, 0.60)
-				board_diorama.spawn_fire_light(wp, 72.0 if is_boss else 36.0, 3.0 if is_boss else 1.2, 0.65)
+				board_diorama.notify_enemy_death(int(ev["enemy_id"]), efx, efy, COL_AMBER if is_boss else COL_DANGER, is_boss)
 				if is_boss:
 					board_diorama.spawn_wind_eye(wp, 110.0, 1.35, 1.1)
-					board_diorama.spawn_pixel_ring(wp, COL_AMBER, 68.0, 0.65)
 					juice.feedback(JuiceController.FeedbackTier.LARGE, sp, COL_AMBER)
 					AudioManager.duck_bgm(0.75, -8.5)
 					juice.spawn_big_callout(Vector2(get_viewport_rect().size.x * 0.5, 175.0), Loc.t("call_boss_shattered"), ShiftwardTheme.COL_AMBER_LIGHT, 1.45, 36.0, 1.5, true)
 					_evaluate_live_milestones(true)
+				else:
+					juice.feedback(JuiceController.FeedbackTier.SMALL, sp, COL_DANGER, { "trauma": 0.10, "particles": 4 })
 				if bool(ev.get("gained_shift", false)):
-					juice.spawn_popup(Vector2(140, 520), Loc.t("call_shift_charge"), COL_TEAL, 1.12, 30.0, 1.1)
+					var shift_popup_pos := Vector2(140.0, 520.0)
+					if _lbl_shifts != null and _lbl_shifts.is_visible_in_tree():
+						var srect := _lbl_shifts.get_global_rect()
+						shift_popup_pos = Vector2(srect.get_center().x, srect.position.y - 12.0)
+					juice.spawn_popup(shift_popup_pos, Loc.t("call_shift_charge"), COL_TEAL, 1.12, 30.0, 1.1, true)
 					AudioManager.play_sfx("card_morph_shift", "SFX_Tactile", 0.0, 1.25)
 				AudioManager.play_sfx("enemy_shatter", "SFX_Combat", -2.5)
 			"tower_fired":
@@ -1377,23 +1556,45 @@ func _consume_sim_events() -> void:
 			"boss_row_locked":
 				var r := int(ev["row"])
 				var rp := board_diorama.grid_to_iso(3.0, float(r) + 0.5, 2.0)
+				var row_screen_pos := world_to_screen(rp)
 				board_diorama.spawn_wind_eye(rp, 95.0, 1.2, 0.95)
-				juice.trigger_hit_stop(0.08)
-				juice.add_trauma(0.65)
+				juice.feedback(
+					JuiceController.FeedbackTier.LARGE,
+					row_screen_pos,
+					COL_DANGER,
+					{ "trauma": 0.68, "hit_stop": 0.09, "particles": 18 }
+				)
 				AudioManager.play_sfx("slab_lock_clunk", "SFX_Tactile", 2.0, 0.65)
 				_push_log(Loc.tf("log_boss_locked", [r]))
 			"core_damaged":
+				var gate_pos := world_to_screen(board_diorama.cell_center_iso(Board6x6.to_idx(5, 2), false))
 				juice.trigger_danger_flash(0.95)
-				juice.add_trauma(0.50)
+				juice.feedback(
+					JuiceController.FeedbackTier.MEDIUM,
+					gate_pos,
+					COL_DANGER,
+					{ "trauma": 0.50, "hit_stop": 0.06, "particles": 14 }
+				)
 				AudioManager.play_sfx("core_hit_gong", "SFX_Tactile", 1.0)
-				var gp := world_to_screen(board_diorama.cell_center_iso(Board6x6.to_idx(5, 2), false))
-				juice.spawn_popup(gp + Vector2(0, -48), Loc.tf("call_core_hp_loss", [int(ev["damage"])]), COL_DANGER, 1.35, 36.0, 1.0)
+				juice.spawn_popup(gate_pos + Vector2(0, -48), Loc.tf("call_core_hp_loss", [int(ev["damage"])]), COL_DANGER, 1.35, 36.0, 1.0, true)
 				_push_log(Loc.tf("log_core_hit", [int(ev["damage"]), int(ev["core_hp"]), sim.max_core_hp]))
 			"enemy_phase_dash":
 				board_diorama.notify_phase_dash(float(ev["from_fx"]), float(ev["from_fy"]), float(ev["to_fx"]), float(ev["to_fy"]))
 				AudioManager.play_sfx("phase_blink", "SFX_Combat", -3.0)
+			"relic_picked":
+				var rid_p := String(ev.get("relic_id", ""))
+				var rdef_p: Dictionary = sim.relic_defs.get(rid_p, {})
+				var rname_p := Loc.relic_name(rdef_p) if not rdef_p.is_empty() else rid_p
+				var rcol_p := Color(String(rdef_p.get("color", "#FFE28A")))
+				AudioManager.play_sfx("awaken_fanfare", "SFX_Combo", -0.5, 1.08)
+				board_diorama.notify_spell_fx("relic_proc", ev)
+				juice.spawn_big_callout(Vector2(get_viewport_rect().size.x * 0.5, 180.0), rname_p, rcol_p, 1.22, 26.0, 1.35, true)
+				need_hand_rebuild = true
 			"relic_triggered":
 				var rid_t := String(ev.get("relic_id", ""))
+				var board_center := world_to_screen(board_diorama.grid_to_iso(3.0, 3.0, 1.5))
+				board_diorama.notify_spell_fx("relic_proc", ev)
+				juice.feedback(JuiceController.FeedbackTier.SMALL, board_center, ShiftwardTheme.COL_AMBER_LIGHT)
 				if rid_t == "R05":
 					AudioManager.play_sfx("overclock_chime", "SFX_Tactile", -1.0, 1.25)
 					_push_log(Loc.t("log_r05_proc" if bool(ev.get("drew", true)) else "log_r05_proc_energy_only"))
@@ -1401,12 +1602,14 @@ func _consume_sim_events() -> void:
 				elif rid_t == "R07":
 					_push_log(Loc.tf("log_r07_proc", [int(ev.get("hits", 1))]))
 			"wave_cleared":
+				juice.cancel_hit_stop()
 				AudioManager.play_sfx("victory_chord", "SFX_Combo", -1.0, 1.04)
 				_cancel_card_selection()
 				_save_run_autosave()
 				overlays.show_booster_offer(int(ev["wave"]), sim.current_booster_pack, sim.card_defs, sim.legend_defs)
 				_set_hud_modal_locked(true)
 			"relic_offer_ready":
+				juice.cancel_hit_stop()
 				_save_run_autosave()
 				overlays.show_relic_offer(sim.current_relic_offers, sim.relic_defs)
 				_set_hud_modal_locked(true)
@@ -1419,6 +1622,7 @@ func _consume_sim_events() -> void:
 			"run_victory":
 				if not _end_screen_shown:
 					_end_screen_shown = true
+					juice.cancel_hit_stop()
 					AudioManager.play_sfx("victory_chord", "SFX_Combo", 0.0)
 					_clear_run_autosave()
 					TelemetryLogger.record_run_end(sim.telemetry)
@@ -1430,6 +1634,7 @@ func _consume_sim_events() -> void:
 			"run_defeat":
 				if not _end_screen_shown:
 					_end_screen_shown = true
+					juice.cancel_hit_stop()
 					AudioManager.play_sfx("core_hit_gong", "SFX_Tactile", 1.5, 0.72)
 					_clear_run_autosave()
 					TelemetryLogger.record_run_end(sim.telemetry)
@@ -1441,6 +1646,24 @@ func _consume_sim_events() -> void:
 
 	if need_hand_rebuild:
 		_rebuild_hand_widgets()
+
+
+func _compute_enemy_knockback_dir(efx: float, efy: float) -> Vector2:
+	var enemy_iso := board_diorama.grid_to_iso(efx, efy, 0.0)
+	var best_dist_sq := INF
+	var kb_dir := Vector2.ZERO
+	if sim != null:
+		for tid in sim.towers.keys():
+			var tower: Dictionary = sim.towers[tid]
+			var tc := Board6x6.from_idx(int(tower["cell_idx"]))
+			var d_sq := Vector2(efx - (float(tc.x) + 0.5), efy - (float(tc.y) + 0.5)).length_squared()
+			if d_sq < best_dist_sq:
+				best_dist_sq = d_sq
+				var t_iso := board_diorama.grid_to_iso(float(tc.x) + 0.5, float(tc.y) + 0.5, 0.0)
+				kb_dir = enemy_iso - t_iso
+	if kb_dir.length_squared() <= 0.0001:
+		kb_dir = board_diorama.grid_to_iso(efx - 0.5, efy, 0.0) - enemy_iso
+	return kb_dir.normalized() if kb_dir.length_squared() > 0.0001 else Vector2(-1.0, 0.0)
 
 
 # ==============================================================================
@@ -1660,33 +1883,37 @@ func _try_execute_active_card_at(mouse_screen_pos: Vector2, card_uid: int) -> bo
 	var hit := board_diorama.screen_to_hit(screen_to_world(mouse_screen_pos))
 	var htype := String(hit["type"])
 	if htype == "RAIL":
-		var res := sim.play_card_shift(card_uid, SlabShiftEngine.ShiftKind.ROW_SLIDE, int(hit["row"]), int(hit["dir"]))
-		if bool(res.get("ok", false)):
+		var shift_outcome := sim.play_card_shift(card_uid, SlabShiftEngine.ShiftKind.ROW_SLIDE, int(hit["row"]), int(hit["dir"]))
+		if bool(shift_outcome.get("ok", false)):
 			_consume_sim_events()
 			return true
-		_show_reject_feedback(mouse_screen_pos, String(res.get("reason", "BLOCKED")))
+		_show_reject_feedback(mouse_screen_pos, String(shift_outcome.get("reason", "BLOCKED")), card_uid)
 		return false
 	elif htype == "PIVOT":
 		var pv: Vector2i = hit["pivot"]
-		var res := sim.play_card_shift(card_uid, SlabShiftEngine.ShiftKind.PIVOT_2X2, pv, _shift_dir_flip)
-		if bool(res.get("ok", false)):
+		var shift_outcome := sim.play_card_shift(card_uid, SlabShiftEngine.ShiftKind.PIVOT_2X2, pv, _shift_dir_flip)
+		if bool(shift_outcome.get("ok", false)):
 			_consume_sim_events()
 			return true
-		_show_reject_feedback(mouse_screen_pos, String(res.get("reason", "BLOCKED")))
+		_show_reject_feedback(mouse_screen_pos, String(shift_outcome.get("reason", "BLOCKED")), card_uid)
 		return false
 	elif htype == "CELL":
-		var res := sim.play_card_build_or_cast(card_uid, int(hit["cell_idx"]))
-		if bool(res.get("ok", false)):
+		var cast_outcome := sim.play_card_build_or_cast(card_uid, int(hit["cell_idx"]))
+		if bool(cast_outcome.get("ok", false)):
 			_consume_sim_events()
 			return true
-		_show_reject_feedback(mouse_screen_pos, String(res.get("reason", "INVALID")))
+		_show_reject_feedback(mouse_screen_pos, String(cast_outcome.get("reason", "INVALID")), card_uid)
 		return false
 	return false
 
 
-func _show_reject_feedback(pos: Vector2, reason: String) -> void:
+func _show_reject_feedback(pos: Vector2, reason: String, card_uid: int = -1) -> void:
 	AudioManager.play_sfx("slab_invalid_thud", "SFX_Tactile", 0.5)
-	juice.add_trauma(0.18)
+	var target_uid := card_uid if card_uid != -1 else (_dragging_card_uid if _dragging_card_uid != -1 else _selected_card_uid)
+	for w in _card_widgets:
+		if w != null and w.card_uid == target_uid:
+			w.play_reject_jiggle()
+			break
 	juice.spawn_popup(pos, "× " + Loc.reason_text(reason), COL_DANGER, 1.1, 28.0, 0.9)
 
 
@@ -1728,6 +1955,8 @@ func _rebuild_hand_widgets() -> void:
 		var cdef: Dictionary = sim.card_defs[cid]
 		var ldef: Dictionary = sim.legend_defs.get(cid, {})
 		var w := CardWidget.new()
+		w.reduce_flashing = juice.reduce_flashing if juice != null else false
+		w.reduce_camera_motion = juice.reduce_camera_motion if juice != null else false
 		w.setup(uid, cdef, c, ldef)
 		w.card_pressed.connect(_on_card_pressed)
 		w.card_drag_started.connect(_on_card_drag_started)
@@ -1778,9 +2007,10 @@ func _update_hand_layout(delta: float, snap_instant: bool = false) -> void:
 
 		if w.card_uid == _dragging_card_uid:
 			var local_m := mpos - _hand_layer.global_position
-			var target_pos := local_m + Vector2(-114.0, 26.0)
+			var target_pos := local_m + Vector2(-114.0 + w.reject_jiggle_x, 26.0)
+			var drag_sc := 0.68 * w.get_pop_scale_mult()
 			w.position = target_pos if instant else w.position.lerp(target_pos, drag_pos_t)
-			w.scale = Vector2(0.68, 0.68) if instant else w.scale.lerp(Vector2(0.68, 0.68), drag_sc_t)
+			w.scale = Vector2(drag_sc, drag_sc) if instant else w.scale.lerp(Vector2(drag_sc, drag_sc), drag_sc_t)
 			var drag_rot := -2.86 if _drag_in_shift_zone else 0.0
 			w.rotation_degrees = drag_rot if instant else lerpf(w.rotation_degrees, drag_rot, morph_t)
 			w.modulate.a = 0.92
@@ -1794,11 +2024,11 @@ func _update_hand_layout(delta: float, snap_instant: bool = false) -> void:
 					part_x = 14.0 * signf(float(dist_h))
 				elif absi(dist_h) == 2:
 					part_x = 6.0 * signf(float(dist_h))
-			var base_x := start_x + float(i) * spacing + part_x
+			var base_x := start_x + float(i) * spacing + part_x + w.reject_jiggle_x
 			var lifted := w.is_hovered or w.is_selected
 			var target_y := -34.0 if lifted else (-15.0 + arc_y)
 			var target_pos := Vector2(base_x, target_y)
-			var sc := 1.12 if lifted else 0.98
+			var sc := (1.12 if lifted else 0.98) * w.get_pop_scale_mult()
 			var target_rot_deg := 0.0 if lifted else fan_rot_deg
 			w.position = target_pos if instant else w.position.lerp(target_pos, lerp_t)
 			w.scale = Vector2(sc, sc) if instant else w.scale.lerp(Vector2(sc, sc), lerp_t)
@@ -1810,6 +2040,10 @@ func _update_hand_layout(delta: float, snap_instant: bool = false) -> void:
 
 
 func _on_card_pressed(card_uid: int) -> void:
+	for w in _card_widgets:
+		if w != null and w.card_uid == card_uid:
+			w.trigger_select_pop()
+			break
 	if _selected_card_uid == card_uid:
 		_selected_card_uid = -1
 		_clear_board_preview()
@@ -1827,6 +2061,10 @@ func _on_card_drag_started(card_uid: int) -> void:
 
 func _on_card_hovered(card_uid: int, is_hov: bool) -> void:
 	if is_hov:
+		for w in _card_widgets:
+			if w != null and w.card_uid == card_uid:
+				w.trigger_select_pop()
+				break
 		if _hover_sfx_cooldown <= 0.0:
 			_hover_sfx_cooldown = 0.055
 			AudioManager.play_sfx("card_hover", "SFX_Tactile", -8.0, 1.0, 0.05)
@@ -2149,7 +2387,11 @@ func _toggle_xray_slices() -> void:
 func _set_speed(mult: float) -> void:
 	_speed_mult = mult
 	_paused = false
-	_btn_pause.text = "||"
+	if _btn_pause != null:
+		_btn_pause.text = "||"
+	_set_btn_accent(_btn_speed_1, COL_TEAL if mult < 1.5 else ShiftwardTheme.COL_SLATE_BORDER)
+	_set_btn_accent(_btn_speed_2, COL_AMBER if (mult >= 1.5 and mult < 2.5) else ShiftwardTheme.COL_SLATE_BORDER)
+	_set_btn_accent(_btn_speed_3, COL_AMBER if mult >= 2.5 else ShiftwardTheme.COL_SLATE_BORDER)
 
 
 func _cycle_speed() -> void:
@@ -2219,12 +2461,7 @@ func _update_shake_hud_button() -> void:
 func _toggle_reduce_flashing() -> void:
 	var next_val := not juice.reduce_flashing
 	juice.reduce_flashing = next_val
-	if board_diorama != null:
-		board_diorama.reduce_flashing = next_val
-	if cutin_banner != null:
-		cutin_banner.reduce_flashing = next_val
-	if _vignette_mat != null:
-		_vignette_mat.set_shader_parameter("reduce_flashing", 1.0 if next_val else 0.0)
+	_sync_accessibility_to_children()
 	_sync_overlay_setting_labels()
 	_save_user_prefs()
 
@@ -2358,9 +2595,9 @@ func _on_legend_recall_pressed() -> void:
 	var c_idx := int(t["cell_idx"])
 	var lift := String(t.get("deploy_slot", "HIGH")) != "PATH"
 	var tag := String(t["tag"])
-	var res := sim.recall_legend(_selected_tower_id)
-	if not bool(res.get("ok", false)):
-		if String(res.get("reason", "")) == "GARRISON_LOCKED":
+	var recall_outcome := sim.recall_legend(_selected_tower_id)
+	if not bool(recall_outcome.get("ok", false)):
+		if String(recall_outcome.get("reason", "")) == "GARRISON_LOCKED":
 			AudioManager.play_sfx("slab_invalid_thud", "SFX_Tactile", 0.0)
 			var gsp := world_to_screen(board_diorama.cell_center_iso(c_idx, lift))
 			juice.spawn_popup(gsp + Vector2(0, -38), Loc.t("tip_recall_garrison"), COL_AMBER, 0.95, 22.0, 1.2)
@@ -2369,10 +2606,10 @@ func _on_legend_recall_pressed() -> void:
 	var sp := world_to_screen(board_diorama.cell_center_iso(c_idx, lift))
 	juice.feedback(JuiceController.FeedbackTier.SMALL, sp, ShiftwardTheme.element_color(tag))
 	AudioManager.play_sfx("card_draw", "SFX_Tactile", -1.5, 0.92)
-	var e_ref := int(res.get("energy_refund", 0))
-	var g_ref := int(res.get("gold_refund", 0))
+	var e_ref := int(recall_outcome.get("energy_refund", 0))
+	var g_ref := int(recall_outcome.get("gold_refund", 0))
 	var refund_str := Loc.tf("toast_recalled_e", [e_ref]) if g_ref <= 0 else Loc.tf("toast_recalled_g", [g_ref])
-	var dest_str := Loc.t("toast_recalled_hand") if bool(res.get("returned_to_hand", false)) else Loc.t("toast_recalled_discard")
+	var dest_str := Loc.t("toast_recalled_hand") if bool(recall_outcome.get("returned_to_hand", false)) else Loc.t("toast_recalled_discard")
 	var msg := Loc.tf("toast_recalled", [t_name, refund_str, dest_str])
 	juice.spawn_popup(sp + Vector2(0, -34), msg, COL_AMBER, 1.05, 26.0, 1.1)
 	_push_log("[color=#FF9E2C]%s[/color]" % msg)
@@ -2382,12 +2619,12 @@ func _on_legend_recall_pressed() -> void:
 func _on_mulligan_pressed() -> void:
 	if sim == null or sim.phase != SimEngine.Phase.WAVE_PREP:
 		return
-	var res := sim.mulligan_prep_hand()
-	if not bool(res.get("ok", false)):
+	var mulligan_outcome := sim.mulligan_prep_hand()
+	if not bool(mulligan_outcome.get("ok", false)):
 		return
 	_cancel_card_selection()
 	AudioManager.play_sfx("card_draw", "SFX_Tactile", -1.0, 1.08)
-	var drawn := int(res.get("drawn", 0))
+	var drawn := int(mulligan_outcome.get("drawn", 0))
 	var msg := Loc.tf("toast_mulligan", [drawn])
 	juice.spawn_popup(Vector2(210.0, get_viewport_rect().size.y - 210.0), msg, COL_TEAL, 1.05, 24.0, 1.1)
 	_push_log("[color=#2EE6D6]%s[/color]" % msg)
@@ -2451,8 +2688,8 @@ func _on_booster_picked(pack_index: int) -> void:
 
 
 func _on_heirloom_engrave(legend_id: String) -> void:
-	var res := sim.engrave_victory_heirloom(legend_id)
-	if not res.is_empty():
+	var engrave_outcome := sim.engrave_victory_heirloom(legend_id)
+	if not engrave_outcome.is_empty():
 		AudioManager.play_sfx("victory_chord", "SFX_Combo", 0.0, 1.12)
 		_evaluate_live_milestones(true)
 		overlays.show_end_screen(true, sim.telemetry, sim.victory_mvp_candidates, true)
@@ -2526,15 +2763,15 @@ func _on_hazard_selected(lv: int) -> void:
 
 
 func _on_continue_endless() -> void:
-	var res := sim.enter_endless_mode()
-	if not bool(res.get("ok", false)):
+	var endless_outcome := sim.enter_endless_mode()
+	if not bool(endless_outcome.get("ok", false)):
 		return
 	overlays.hide_overlay()
 	_hud_root.visible = true
 	_set_hud_modal_locked(false)
 	_paused = false
 	_end_screen_shown = false
-	_push_log(Loc.tf("log_endless_start", [int(res["wave"])]))
+	_push_log(Loc.tf("log_endless_start", [int(endless_outcome["wave"])]))
 	AudioManager.play_sfx("wave_start_drum", "SFX_Tactile", 1.0, 1.15)
 	_save_run_autosave()
 	_consume_sim_events()
@@ -2758,6 +2995,8 @@ func _tick_capture_driver(delta: float) -> void:
 		_consume_sim_events()
 		board_diorama.tick_visuals(1.0 / 24.0)
 		juice.update_juice(1.0 / 24.0)
+		if cutin_banner != null:
+			cutin_banner.update_cutin(1.0 / 24.0)
 
 		var img := get_viewport().get_texture().get_image()
 		if img != null:

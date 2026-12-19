@@ -1,16 +1,37 @@
 class_name OverclockCutIn
 extends Control
-## 0.45s Holographic 3D Parallax Legend Cut-In Banner triggered on Faultline Overclock!
-## Renders live relight_holo_card.gdshader POM + GGX portrait sweeping dramatically across the HUD
-## without blocking player input (mouse_filter = IGNORE).
+## 0.45s Holographic 3D Parallax Legend Cut-In Banner triggered on Faultline Overclock.
+## Renders live relight_holo_card.gdshader POM + GGX portrait sweeping across the HUD
+## on a real-time wall clock without blocking player input (mouse_filter = IGNORE).
 
 const RelightHoloShader = preload("res://src/shaders/relight_holo_card.gdshader")
 const FrameFoilShader = preload("res://src/shaders/card_frame_foil.gdshader")
-const TOTAL_DURATION: float = 0.52 # 0.08s slam-in + 0.32s full holo sweep + 0.12s dissolve
+const TOTAL_DURATION: float = 0.45
+const ENTER_DURATION: float = 0.08
+const EXIT_DURATION: float = 0.10
+const SETTLE_DURATION: float = 0.16
+const MAX_REAL_DT_SEC: float = 0.1
+const STATIC_REDUCED_TILT: Vector2 = Vector2(0.18, -0.08)
+
+const STREAK_SPECS: Array[Dictionary] = [
+	{ "y_frac": 0.14, "speed": 0.85, "length": 290.0, "width": 2.2, "alpha": 0.42, "color_kind": 0 },
+	{ "y_frac": 0.24, "speed": 1.35, "length": 340.0, "width": 1.2, "alpha": 0.28, "color_kind": 2 },
+	{ "y_frac": 0.35, "speed": 0.62, "length": 220.0, "width": 3.4, "alpha": 0.20, "color_kind": 1 },
+	{ "y_frac": 0.49, "speed": 1.55, "length": 310.0, "width": 1.4, "alpha": 0.30, "color_kind": 0 },
+	{ "y_frac": 0.60, "speed": 0.95, "length": 260.0, "width": 2.8, "alpha": 0.22, "color_kind": 1 },
+	{ "y_frac": 0.72, "speed": 1.25, "length": 360.0, "width": 1.6, "alpha": 0.34, "color_kind": 2 },
+	{ "y_frac": 0.82, "speed": 0.75, "length": 240.0, "width": 2.4, "alpha": 0.30, "color_kind": 0 },
+	{ "y_frac": 0.90, "speed": 1.15, "length": 290.0, "width": 1.2, "alpha": 0.26, "color_kind": 1 },
+]
 
 var _active: bool = false
 var _age: float = 0.0
+var _last_tick_usec: int = 0
+var _flash_allowed: bool = true
 var reduce_flashing: bool = false
+var reduce_camera_motion: bool = false
+var flash_gate: Callable = Callable()
+var manual_clock: bool = false
 var _accent: Color = ShiftwardTheme.COL_AMBER
 var _legend_name: String = ""
 var _ult_name: String = ""
@@ -65,6 +86,52 @@ func _ready() -> void:
 	add_child(_popout_overlay)
 
 
+func _exit_tree() -> void:
+	reset_cutin()
+
+
+func reset_cutin() -> void:
+	_active = false
+	_age = 0.0
+	_last_tick_usec = 0
+	_flash_allowed = true
+	visible = false
+	modulate.a = 1.0
+	if _portrait != null:
+		_portrait.scale = Vector2.ONE
+	if _frame_overlay != null:
+		_frame_overlay.scale = Vector2.ONE
+	if _popout_overlay != null:
+		_popout_overlay.scale = Vector2.ONE
+
+
+func _apply_holo_params(
+	mat: ShaderMaterial,
+	gb: Dictionary,
+	fin: int,
+	popout_only: bool,
+	pztex: Texture2D,
+	foil_strength: float
+) -> void:
+	if mat == null:
+		return
+	mat.set_shader_parameter("depth_tex", gb["depth"])
+	mat.set_shader_parameter("normal_tex", gb["normal"])
+	mat.set_shader_parameter("mask_tex", gb["mask"])
+	if popout_only and pztex != null:
+		mat.set_shader_parameter("popout_zone_tex", pztex)
+	mat.set_shader_parameter("finish_tier", fin)
+	mat.set_shader_parameter("depth_amp", 0.068)
+	mat.set_shader_parameter("normal_scale", 1.32)
+	mat.set_shader_parameter("foil_strength", foil_strength)
+	mat.set_shader_parameter("aspect_ratio", CardWidget.CARD_ASPECT)
+	mat.set_shader_parameter("corner_radius", 0.036)
+	mat.set_shader_parameter("perspective_amt", 0.12)
+	mat.set_shader_parameter("popout_only", 1.0 if popout_only else 0.0)
+	mat.set_shader_parameter("debug_mode", 0)
+	mat.set_shader_parameter("rim_color", Vector3(_accent.r, _accent.g, _accent.b))
+
+
 func trigger_cutin(payload: Dictionary) -> void:
 	var lid := String(payload.get("legend_id", "L06"))
 	var tag := String(payload.get("tag", "AETHER"))
@@ -72,113 +139,140 @@ func trigger_cutin(payload: Dictionary) -> void:
 	var mult := float(payload.get("multiplier", 3.0))
 	var ult_id := String(payload.get("ult_id", "OVERCLOCK"))
 
-	var loc_n := CardWidget._get_autoload("Loc")
+	var loc_n := get_node_or_null("/root/Loc") if is_inside_tree() else null
 	_accent = ShiftwardTheme.element_color(tag)
 	_legend_name = String(payload.get("name", lid))
 	_ult_name = String(loc_n.legend_ult_name(lid, ult_id)) if loc_n != null else ult_id.replace("_", " ")
 	_sub_line = String(loc_n.t("cutin_sub")) if loc_n != null else "FAULTLINE OVERCLOCK ULTIMATE"
-	_mult_text = String(loc_n.tf("call_overclock_mult", [mult])) if loc_n != null else ("OVERCLOCK ×%.1f!" % mult)
+	_mult_text = String(loc_n.tf("call_overclock_mult", [mult])) if loc_n != null else ("OVERCLOCK ×%.1f" % mult)
+
+	_flash_allowed = (not reduce_flashing) and (not flash_gate.is_valid() or bool(flash_gate.call()))
+	var foil_str := 0.96 if _flash_allowed else 0.42
 
 	var gb := ArtRegistry.get_legend_gbuffer(lid)
 	if not gb.is_empty():
 		_portrait.visible = true
 		_portrait.texture = gb["albedo"] as Texture2D
-		_holo_mat.set_shader_parameter("depth_tex", gb["depth"])
-		_holo_mat.set_shader_parameter("normal_tex", gb["normal"])
-		_holo_mat.set_shader_parameter("mask_tex", gb["mask"])
-		_holo_mat.set_shader_parameter("finish_tier", fin)
-		_holo_mat.set_shader_parameter("depth_amp", 0.068)
-		_holo_mat.set_shader_parameter("normal_scale", 1.32)
-		_holo_mat.set_shader_parameter("foil_strength", 0.96)
-		_holo_mat.set_shader_parameter("aspect_ratio", CardWidget.CARD_ASPECT)
-		_holo_mat.set_shader_parameter("corner_radius", 0.036)
-		_holo_mat.set_shader_parameter("perspective_amt", 0.12)
-		_holo_mat.set_shader_parameter("popout_only", 0.0)
-		_holo_mat.set_shader_parameter("debug_mode", 0)
-		_holo_mat.set_shader_parameter("rim_color", Vector3(_accent.r, _accent.g, _accent.b))
+		_apply_holo_params(_holo_mat, gb, fin, false, null, foil_str)
 		var ftex := ArtRegistry.get_legend_frame(lid)
 		var pztex := ArtRegistry.get_frame_break_zone()
 		_frame_overlay.texture = ftex
 		_frame_overlay.visible = (ftex != null)
 		if _frame_mat != null:
 			_frame_mat.set_shader_parameter("finish_tier", fin)
-			_frame_mat.set_shader_parameter("foil_strength", 0.96)
+			_frame_mat.set_shader_parameter("foil_strength", foil_str)
 			_frame_mat.set_shader_parameter("aspect_ratio", CardWidget.CARD_ASPECT)
 			_frame_mat.set_shader_parameter("perspective_amt", 0.12)
 			_frame_mat.set_shader_parameter("rim_color", Vector3(_accent.r, _accent.g, _accent.b))
 		_popout_overlay.texture = gb["albedo"] as Texture2D
 		_popout_overlay.visible = (ftex != null and pztex != null)
-		if _popout_mat != null:
-			_popout_mat.set_shader_parameter("depth_tex", gb["depth"])
-			_popout_mat.set_shader_parameter("normal_tex", gb["normal"])
-			_popout_mat.set_shader_parameter("mask_tex", gb["mask"])
-			_popout_mat.set_shader_parameter("popout_zone_tex", pztex)
-			_popout_mat.set_shader_parameter("finish_tier", fin)
-			_popout_mat.set_shader_parameter("depth_amp", 0.068)
-			_popout_mat.set_shader_parameter("normal_scale", 1.32)
-			_popout_mat.set_shader_parameter("foil_strength", 0.96)
-			_popout_mat.set_shader_parameter("aspect_ratio", CardWidget.CARD_ASPECT)
-			_popout_mat.set_shader_parameter("corner_radius", 0.036)
-			_popout_mat.set_shader_parameter("perspective_amt", 0.12)
-			_popout_mat.set_shader_parameter("popout_only", 1.0)
-			_popout_mat.set_shader_parameter("debug_mode", 0)
-			_popout_mat.set_shader_parameter("rim_color", Vector3(_accent.r, _accent.g, _accent.b))
+		_apply_holo_params(_popout_mat, gb, fin, true, pztex, foil_str)
 	else:
 		_portrait.visible = false
 		_frame_overlay.visible = false
 		_popout_overlay.visible = false
 
-	_active = true
+	_last_tick_usec = Time.get_ticks_usec()
 	_age = 0.0
+	_active = true
 	visible = true
 	_update_layout_and_shader()
+	queue_redraw()
 
 
-func _process(delta: float) -> void:
-	if not _active:
+func update_cutin(dt: float) -> void:
+	if not _active or not is_finite(dt):
 		return
-	_age += delta
+	_step_cutin(maxf(0.0, dt))
+
+
+func _process(_delta: float) -> void:
+	if not _active or manual_clock:
+		return
+	var now_usec := Time.get_ticks_usec()
+	if _last_tick_usec == 0:
+		_last_tick_usec = now_usec
+	var real_dt := clampf(float(now_usec - _last_tick_usec) / 1_000_000.0, 0.0, MAX_REAL_DT_SEC)
+	_last_tick_usec = now_usec
+	_step_cutin(real_dt)
+
+
+func _step_cutin(step_dt: float) -> void:
+	_age += step_dt
 	if _age >= TOTAL_DURATION:
-		_active = false
-		visible = false
+		reset_cutin()
 		return
 	_update_layout_and_shader()
 	queue_redraw()
 
 
+func _ease_out_cubic(u: float) -> float:
+	var x := clampf(u, 0.0, 1.0)
+	return 1.0 - pow(1.0 - x, 3.0)
+
+
+func _ease_in_out_cubic(u: float) -> float:
+	var x := clampf(u, 0.0, 1.0)
+	if x < 0.5:
+		return 4.0 * x * x * x
+	return 1.0 - pow(-2.0 * x + 2.0, 3.0) * 0.5
+
+
+func _ease_out_back(u: float) -> float:
+	const C1: float = 1.70158
+	const C3: float = C1 + 1.0
+	var x := clampf(u, 0.0, 1.0) - 1.0
+	return 1.0 + C3 * x * x * x + C1 * x * x
+
+
 func _update_layout_and_shader() -> void:
 	var vp := get_viewport_rect().size
 	var t := clampf(_age / TOTAL_DURATION, 0.0, 1.0)
-	var enter := clampf(_age / 0.09, 0.0, 1.0)
-	var exit := clampf((TOTAL_DURATION - _age) / 0.11, 0.0, 1.0)
-	var alpha := minf(enter, exit)
-	modulate.a = alpha
+	var enter_eased := _ease_out_cubic(_age / ENTER_DURATION)
+	var exit_eased := _ease_in_out_cubic((TOTAL_DURATION - _age) / EXIT_DURATION)
+	modulate.a = minf(enter_eased, exit_eased)
 
 	var band_y := vp.y * 0.24
 	var band_h := 138.0
 	var pw := 132.0
 	var ph := 187.0
-	var slide_x := lerpf(-180.0, vp.x * 0.5 - 270.0, 1.0 - pow(1.0 - enter, 3.0))
-	_portrait.position = Vector2(slide_x, band_y + (band_h - ph) * 0.5)
-	_portrait.size = Vector2(pw, ph)
-	_frame_overlay.position = _portrait.position
-	_frame_overlay.size = _portrait.size
-	_popout_overlay.position = _portrait.position
-	_popout_overlay.size = _portrait.size
+	var rest_x := vp.x * 0.5 - 270.0
+	var slide_x := rest_x if reduce_camera_motion else lerpf(-180.0, rest_x, enter_eased)
+	var pos := Vector2(slide_x, band_y + (band_h - ph) * 0.5)
+	var pop_s := 1.0
+	if not reduce_camera_motion and _age < SETTLE_DURATION:
+		pop_s = lerpf(0.86, 1.0, _ease_out_back(_age / SETTLE_DURATION))
+
+	var layer_size := Vector2(pw, ph)
+	var layer_pivot := layer_size * 0.5
+	var layer_scale := Vector2.ONE * pop_s
+	for rect_node in [_portrait, _frame_overlay, _popout_overlay]:
+		if rect_node != null:
+			rect_node.position = pos
+			rect_node.size = layer_size
+			rect_node.pivot_offset = layer_pivot
+			rect_node.scale = layer_scale
 
 	if _holo_mat != null:
-		# Dramatic 3D POM + GGX specular sweep across all 3 layers (Art + Sculpted Frame + Break-Frame Pop-Out)!
-		var tx := lerpf(-0.98, 0.98, t)
-		var ty := sin(t * PI) * -0.38
-		_holo_mat.set_shader_parameter("tilt", Vector2(tx, ty))
-		_holo_mat.set_shader_parameter("light_pos_xy", Vector2(0.42 + tx * 0.60, -0.45 - ty * 0.50))
-		_holo_mat.set_shader_parameter("wave_pos", t * 1.28)
+		var show_flash := _flash_allowed and not reduce_flashing
+		var s_curve := smoothstep(0.0, 1.0, t)
+		var tilt_v := STATIC_REDUCED_TILT if reduce_camera_motion else Vector2(lerpf(-0.98, 0.98, s_curve), sin(s_curve * PI) * -0.38)
+		var light_v := Vector2(0.42 + tilt_v.x * 0.60, -0.45 - tilt_v.y * 0.50)
+		var wave_v := (s_curve * 1.28) if (show_flash and not reduce_camera_motion) else -1.0
+		var foil_str := 0.96 if show_flash else 0.42
+
+		_holo_mat.set_shader_parameter("tilt", tilt_v)
+		_holo_mat.set_shader_parameter("light_pos_xy", light_v)
+		_holo_mat.set_shader_parameter("wave_pos", wave_v)
+		_holo_mat.set_shader_parameter("foil_strength", foil_str)
 		if _frame_mat != null:
-			_frame_mat.set_shader_parameter("tilt", Vector2(tx, ty))
+			_frame_mat.set_shader_parameter("tilt", tilt_v)
+			_frame_mat.set_shader_parameter("foil_strength", foil_str)
 		if _popout_mat != null:
-			_popout_mat.set_shader_parameter("tilt", Vector2(tx, ty))
-			_popout_mat.set_shader_parameter("light_pos_xy", Vector2(0.42 + tx * 0.60, -0.45 - ty * 0.50))
-			_popout_mat.set_shader_parameter("wave_pos", t * 1.28)
+			_popout_mat.set_shader_parameter("tilt", tilt_v)
+			_popout_mat.set_shader_parameter("light_pos_xy", light_v)
+			_popout_mat.set_shader_parameter("wave_pos", wave_v)
+			_popout_mat.set_shader_parameter("foil_strength", foil_str)
 
 
 func _draw() -> void:
@@ -186,117 +280,116 @@ func _draw() -> void:
 		return
 	var vp := get_viewport_rect().size
 	var t := clampf(_age / TOTAL_DURATION, 0.0, 1.0)
-	var enter := clampf(_age / 0.09, 0.0, 1.0)
-	var ease_in := 1.0 - pow(1.0 - enter, 3.0)
+	var enter_eased := _ease_out_cubic(_age / ENTER_DURATION)
 	var band_y := vp.y * 0.24
 	var band_h := 138.0
-	var fx_gain := 0.55 if reduce_flashing else 1.0
+	var show_flash := _flash_allowed and not reduce_flashing
 
-	# Diagonal obsidian-and-accent slash ribbon across screen
+	# Deep obsidian-ink ceremonial slash ribbon across screen
 	var pts := PackedVector2Array([
 		Vector2(0.0, band_y + 12.0),
 		Vector2(vp.x, band_y - 10.0),
 		Vector2(vp.x, band_y + band_h - 12.0),
 		Vector2(0.0, band_y + band_h + 10.0),
 	])
-	draw_colored_polygon(pts, Color(0.03, 0.05, 0.10, 0.92))
+	draw_colored_polygon(pts, Color(0.035, 0.045, 0.075, 0.94))
 
-	# Dynamic multi-layer diagonal prism spotlight glow sweeping behind the 3-layer Holo card!
-	if _portrait.visible:
-		var pc := _portrait.position + _portrait.size * 0.5
-		var sweep_off := lerpf(-42.0, 48.0, t)
-		var spot_a := PackedVector2Array([
-			Vector2(pc.x - 165.0 + sweep_off * 0.4, band_y + 12.0),
-			Vector2(pc.x + 155.0 + sweep_off * 0.4, band_y + 2.0),
-			Vector2(pc.x + 250.0 + sweep_off, band_y + band_h - 2.0),
-			Vector2(pc.x - 75.0 + sweep_off, band_y + band_h + 8.0),
-		])
-		draw_colored_polygon(spot_a, Color(_accent.r, _accent.g, _accent.b, 0.16 * fx_gain))
-		var spot_b := PackedVector2Array([
-			Vector2(pc.x - 78.0 + sweep_off * 0.7, band_y + 8.0),
-			Vector2(pc.x + 68.0 + sweep_off * 0.7, band_y + 4.0),
-			Vector2(pc.x + 138.0 + sweep_off, band_y + band_h - 4.0),
-			Vector2(pc.x - 18.0 + sweep_off, band_y + band_h + 4.0),
-		])
-		draw_colored_polygon(spot_b, Color(ShiftwardTheme.COL_AMBER_LIGHT.r, ShiftwardTheme.COL_AMBER_LIGHT.g, ShiftwardTheme.COL_AMBER_LIGHT.b, 0.14 * fx_gain))
-		var spot_c := PackedVector2Array([
-			Vector2(pc.x - 26.0 + sweep_off, band_y + 6.0),
-			Vector2(pc.x + 24.0 + sweep_off, band_y + 4.0),
-			Vector2(pc.x + 58.0 + sweep_off * 1.15, band_y + band_h - 4.0),
-			Vector2(pc.x + 6.0 + sweep_off * 1.15, band_y + band_h + 2.0),
-		])
-		draw_colored_polygon(spot_c, Color(0.95, 0.98, 1.0, 0.12 * fx_gain))
+	if show_flash:
+		# Multi-layer diagonal prism spotlight sweeping behind the portrait layers
+		if _portrait.visible and not reduce_camera_motion:
+			var pc := _portrait.position + _portrait.size * 0.5
+			var sweep_off := lerpf(-42.0, 48.0, smoothstep(0.0, 1.0, t))
+			var spot_a := PackedVector2Array([
+				Vector2(pc.x - 165.0 + sweep_off * 0.4, band_y + 12.0),
+				Vector2(pc.x + 155.0 + sweep_off * 0.4, band_y + 2.0),
+				Vector2(pc.x + 250.0 + sweep_off, band_y + band_h - 2.0),
+				Vector2(pc.x - 75.0 + sweep_off, band_y + band_h + 8.0),
+			])
+			draw_colored_polygon(spot_a, Color(_accent.r, _accent.g, _accent.b, 0.14))
+			var spot_b := PackedVector2Array([
+				Vector2(pc.x - 78.0 + sweep_off * 0.7, band_y + 8.0),
+				Vector2(pc.x + 68.0 + sweep_off * 0.7, band_y + 4.0),
+				Vector2(pc.x + 138.0 + sweep_off, band_y + band_h - 4.0),
+				Vector2(pc.x - 18.0 + sweep_off, band_y + band_h + 4.0),
+			])
+			draw_colored_polygon(spot_b, Color(ShiftwardTheme.COL_GOLD_BRIGHT.r, ShiftwardTheme.COL_GOLD_BRIGHT.g, ShiftwardTheme.COL_GOLD_BRIGHT.b, 0.15))
+			var spot_c := PackedVector2Array([
+				Vector2(pc.x - 26.0 + sweep_off, band_y + 6.0),
+				Vector2(pc.x + 24.0 + sweep_off, band_y + 4.0),
+				Vector2(pc.x + 58.0 + sweep_off * 1.15, band_y + band_h - 4.0),
+				Vector2(pc.x + 6.0 + sweep_off * 1.15, band_y + band_h + 2.0),
+			])
+			draw_colored_polygon(spot_c, Color(0.98, 0.96, 0.90, 0.11))
 
-	# 8 layered velocity-varied elemental slash streaks across the obsidian ribbon (non-strobing!)
-	var streak_specs := [
-		[0.14, 0.85, 290.0, 2.2, 0.42, 0],
-		[0.24, 1.35, 340.0, 1.2, 0.28, 2],
-		[0.35, 0.62, 220.0, 3.4, 0.20, 1],
-		[0.49, 1.55, 310.0, 1.4, 0.30, 0],
-		[0.60, 0.95, 260.0, 2.8, 0.22, 1],
-		[0.72, 1.25, 360.0, 1.6, 0.34, 2],
-		[0.82, 0.75, 240.0, 2.4, 0.30, 0],
-		[0.90, 1.15, 290.0, 1.2, 0.26, 1],
-	]
-	for spec in streak_specs:
-		var y_frac := float(spec[0])
-		var spd := float(spec[1])
-		var s_len := float(spec[2])
-		var s_w := float(spec[3])
-		var s_alpha := float(spec[4]) * fx_gain
-		var c_kind := int(spec[5])
-		var sx_base := fposmod(t * vp.x * spd + y_frac * vp.x * 1.3, vp.x + s_len * 1.4) - s_len * 0.7
-		var sy_l := band_y + 10.0 + y_frac * (band_h - 14.0)
-		var sy_r := sy_l - 8.0
-		var scol := _accent if c_kind == 0 else (ShiftwardTheme.COL_AMBER_LIGHT if c_kind == 1 else Color("#F8FAFC"))
-		draw_line(Vector2(sx_base, sy_l), Vector2(sx_base + s_len, sy_r), Color(scol.r, scol.g, scol.b, s_alpha), s_w, true)
+		# Velocity-varied elemental slash streaks across the obsidian ribbon
+		if not reduce_camera_motion:
+			for spec in STREAK_SPECS:
+				var y_frac := float(spec["y_frac"])
+				var spd := float(spec["speed"])
+				var s_len := float(spec["length"])
+				var s_w := float(spec["width"])
+				var s_alpha := float(spec["alpha"])
+				var c_kind := int(spec["color_kind"])
+				var sx_base := fposmod(t * vp.x * spd + y_frac * vp.x * 1.3, vp.x + s_len * 1.4) - s_len * 0.7
+				var sy_l := band_y + 10.0 + y_frac * (band_h - 14.0)
+				var sy_r := sy_l - 8.0
+				var scol := _accent if c_kind == 0 else (ShiftwardTheme.COL_GOLD_BRIGHT if c_kind == 1 else Color("#F8F4E6"))
+				draw_line(Vector2(sx_base, sy_l), Vector2(sx_base + s_len, sy_r), Color(scol.r, scol.g, scol.b, s_alpha), s_w, true)
 
-	# Ribbon luminous outer accent rails
-	draw_line(pts[0], pts[1], Color(_accent.r, _accent.g, _accent.b, 0.40 * fx_gain), 7.5)
-	draw_line(pts[0], pts[1], _accent, 3.2)
-	draw_line(pts[3], pts[2], Color(ShiftwardTheme.COL_AMBER_LIGHT.r, ShiftwardTheme.COL_AMBER_LIGHT.g, ShiftwardTheme.COL_AMBER_LIGHT.b, 0.36 * fx_gain), 6.5)
-	draw_line(pts[3], pts[2], ShiftwardTheme.COL_AMBER_LIGHT, 2.6)
+	# Double brushed antique-gold ceremonial trim rails with subtle elemental edge glint
+	if show_flash:
+		draw_line(pts[0], pts[1], Color(ShiftwardTheme.COL_BRASS.r, ShiftwardTheme.COL_BRASS.g, ShiftwardTheme.COL_BRASS.b, 0.36), 8.0)
+		draw_line(pts[3], pts[2], Color(ShiftwardTheme.COL_BRASS.r, ShiftwardTheme.COL_BRASS.g, ShiftwardTheme.COL_BRASS.b, 0.36), 8.0)
+		draw_line(pts[0] + Vector2(0.0, -2.0), pts[1] + Vector2(0.0, -2.0), Color(_accent.r, _accent.g, _accent.b, 0.32), 3.0)
+		draw_line(pts[3] + Vector2(0.0, 2.0), pts[2] + Vector2(0.0, 2.0), Color(_accent.r, _accent.g, _accent.b, 0.28), 3.0)
+	draw_line(pts[0], pts[1], ShiftwardTheme.COL_BRASS, 3.0)
+	draw_line(pts[3], pts[2], ShiftwardTheme.COL_BRASS, 3.0)
+	draw_line(pts[0] + Vector2(0.0, 5.0), pts[1] + Vector2(0.0, 5.0), ShiftwardTheme.COL_GOLD_BRIGHT, 1.3)
+	draw_line(pts[3] + Vector2(0.0, -5.0), pts[2] + Vector2(0.0, -5.0), ShiftwardTheme.COL_GOLD_BRIGHT, 1.3)
+	var glint_alpha := 0.58 if show_flash else 0.32
+	draw_line(pts[0] + Vector2(0.0, -1.5), pts[1] + Vector2(0.0, -1.5), Color(_accent.r, _accent.g, _accent.b, glint_alpha), 1.2)
+	draw_line(pts[3] + Vector2(0.0, 1.5), pts[2] + Vector2(0.0, 1.5), Color(_accent.r, _accent.g, _accent.b, glint_alpha * 0.85), 1.2)
 
-	# Luminous elemental aura halo + sleek angled corner accent brackets (zero boxy closed border!)
+	# Framed corner brackets around the portrait (halo suppressed under reduced flashing)
 	if _portrait.visible:
 		var pr := Rect2(_portrait.position, _portrait.size)
-		draw_rect(pr.grow(11.0), Color(_accent.r, _accent.g, _accent.b, 0.14 * fx_gain), true)
-		draw_rect(pr.grow(6.5), Color(ShiftwardTheme.COL_AMBER_LIGHT.r, ShiftwardTheme.COL_AMBER_LIGHT.g, ShiftwardTheme.COL_AMBER_LIGHT.b, 0.18 * fx_gain), true)
-		draw_rect(pr.grow(2.5), Color(_accent.r, _accent.g, _accent.b, 0.34 * fx_gain), true)
+		if show_flash:
+			draw_rect(pr.grow(11.0), Color(ShiftwardTheme.COL_BRASS.r, ShiftwardTheme.COL_BRASS.g, ShiftwardTheme.COL_BRASS.b, 0.14), true)
+			draw_rect(pr.grow(6.5), Color(ShiftwardTheme.COL_GOLD_BRIGHT.r, ShiftwardTheme.COL_GOLD_BRIGHT.g, ShiftwardTheme.COL_GOLD_BRIGHT.b, 0.18), true)
+			draw_rect(pr.grow(2.5), Color(_accent.r, _accent.g, _accent.b, 0.28), true)
+		else:
+			draw_rect(pr.grow(2.5), Color(ShiftwardTheme.COL_BRASS.r, ShiftwardTheme.COL_BRASS.g, ShiftwardTheme.COL_BRASS.b, 0.35), false, 1.5)
 
 		var bk := pr.grow(5.5)
 		var arm := 20.0
-		var brk_col := ShiftwardTheme.COL_AMBER_LIGHT
-		var brk_sub := _accent
-		# Top-Left bracket
+		var brk_col := ShiftwardTheme.COL_GOLD_BRIGHT if show_flash else ShiftwardTheme.COL_BRASS
+		var brk_sub := ShiftwardTheme.COL_BRASS.lerp(_accent, 0.35)
 		draw_polyline(PackedVector2Array([
 			Vector2(bk.position.x, bk.position.y + arm),
 			bk.position,
 			Vector2(bk.position.x + arm, bk.position.y),
 		]), brk_col, 2.8, true)
-		# Top-Right bracket
 		var tr := Vector2(bk.end.x, bk.position.y)
 		draw_polyline(PackedVector2Array([
 			Vector2(tr.x - arm, tr.y),
 			tr,
 			Vector2(tr.x, tr.y + arm),
 		]), brk_sub, 2.8, true)
-		# Bottom-Left bracket
 		var bl := Vector2(bk.position.x, bk.end.y)
 		draw_polyline(PackedVector2Array([
 			Vector2(bl.x, bl.y - arm),
 			bl,
 			Vector2(bl.x + arm, bl.y),
 		]), brk_sub, 2.8, true)
-		# Bottom-Right bracket
 		draw_polyline(PackedVector2Array([
 			Vector2(bk.end.x - arm, bk.end.y),
 			bk.end,
 			Vector2(bk.end.x, bk.end.y - arm),
 		]), brk_col, 2.8, true)
 
-	# Crisp drop-shadowed typography sliding in from right
-	var text_x := lerpf(vp.x * 0.5 + 120.0, vp.x * 0.5 - 120.0, ease_in)
+	# Drop-shadowed typography (centered when reduce_camera_motion is enabled)
+	var text_rest_x := vp.x * 0.5 - 120.0
+	var text_x := text_rest_x if reduce_camera_motion else lerpf(vp.x * 0.5 + 120.0, text_rest_x, enter_eased)
 	var shadow_col := Color(0.02, 0.03, 0.06, 0.88)
 	var title_txt := _legend_name + "  •  " + _ult_name
 	draw_string(_font_bold, Vector2(text_x + 1.5, band_y + 35.5), _sub_line, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, shadow_col)
