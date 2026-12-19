@@ -958,7 +958,7 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 			m_card.custom_minimum_size = Vector2(490, 62)
 			var m_bg := Color("#1E180F") if is_done else Color("#111722")
 			var m_bd := Color("#FFE28A") if is_done else ShiftwardTheme.COL_BRASS_DIM
-			m_card.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(1.02, 0.99, 0.92, 0.98) if m_bd == ShiftwardTheme.COL_BRASS else Color(0.96, 0.97, 1.0, 0.96), 14.0, 10.0))
+			m_card.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(1.02, 0.99, 0.92, 0.98) if is_done else Color(0.96, 0.97, 1.0, 0.96), 14.0, 10.0))
 
 			var mvb := VBoxContainer.new()
 			mvb.add_theme_constant_override("separation", 2)

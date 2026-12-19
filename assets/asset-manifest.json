@@ -335,7 +335,7 @@
         "native_scale_reviewed": true,
         "in_engine_reviewed": true,
         "technical_checks_passed": true,
-        "approved_by": "Task 4 QA (asset_report.py --require-alpha + live shot_00..shot_10; note: content_margin polish tracked in task-4-report.md)"
+        "approved_by": "Task 4 QA (asset_report.py --require-alpha + live shot_00..shot_10)"
       }
     },
     {
@@ -407,7 +407,7 @@
         "native_scale_reviewed": true,
         "in_engine_reviewed": true,
         "technical_checks_passed": true,
-        "approved_by": "Task 4 QA (asset_report.py --require-alpha + live shot_00..shot_10; note: compact 24x30 pill pinch tracked in task-4-report.md)"
+        "approved_by": "Task 4 QA (asset_report.py --require-alpha + live shot_00..shot_10)"
       }
     },
     {
@@ -435,7 +435,7 @@
         "creator": "SHIFTWARD Art Pipeline",
         "created_at": "2026-12-19",
         "license": "Proprietary project asset (pre-generated AI disclosure required)",
-        "attribution": "SHIFTWARD (silhouette from ui_btn_obsidian_slate + brushed gold texture sampled from raw_btn_gold.jpg)",
+        "attribution": "SHIFTWARD (silhouette from ui_btn_obsidian_slate + brushed gold texture sampled from raw_ui_btn_gold.jpg)",
         "prompt_or_source_record": "tools/normalize_game_assets.py build_gold_primary_button() from raw_ui_btn_obsidian.jpg + raw_ui_btn_gold.jpg; QA sheet: media/qa_ui_chrome_sheet.png",
         "ai_generated": true
       },
