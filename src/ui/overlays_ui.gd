@@ -772,7 +772,7 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 			var m_top := HBoxContainer.new()
 			m_top.add_theme_constant_override("separation", 8)
 			var m_name := Label.new()
-			m_name.text = ("★ " if is_done else "◇ ") + Loc.t(mid + "_name")
+			m_name.text = ("* " if is_done else "- ") + Loc.t(mid + "_name")
 			m_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			m_name.add_theme_color_override("font_color", Color("#FFE28A") if is_done else Color("#94A3B8"))
 			m_name.add_theme_font_size_override("font_size", 13)

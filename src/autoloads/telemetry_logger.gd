@@ -22,16 +22,14 @@ func record_run_end(sim_telemetry: Dictionary) -> String:
 	entry["shift_ratio_pct"] = roundf(float(s) / float(maxi(1, b + s)) * 1000.0) / 10.0
 	run_history.append(entry)
 
-	# Write safely to user://telemetry_log.json (graceful on WebGL IndexedDB & Windows)
+	# Write atomically to user://shiftward_telemetry.json (graceful on WebGL2 IndexedDB & Windows)
 	var payload := {
-		"game": "SHIFTWARD_PROTOTYPE_v0.1",
+		"version": 1,
+		"game": "SHIFTWARD_v0.4",
 		"total_runs": total_runs,
 		"session_duration_sec": entry["session_duration_sec"],
 		"runs": run_history,
 	}
 	var json_str := JSON.stringify(payload, "\t")
-	var f := FileAccess.open("user://shiftward_telemetry.json", FileAccess.WRITE)
-	if f:
-		f.store_string(json_str)
-		f.close()
+	BinderStore.save_json_atomic("user://shiftward_telemetry.json", payload, "\t", 1)
 	return json_str

@@ -30,13 +30,13 @@ void fragment() {
 	float core_w = mix(0.10, 0.17, overclock_mode);
 	float glow_w = mix(0.36, 0.48, overclock_mode);
 
-	float core = smoothstep(core_w, 0.0, dist);
-	float glow = smoothstep(glow_w, 0.0, dist);
+	float core = 1.0 - smoothstep(0.0, max(core_w, 0.001), dist);
+	float glow = 1.0 - smoothstep(0.0, max(glow_w, 0.001), dist);
 
 	// Pulse traveling along the tether
 	float pulse = 0.72 + 0.28 * sin(u * 14.0 - t * 5.0);
 	// Soft end caps
-	float end_fade = smoothstep(0.0, 0.08, u) * smoothstep(1.0, 0.92, u);
+	float end_fade = smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.92, 1.0, u));
 
 	vec3 col = mix(arc_color.rgb, core_color.rgb, core) * intensity * pulse;
 	float alpha = clamp((glow * 0.75 + core) * end_fade * COLOR.a, 0.0, 1.0);

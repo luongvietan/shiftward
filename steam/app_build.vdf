@@ -1,0 +1,16 @@
+// SHIFTWARD SteamPipe App Build Script (Windows Desktop Depot)
+// Replace placeholder AppID "480000" and DepotID "480001" with live Steamworks IDs before upload.
+// Keep "Preview" "1" until dry-run manifest & logs are verified; never set "SetLive" "default".
+"AppBuild"
+{
+	"AppID" "480000"
+	"Desc" "SHIFTWARD v0.4.0 Windows Desktop build (SteamPipe preview)"
+	"BuildOutput" "..\steam_output\"
+	"ContentRoot" "..\builds\windows\"
+	"Preview" "1"
+
+	"Depots"
+	{
+		"480001" "depot_win.vdf"
+	}
+}

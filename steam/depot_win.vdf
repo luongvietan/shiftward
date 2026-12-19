@@ -1,0 +1,17 @@
+// SHIFTWARD Windows x86_64 Depot Configuration
+// Replace placeholder DepotID "480001" with your live Steamworks Windows Depot ID before upload.
+"DepotBuild"
+{
+	"DepotID" "480001"
+
+	"FileMapping"
+	{
+		"LocalPath" "*"
+		"DepotPath" "."
+		"recursive" "1"
+	}
+
+	"FileExclusion" "*.pdb"
+	"FileExclusion" "*.log"
+	"FileExclusion" "*.import"
+}

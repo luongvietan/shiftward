@@ -183,6 +183,7 @@ class _MeadowQuadNode extends Node2D:
 # Inner lightweight draw proxy for physical-depth-sorted particles & petals (Pitfall #1!)
 class _PhysicalVfxBucket extends Node2D:
 	var items: Array[Dictionary] = []
+	var had_items: bool = false
 
 	func _draw() -> void:
 		for it in items:
@@ -617,10 +618,10 @@ func tick_visuals(dt: float) -> void:
 		_last_phase = sim.phase
 
 	var target_xray := 2.15 if xray_slices_enabled else 1.0
-	_xray_stretch = lerpf(_xray_stretch, target_xray, minf(1.0, dt * 10.0))
+	_xray_stretch = lerpf(_xray_stretch, target_xray, 1.0 - exp(-10.0 * dt))
 
 	var target_mood := _get_target_wave_mood()
-	_current_wave_mood = lerpf(_current_wave_mood, target_mood, minf(1.0, dt * 2.4))
+	_current_wave_mood = lerpf(_current_wave_mood, target_mood, 1.0 - exp(-2.4 * dt))
 
 	if _shift_anim_timer > 0.0:
 		_shift_anim_timer = maxf(0.0, _shift_anim_timer - dt)
@@ -923,7 +924,7 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 				target_yaw = atan2(screen_dir.y / 0.56, screen_dir.x) - PI * 0.5
 				found_e = true
 		var cur_yaw := float(_tower_aim_yaws.get(tid, target_yaw))
-		cur_yaw = lerp_angle(cur_yaw, target_yaw, minf(1.0, dt * 9.0))
+		cur_yaw = lerp_angle(cur_yaw, target_yaw, 1.0 - exp(-9.0 * dt))
 		_tower_aim_yaws[tid] = cur_yaw
 
 		var vox_id := String(t.get("voxel_id", "legend_" + def_id))
@@ -980,7 +981,7 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 			var delta_p := next_p - pos
 			if delta_p.length() > 0.5:
 				target_eyaw = atan2(delta_p.y / 0.56, delta_p.x)
-		var cur_eyaw := lerp_angle(float(_enemy_yaws.get(eid, target_eyaw)), target_eyaw, minf(1.0, dt * 10.0))
+		var cur_eyaw := lerp_angle(float(_enemy_yaws.get(eid, target_eyaw)), target_eyaw, 1.0 - exp(-10.0 * dt))
 		_enemy_yaws[eid] = cur_eyaw
 
 		var k_en := "enemy_%d" % eid
@@ -1022,7 +1023,7 @@ func _sync_physical_vfx_buckets() -> void:
 		var in_shadow := sample_cloud_shadow(Vector2(px, py)) > 0.5
 		var col := Color("#C97CA8") if in_shadow else Color("#FFF4F7")
 		var screen_p := Vector2(px, py - pz * 0.85)
-		var bz := int(round(float(phys_depth_z_index(py, pz)) / 6.0)) * 6
+		var bz := int(round(float(phys_depth_z_index(py, pz)) / 20.0)) * 20
 		_push_vfx_bucket(bz, { "screen_pos": screen_p, "color": col, "size": float(pt["sz"]), "shape": 0 })
 
 	# 2. Physical 3D-space Dust Puffs, Debris & Sparks (ZERO positive depth bias!)
@@ -1034,11 +1035,15 @@ func _sync_physical_vfx_buckets() -> void:
 		var col: Color = p["color"]
 		col.a = 1.0 - t * t
 		var screen_p := Vector2(px, py - pz * 0.85)
-		var bz := int(round(float(phys_depth_z_index(py, pz)) / 6.0)) * 6
+		var bz := int(round(float(phys_depth_z_index(py, pz)) / 20.0)) * 20
 		_push_vfx_bucket(bz, { "screen_pos": screen_p, "color": col, "size": float(p["size"]) * (1.0 - t * 0.35), "shape": int(p["shape"]) })
 
-	for bk in _vfx_bucket_nodes.values():
-		(bk as _PhysicalVfxBucket).queue_redraw()
+	for bk_v in _vfx_bucket_nodes.values():
+		var bk := bk_v as _PhysicalVfxBucket
+		var non_empty := not bk.items.is_empty()
+		if non_empty or bk.had_items:
+			bk.had_items = non_empty
+			bk.queue_redraw()
 
 
 func _push_vfx_bucket(z_bucket: int, item: Dictionary) -> void:

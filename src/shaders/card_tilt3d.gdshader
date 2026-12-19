@@ -16,7 +16,7 @@ void fragment() {
 	// Rim glow along border when hovered or shifted
 	float edge_x = min(UV.x, 1.0 - UV.x);
 	float edge_y = min(UV.y, 1.0 - UV.y);
-	float rim = smoothstep(0.055, 0.0, min(edge_x, edge_y)) * max(hover_amount * 0.65, shift_mode * 0.75);
+	float rim = (1.0 - smoothstep(0.0, 0.055, min(edge_x, edge_y))) * max(hover_amount * 0.65, shift_mode * 0.75);
 
 	vec3 out_rgb = base_col.rgb + tint * (sheen + rim * 0.55);
 	COLOR = vec4(out_rgb, base_col.a);

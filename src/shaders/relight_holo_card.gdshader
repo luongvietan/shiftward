@@ -168,7 +168,8 @@ float relief_shadow(vec2 uv, float base_h, vec3 light_dir, float amp) {
 
 // Cook-Torrance GGX Microfacet Specular BRDF
 float ggx_specular(vec3 N, vec3 V, vec3 L, float roughness) {
-	vec3 H = normalize(V + L);
+	vec3 h_raw = V + L;
+	vec3 H = h_raw / max(length(h_raw), 0.0001);
 	float ndh = max(dot(N, H), 0.0);
 	float ndv = max(dot(N, V), 0.001);
 	float ndl = max(dot(N, L), 0.001);
@@ -198,7 +199,7 @@ float cosmos_sparkle(vec2 uv, vec2 t_vec, float mask, float aspect) {
 		float d = length(p);
 		float cross_flare = exp(-abs(p.x) * 28.0) * exp(-abs(p.y) * 6.0)
 		                  + exp(-abs(p.y) * 28.0) * exp(-abs(p.x) * 6.0);
-		float core = smoothstep(0.16, 0.0, d);
+		float core = 1.0 - smoothstep(0.0, 0.16, d);
 		float twinkle = pow(max(0.0, 0.5 + 0.5 * sin(rnd * 25.0 + t_vec.x * 11.0 - t_vec.y * 9.0 + TIME * 1.6)), 4.5);
 		stars += step(0.73, rnd) * (core + cross_flare * 0.62) * twinkle;
 	}
@@ -215,7 +216,7 @@ float cosmos_orbs(vec2 uv, vec2 t_vec, float mask, float aspect) {
 	vec2 off = (vec2(hash21(id * 2.1 + 1.3), hash21(id * 1.4 + 8.9)) - 0.5) * 0.40;
 	float rad = 0.14 + 0.16 * hash21(id + 9.2);
 	float d = length(f - off);
-	float disc = smoothstep(rad, rad - 0.035, d);
+	float disc = 1.0 - smoothstep(max(0.0, rad - 0.035), max(0.001, rad), d);
 	float catch_ang = pow(max(0.0, 0.5 + 0.5 * sin(rnd * 19.0 + t_vec.x * 9.5 - t_vec.y * 8.0 + TIME * 0.6)), 3.0);
 	return step(0.56, rnd) * disc * catch_ang * (1.0 - mask * 0.78);
 }
@@ -282,7 +283,7 @@ void fragment() {
 	vec3 L = to_light / max(dist, 0.001);
 
 	float atten = 1.0 / (1.0 + 0.22 * dist * dist);
-	float spot_beam = smoothstep(2.55, 0.15, dist) * 0.65 + 0.35;
+	float spot_beam = (1.0 - smoothstep(0.15, 2.55, dist)) * 0.65 + 0.35;
 	float ndl = max(dot(N, L), 0.0);
 	float wrap_diff = clamp((dot(N, L) + 0.28) / 1.28, 0.0, 1.0);
 	float shadow = relief_shadow(pom_uv, hit_depth, L, eff_depth);
@@ -333,7 +334,8 @@ void fragment() {
 			COLOR = vec4(clay_out, alb_sample.a * COLOR.a * slab_alpha);
 		}
 	} else {
-		vec3 H = normalize(V + L);
+		vec3 h_raw = V + L;
+		vec3 H = h_raw / max(length(h_raw), 0.0001);
 	float ndh = max(dot(N, H), 0.0);
 	float diag = dot(pom_uv, vec2(0.72, 0.69));
 	float normal_warp = dot(N.xy, vec2(0.72, -0.58));
@@ -450,7 +452,7 @@ void fragment() {
 	if (debug_mode == 1) {
 		float split_x = clamp(0.5 + tilt.x * 0.28, 0.18, 0.82);
 		final_col = (base_uv.x < split_x) ? flat_2d : shaded;
-		float line_m = smoothstep(0.008, 0.001, abs(base_uv.x - split_x));
+		float line_m = 1.0 - smoothstep(0.001, 0.008, abs(base_uv.x - split_x));
 		final_col = mix(final_col, vec3(0.95, 0.98, 1.0), line_m * 0.92);
 	}
 

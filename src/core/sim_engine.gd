@@ -15,6 +15,7 @@ enum Phase { WAVE_PREP = 0, WAVE_COMBAT = 1, DRAFT_REWARD = 2, RELIC_REWARD = 3,
 const FIXED_DT: float = 1.0 / 30.0
 const MAX_CORE_HP: int = 15
 const MAX_WAVES: int = 5
+const RUN_SAVE_VERSION: int = 2
 const OVERCLOCK_BASE_PULSE_DMG: float = 26.0
 const KILL_ENERGY_THRESHOLD: int = 7
 const TARGET_MODES: Array[String] = ["FIRST", "STRONGEST", "WEAKEST", "CLOSEST"]
@@ -2299,7 +2300,7 @@ func serialize_run_state() -> Dictionary:
 		b_cht.append(float(board.col_heat_timer[i]))
 
 	return {
-		"version": 1,
+		"version": RUN_SAVE_VERSION,
 		"seed_value": str(int(rng.master_seed)) if rng != null else "20261218",
 		"hazard_level": hazard_level,
 		"endless_mode": endless_mode,
@@ -2349,8 +2350,39 @@ func serialize_run_state() -> Dictionary:
 	}
 
 
-func restore_run_state(state: Dictionary, data_bundle: Dictionary, p_binder: BinderStore = null) -> bool:
-	if state.is_empty() or int(state.get("version", 0)) != 1:
+static func migrate_run_state(raw: Dictionary) -> Dictionary:
+	if raw.is_empty():
+		return {}
+	var v := int(raw.get("version", 0))
+	if v < 1 or v > RUN_SAVE_VERSION:
+		return {}
+	var d := raw.duplicate(true)
+	while v < RUN_SAVE_VERSION:
+		if v == 1:
+			# v1 -> v2: ensure hazard/endless/relic/overclock schema fields are explicitly present
+			if not d.has("hazard_level"):
+				d["hazard_level"] = 0
+			if not d.has("endless_mode"):
+				d["endless_mode"] = false
+			if not d.has("relics"):
+				d["relics"] = []
+			if not d.has("current_relic_offers"):
+				d["current_relic_offers"] = []
+			if not d.has("overclock_cooldowns"):
+				d["overclock_cooldowns"] = {}
+			if not d.has("r05_used_this_wave"):
+				d["r05_used_this_wave"] = false
+			if not d.has("run_score"):
+				d["run_score"] = 0
+		v += 1
+		d["version"] = v
+	d["version"] = RUN_SAVE_VERSION
+	return d
+
+
+func restore_run_state(raw_state: Dictionary, data_bundle: Dictionary, p_binder: BinderStore = null) -> bool:
+	var state := migrate_run_state(raw_state)
+	if state.is_empty():
 		return false
 	if not data_bundle.has("towers") or not data_bundle.has("cards") or not data_bundle.has("enemies") or not data_bundle.has("relics") or not data_bundle.has("waves"):
 		return false

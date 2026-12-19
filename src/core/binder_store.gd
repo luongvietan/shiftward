@@ -5,6 +5,10 @@ extends RefCounted
 
 const DEFAULT_PATH: String = "user://shiftward_binder.json"
 const AUTOSAVE_PATH: String = "user://shiftward_autosave.json"
+const PREFS_PATH: String = "user://shiftward_prefs.json"
+const BINDER_VERSION: int = 2
+const AUTOSAVE_VERSION: int = 2
+const PREFS_VERSION: int = 2
 const CORE_STARTER_UNLOCKS: Array[String] = ["L01", "L02", "L03", "L04", "L05", "L06"]
 const ACTIVE_LEGEND_IDS: Array[String] = ["L01", "L02", "L03", "L04", "L05", "L06"]
 
@@ -23,18 +27,225 @@ const MILESTONE_IDS: Array[String] = [
 
 var save_path: String = DEFAULT_PATH
 var autosave_path: String = AUTOSAVE_PATH
+var prefs_path: String = PREFS_PATH
 var wins: int = 0
 var unlocked: Dictionary = {} # legend_id -> { "owned": true, "copies": int, "best_finish": int, "seals": Array[String] }
 var heirlooms: Array[Dictionary] = [] # [{ "id", "finish_tier": 4, "seal_id", "serial_tag", "bonus_atk", "bonus_def", "battle_mark", "win_num" }]
 var career: Dictionary = {}
 var milestones: Array[String] = []
+var last_load_error: String = ""
+var last_load_source: String = ""
+var save_locked_future_version: bool = false
+var last_autosave_error: String = ""
+var last_autosave_source: String = ""
+var last_prefs_error: String = ""
+var last_prefs_source: String = ""
 
 
-func _init(p_path: String = DEFAULT_PATH, p_autosave_path: String = AUTOSAVE_PATH) -> void:
+func _init(p_path: String = DEFAULT_PATH, p_autosave_path: String = AUTOSAVE_PATH, p_prefs_path: String = PREFS_PATH) -> void:
 	save_path = p_path
 	autosave_path = p_autosave_path
+	prefs_path = p_prefs_path
 	_init_defaults()
 	load_from_disk()
+
+
+# ==============================================================================
+# CRASH-SAFE ATOMIC JSON IO (.tmp + .bak + RENAME, WEBGL2-SAFE, FUTURE-VERSION GUARD)
+# ==============================================================================
+
+static func _parse_json_dict(txt: String) -> Dictionary:
+	if txt.strip_edges() == "":
+		return {}
+	var j := JSON.new()
+	if j.parse(txt) != OK:
+		return {}
+	if typeof(j.data) != TYPE_DICTIONARY:
+		return {}
+	return j.data as Dictionary
+
+
+static func _file_has_future_version(path: String, max_version: int) -> bool:
+	if max_version <= 0 or not FileAccess.file_exists(path):
+		return false
+	var d := _parse_json_dict(FileAccess.get_file_as_string(path))
+	if d.is_empty():
+		return false
+	return int(d.get("version", 0)) > max_version
+
+
+static func save_json_atomic(path: String, data: Dictionary, indent: String = "", max_version: int = 0) -> Error:
+	if path.strip_edges() == "":
+		return ERR_INVALID_PARAMETER
+	# Never overwrite a player save stamped with a newer schema version!
+	if _file_has_future_version(path, max_version):
+		return ERR_FILE_NO_PERMISSION
+	var tmp := path + ".tmp"
+	var bak := path + ".bak"
+	var payload_str := JSON.stringify(data, indent)
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return FileAccess.get_open_error()
+	if not f.store_string(payload_str):
+		f.close()
+		return ERR_FILE_CANT_WRITE
+	f.close()
+
+	var abs_path := ProjectSettings.globalize_path(path)
+	var abs_tmp := ProjectSettings.globalize_path(tmp)
+	var abs_bak := ProjectSettings.globalize_path(bak)
+	var is_web := OS.has_feature("web")
+
+	if FileAccess.file_exists(path):
+		var backed_up := false
+		if not is_web:
+			if DirAccess.rename_absolute(abs_path, abs_bak) == OK:
+				backed_up = true
+		if not backed_up:
+			var old_txt := FileAccess.get_file_as_string(path)
+			var bf := FileAccess.open(bak, FileAccess.WRITE)
+			if bf != null:
+				bf.store_string(old_txt)
+				bf.close()
+
+	if not is_web:
+		if DirAccess.rename_absolute(abs_tmp, abs_path) == OK:
+			return OK
+
+	# WebGL2 IndexedDB fallback (or cross-volume rename fallback): write primary directly and clean .tmp
+	var df := FileAccess.open(path, FileAccess.WRITE)
+	if df == null:
+		return FileAccess.get_open_error()
+	if not df.store_string(payload_str):
+		df.close()
+		return ERR_FILE_CANT_WRITE
+	df.close()
+	if FileAccess.file_exists(tmp):
+		DirAccess.remove_absolute(abs_tmp)
+	return OK
+
+
+static func load_json_safe(path: String, max_version: int) -> Dictionary:
+	var primary_exists := FileAccess.file_exists(path)
+	if primary_exists:
+		var d := _parse_json_dict(FileAccess.get_file_as_string(path))
+		if not d.is_empty():
+			var v := int(d.get("version", 1))
+			if v > max_version:
+				return {
+					"ok": false,
+					"data": {},
+					"source": "primary",
+					"error": "FUTURE_VERSION",
+					"found_version": v,
+				}
+			if v >= 1:
+				d["version"] = v
+				return { "ok": true, "data": d, "source": "primary", "error": "" }
+
+	var bak := path + ".bak"
+	var bak_exists := FileAccess.file_exists(bak)
+	if bak_exists:
+		var db := _parse_json_dict(FileAccess.get_file_as_string(bak))
+		if not db.is_empty():
+			var vb := int(db.get("version", 1))
+			if vb > max_version:
+				return {
+					"ok": false,
+					"data": {},
+					"source": "backup",
+					"error": "FUTURE_VERSION",
+					"found_version": vb,
+				}
+			if vb >= 1:
+				db["version"] = vb
+				return { "ok": true, "data": db, "source": "backup", "error": "" }
+
+	return {
+		"ok": false,
+		"data": {},
+		"source": "",
+		"error": "CORRUPT" if (primary_exists or bak_exists) else "NOT_FOUND",
+	}
+
+
+static func migrate_binder_dict(raw: Dictionary) -> Dictionary:
+	if raw.is_empty():
+		return {}
+	var v := int(raw.get("version", 1))
+	if v < 1 or v > BINDER_VERSION:
+		return {}
+	var d := raw.duplicate(true)
+	while v < BINDER_VERSION:
+		if v == 1:
+			# v1 -> v2: introduce career profile dictionary & milestones array; lift legacy counters if present
+			var legacy_wins := int(d.get("wins", 0))
+			if not d.has("career") or typeof(d["career"]) != TYPE_DICTIONARY:
+				d["career"] = {
+					"runs_played": int(d.get("runs_played", legacy_wins)),
+					"victories": legacy_wins,
+					"best_score": int(d.get("best_score", 0)),
+					"highest_wave": int(d.get("highest_wave", 5 if legacy_wins > 0 else 0)),
+					"highest_hazard": int(d.get("highest_hazard", 0 if legacy_wins > 0 else -1)),
+					"total_overclocks": int(d.get("total_overclocks", 0)),
+					"total_kills": int(d.get("total_kills", 0)),
+					"total_shifts": int(d.get("total_shifts", 0)),
+				}
+			if not d.has("milestones") or typeof(d["milestones"]) != TYPE_ARRAY:
+				d["milestones"] = []
+			if not d.has("heirlooms") or typeof(d["heirlooms"]) != TYPE_ARRAY:
+				d["heirlooms"] = []
+			if not d.has("unlocked") or typeof(d["unlocked"]) != TYPE_DICTIONARY:
+				d["unlocked"] = {}
+		v += 1
+		d["version"] = v
+	d["version"] = BINDER_VERSION
+	return d
+
+
+static func default_prefs() -> Dictionary:
+	return {
+		"version": PREFS_VERSION,
+		"lang": "VI",
+		"bgm_slider": 1.0,
+		"sfx_slider": 1.0,
+		"muted": false,
+		"shake_enabled": true,
+		"shake_strength": 1.0,
+		"reduce_flashing": false,
+		"slowmo_setting": 0,
+	}
+
+
+static func migrate_prefs_dict(raw: Dictionary) -> Dictionary:
+	if raw.is_empty():
+		return {}
+	var v := int(raw.get("version", 1))
+	if v < 1 or v > PREFS_VERSION:
+		return {}
+	var d := raw.duplicate(true)
+	while v < PREFS_VERSION:
+		if v == 1:
+			# v1 -> v2: convert boolean shake_enabled into continuous shake_strength & add reduce_flashing + audio sliders
+			var old_shake := bool(d.get("shake_enabled", true))
+			if not d.has("shake_strength"):
+				d["shake_strength"] = 1.0 if old_shake else 0.0
+			if not d.has("reduce_flashing"):
+				d["reduce_flashing"] = false
+			if not d.has("bgm_slider"):
+				d["bgm_slider"] = 1.0
+			if not d.has("sfx_slider"):
+				d["sfx_slider"] = 1.0
+			if not d.has("muted"):
+				d["muted"] = false
+			if not d.has("slowmo_setting"):
+				d["slowmo_setting"] = 0
+			if not d.has("lang"):
+				d["lang"] = "VI"
+		v += 1
+		d["version"] = v
+	d["version"] = PREFS_VERSION
+	return d
 
 
 func _default_career() -> Dictionary:
@@ -67,19 +278,27 @@ func _init_defaults() -> void:
 
 
 func load_from_disk() -> bool:
-	if not FileAccess.file_exists(save_path):
+	last_load_error = ""
+	last_load_source = ""
+	save_locked_future_version = false
+	var res := load_json_safe(save_path, BINDER_VERSION)
+	if not bool(res["ok"]):
+		last_load_error = String(res["error"])
+		last_load_source = String(res["source"])
+		if last_load_error == "FUTURE_VERSION":
+			save_locked_future_version = true
 		return false
-	var txt := FileAccess.get_file_as_string(save_path)
-	var parsed = JSON.parse_string(txt)
-	if typeof(parsed) != TYPE_DICTIONARY:
+	last_load_source = String(res["source"])
+	var d := migrate_binder_dict(res["data"] as Dictionary)
+	if d.is_empty():
+		last_load_error = "MIGRATION_FAILED"
 		return false
-	var d: Dictionary = parsed
 	wins = int(d.get("wins", 0))
 	var u: Variant = d.get("unlocked", {})
 	if typeof(u) == TYPE_DICTIONARY:
 		for k in (u as Dictionary).keys():
 			var ks := String(k)
-			if ACTIVE_LEGEND_IDS.has(ks):
+			if ACTIVE_LEGEND_IDS.has(ks) and typeof(u[k]) == TYPE_DICTIONARY:
 				unlocked[ks] = (u[k] as Dictionary).duplicate(true)
 	# Ensure all 6 active Legends remain inspectable in 360° Holo Binder
 	for lid in CORE_STARTER_UNLOCKS:
@@ -109,20 +328,17 @@ func load_from_disk() -> bool:
 
 
 func save_to_disk() -> bool:
+	if save_locked_future_version:
+		return false
 	var payload := {
-		"version": 2,
+		"version": BINDER_VERSION,
 		"wins": wins,
 		"unlocked": unlocked,
 		"heirlooms": heirlooms,
 		"career": career,
 		"milestones": milestones,
 	}
-	var f := FileAccess.open(save_path, FileAccess.WRITE)
-	if f == null:
-		return false
-	f.store_string(JSON.stringify(payload, "\t"))
-	f.close()
-	return true
+	return save_json_atomic(save_path, payload, "\t", BINDER_VERSION) == OK
 
 
 # ==============================================================================
@@ -133,26 +349,33 @@ func save_active_run(state: Dictionary, custom_path: String = "") -> bool:
 	var path := custom_path if custom_path != "" else autosave_path
 	if state.is_empty():
 		return false
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f == null:
+	var out_state := state.duplicate(true)
+	var v := int(out_state.get("version", AUTOSAVE_VERSION))
+	if v > AUTOSAVE_VERSION:
 		return false
-	f.store_string(JSON.stringify(state))
-	f.close()
-	return true
+	if v < AUTOSAVE_VERSION:
+		out_state = SimEngine.migrate_run_state(out_state)
+		if out_state.is_empty():
+			return false
+	out_state["version"] = AUTOSAVE_VERSION
+	return save_json_atomic(path, out_state, "", AUTOSAVE_VERSION) == OK
 
 
 func load_active_run(custom_path: String = "") -> Dictionary:
 	var path := custom_path if custom_path != "" else autosave_path
-	if not FileAccess.file_exists(path):
+	last_autosave_error = ""
+	last_autosave_source = ""
+	var res := load_json_safe(path, AUTOSAVE_VERSION)
+	if not bool(res["ok"]):
+		last_autosave_error = String(res["error"])
+		last_autosave_source = String(res["source"])
 		return {}
-	var txt := FileAccess.get_file_as_string(path)
-	var parsed = JSON.parse_string(txt)
-	if typeof(parsed) != TYPE_DICTIONARY:
+	last_autosave_source = String(res["source"])
+	var migrated := SimEngine.migrate_run_state(res["data"] as Dictionary)
+	if migrated.is_empty():
+		last_autosave_error = "MIGRATION_FAILED"
 		return {}
-	var d: Dictionary = parsed
-	if int(d.get("version", 0)) != 1:
-		return {}
-	return d
+	return migrated
 
 
 func has_active_run(custom_path: String = "") -> bool:
@@ -160,10 +383,64 @@ func has_active_run(custom_path: String = "") -> bool:
 	return not load_active_run(path).is_empty()
 
 
+static func remove_save_files(path: String) -> void:
+	if path.strip_edges() == "":
+		return
+	for ext: String in ["", ".bak", ".tmp"]:
+		var fp: String = path + ext
+		if FileAccess.file_exists(fp):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(fp))
+
+
 func clear_active_run(custom_path: String = "") -> void:
 	var path := custom_path if custom_path != "" else autosave_path
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	remove_save_files(path)
+
+
+# ==============================================================================
+# USER PREFERENCES PERSISTENCE (AUDIO, ACCESSIBILITY, LOCALE)
+# ==============================================================================
+
+func save_prefs(prefs: Dictionary, custom_path: String = "") -> bool:
+	var path := custom_path if custom_path != "" else prefs_path
+	var base := default_prefs()
+	base["lang"] = "EN" if String(prefs.get("lang", base["lang"])).to_upper() == "EN" else "VI"
+	base["bgm_slider"] = clampf(float(prefs.get("bgm_slider", base["bgm_slider"])), 0.0, 1.0)
+	base["sfx_slider"] = clampf(float(prefs.get("sfx_slider", base["sfx_slider"])), 0.0, 1.0)
+	base["muted"] = bool(prefs.get("muted", base["muted"]))
+	base["shake_enabled"] = bool(prefs.get("shake_enabled", base["shake_enabled"]))
+	base["shake_strength"] = clampf(float(prefs.get("shake_strength", base["shake_strength"])), 0.0, 1.0)
+	base["reduce_flashing"] = bool(prefs.get("reduce_flashing", base["reduce_flashing"]))
+	base["slowmo_setting"] = clampi(int(prefs.get("slowmo_setting", base["slowmo_setting"])), 0, 2)
+	base["version"] = PREFS_VERSION
+	return save_json_atomic(path, base, "\t", PREFS_VERSION) == OK
+
+
+func load_prefs(custom_path: String = "") -> Dictionary:
+	var path := custom_path if custom_path != "" else prefs_path
+	last_prefs_error = ""
+	last_prefs_source = ""
+	var res := load_json_safe(path, PREFS_VERSION)
+	if not bool(res["ok"]):
+		last_prefs_error = String(res["error"])
+		last_prefs_source = String(res["source"])
+		return {}
+	last_prefs_source = String(res["source"])
+	var d := migrate_prefs_dict(res["data"] as Dictionary)
+	if d.is_empty():
+		last_prefs_error = "MIGRATION_FAILED"
+		return {}
+	var out := default_prefs()
+	out["lang"] = "EN" if String(d.get("lang", "VI")).to_upper() == "EN" else "VI"
+	out["bgm_slider"] = clampf(float(d.get("bgm_slider", 1.0)), 0.0, 1.0)
+	out["sfx_slider"] = clampf(float(d.get("sfx_slider", 1.0)), 0.0, 1.0)
+	out["muted"] = bool(d.get("muted", false))
+	out["shake_enabled"] = bool(d.get("shake_enabled", true))
+	out["shake_strength"] = clampf(float(d.get("shake_strength", 1.0)), 0.0, 1.0)
+	out["reduce_flashing"] = bool(d.get("reduce_flashing", false))
+	out["slowmo_setting"] = clampi(int(d.get("slowmo_setting", 0)), 0, 2)
+	out["version"] = PREFS_VERSION
+	return out
 
 
 func get_active_run_summary(custom_path: String = "") -> Dictionary:
@@ -296,7 +573,7 @@ func engrave_heirloom(
 		"id": legend_id,
 		"finish_tier": 4, # 24K Brushed Gold Heirloom!
 		"seal_id": seal_id,
-		"serial_tag": "%s ★24K" % serial_base,
+		"serial_tag": "%s *24K" % serial_base,
 		"bonus_atk": maxi(20, bonus_atk),
 		"bonus_def": maxi(15, bonus_def),
 		"battle_mark": mark,

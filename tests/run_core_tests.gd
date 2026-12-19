@@ -136,8 +136,7 @@ func _init() -> void:
 
 	# Test 9: Booster Pack Finish/Seal Rolls & Persistent Binder (6/6 Owned) + 24K Gold Heirloom Engraving!
 	var tmp_binder_path := "user://test_shiftward_binder_qa.json"
-	if FileAccess.file_exists(tmp_binder_path):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_binder_path))
+	BinderStore.remove_save_files(tmp_binder_path)
 	var bstore := BinderStore.new(tmp_binder_path)
 	_assert(bstore.count_owned() == 6 and bstore.is_owned("L01") and bstore.is_owned("L06"), "Fresh Binder must own all 6 Legends (got %d)" % bstore.count_owned())
 	var pack := sim_m.deck.generate_booster_pack(2, [])
@@ -146,8 +145,7 @@ func _init() -> void:
 	_assert(int(engraved["finish_tier"]) == 4 and String(engraved["battle_mark"]).find("WIN#01") != -1, "Heirloom engraving must create 24K Gold tier=4 with WIN#01 battle mark")
 	var bstore_reload := BinderStore.new(tmp_binder_path)
 	_assert(bstore_reload.heirlooms.size() == 1 and bstore_reload.get_best_finish("L01") == 4, "BinderStore must persist engraved 24K Heirlooms cleanly to disk!")
-	if FileAccess.file_exists(tmp_binder_path):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_binder_path))
+	BinderStore.remove_save_files(tmp_binder_path)
 
 	# Test 10: Anti-blocking BFS + Boss 50% Slam + Deterministic Replay Equivalence
 	var b_block := Board6x6.new()
@@ -724,9 +722,8 @@ func _init() -> void:
 	# Test 23: BinderStore isolated autosave CRUD, Career Profile & 10 Milestones evaluation!
 	var iter4_binder_path := "user://_test_iter4_binder.json"
 	var iter4_save_path := "user://_test_iter4_autosave.json"
-	for tp in [iter4_binder_path, iter4_save_path]:
-		if FileAccess.file_exists(tp):
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(tp))
+	for tp: String in [iter4_binder_path, iter4_save_path]:
+		BinderStore.remove_save_files(tp)
 	var tb := BinderStore.new(iter4_binder_path, iter4_save_path)
 	_assert(not tb.has_active_run(), "Fresh temp BinderStore must have no active autosave")
 	_assert(tb.save_active_run(parsed_state as Dictionary) and tb.has_active_run(), "save_active_run() must persist autosave cleanly")
@@ -752,9 +749,8 @@ func _init() -> void:
 	tb.record_run_result(sim_dst, true)
 	var tb_reloaded := BinderStore.new(iter4_binder_path, iter4_save_path)
 	_assert(int(tb_reloaded.career["runs_played"]) == 1 and int(tb_reloaded.career["victories"]) == 1 and int(tb_reloaded.career["highest_hazard"]) == 2 and tb_reloaded.milestones.size() == 10, "Career stats and milestones must persist cleanly across BinderStore reload")
-	for tp in [iter4_binder_path, iter4_save_path]:
-		if FileAccess.file_exists(tp):
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(tp))
+	for tp: String in [iter4_binder_path, iter4_save_path]:
+		BinderStore.remove_save_files(tp)
 
 	# Test 24: AudioManager.set_music_intensity() headless safety
 	var am_node: Node = root.get_node_or_null("AudioManager")

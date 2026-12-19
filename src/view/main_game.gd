@@ -102,6 +102,13 @@ var _end_screen_shown: bool = false
 var _wave_total_enemies: int = 10
 var _title_wind_timer: float = 0.0
 
+# Camera Smoothing & HUD Dirty-Check Caches
+var _cam_zoom: float = 1.0
+var _cam_pan: Vector2 = Vector2.ZERO
+var _hud_wave_sig: String = ""
+var _hud_synergy_sig: String = ""
+var _hud_relics_sig: String = ""
+
 # Wave 1 60s Interactive Tutorial
 var _tut_step: int = 0
 var _tut_slowmo_nudge: bool = false
@@ -255,7 +262,47 @@ func _ready() -> void:
 	_build_scene_hierarchy()
 	if Loc != null:
 		Loc.language_changed.connect(_on_language_changed)
+	if DisplayServer.get_name() != "headless" and _capture_mode == "":
+		_load_user_prefs()
 	_start_fresh_run(_run_seed, _capture_mode != "video")
+
+
+func _load_user_prefs() -> void:
+	if binder == null:
+		return
+	var prefs := binder.load_prefs()
+	if prefs.is_empty():
+		return
+	if Loc != null:
+		Loc.set_language(String(prefs.get("lang", "VI")))
+	if AudioManager != null:
+		AudioManager.set_bus_volume_slider("BGM_Bus", float(prefs.get("bgm_slider", 1.0)))
+		AudioManager.set_bus_volume_slider("SFX_Bus", float(prefs.get("sfx_slider", 1.0)))
+		AudioManager.set_muted(bool(prefs.get("muted", false)))
+	if juice != null:
+		juice.shake_enabled = bool(prefs.get("shake_enabled", true))
+		juice.shake_strength = float(prefs.get("shake_strength", 1.0))
+		juice.reduce_flashing = bool(prefs.get("reduce_flashing", false))
+	if board_diorama != null:
+		board_diorama.reduce_flashing = bool(prefs.get("reduce_flashing", false))
+	if cutin_banner != null:
+		cutin_banner.reduce_flashing = bool(prefs.get("reduce_flashing", false))
+	_slowmo_setting = clampi(int(prefs.get("slowmo_setting", 0)), 0, 2)
+
+
+func _save_user_prefs() -> void:
+	if binder == null or DisplayServer.get_name() == "headless" or _capture_mode != "":
+		return
+	binder.save_prefs({
+		"lang": Loc.lang if Loc != null else "VI",
+		"bgm_slider": AudioManager.bgm_slider if AudioManager != null else 1.0,
+		"sfx_slider": AudioManager.sfx_slider if AudioManager != null else 1.0,
+		"muted": AudioManager.muted if AudioManager != null else false,
+		"shake_enabled": juice.shake_enabled if juice != null else true,
+		"shake_strength": juice.shake_strength if juice != null else 1.0,
+		"reduce_flashing": juice.reduce_flashing if juice != null else false,
+		"slowmo_setting": _slowmo_setting,
+	})
 
 
 func _detect_cli_capture_mode() -> void:
@@ -1072,15 +1119,23 @@ func _process(delta: float) -> void:
 	juice.update_juice(delta)
 	_decal_cooldown = maxf(0.0, _decal_cooldown - delta)
 	_hover_sfx_cooldown = maxf(0.0, _hover_sfx_cooldown - delta)
-	_world_display.position = juice.shake_offset
-	var zoom_amt := juice.zoom_offset * (juice.shake_strength if juice.shake_enabled else 0.0)
+
+	# Frame-rate-independent camera zoom smoothing + bounds-clamped pan + strictly additive trauma shake
+	var target_zoom := 1.0 + clampf(juice.zoom_offset * (juice.shake_strength if juice.shake_enabled else 0.0), 0.0, JuiceController.ZOOM_OFFSET_MAX)
+	_cam_zoom = lerpf(_cam_zoom, target_zoom, 1.0 - exp(-18.0 * delta))
+	if absf(_cam_zoom - 1.0) <= 0.0001 and absf(target_zoom - 1.0) <= 0.0001:
+		_cam_zoom = 1.0
+	var max_pan := _world_display.size * maxf(0.0, (_cam_zoom - 1.0) * 0.5)
+	_cam_pan = Vector2(
+		clampf(_cam_pan.x, -max_pan.x, max_pan.x),
+		clampf(_cam_pan.y, -max_pan.y, max_pan.y)
+	)
+	var shake_add := juice.shake_offset.clamp(Vector2(-14.0, -10.0), Vector2(14.0, 10.0))
 	_world_display.pivot_offset = _world_display.size * 0.5
-	if absf(zoom_amt) <= 0.0001:
-		_world_display.scale = Vector2.ONE
-	else:
-		_world_display.scale = Vector2.ONE * (1.0 + zoom_amt)
-	_screen_overlay.position = juice.shake_offset
-	juice.position = juice.shake_offset
+	_world_display.scale = Vector2.ONE if is_equal_approx(_cam_zoom, 1.0) else Vector2.ONE * _cam_zoom
+	_world_display.position = _cam_pan + shake_add
+	_screen_overlay.position = _cam_pan + shake_add
+	juice.position = _cam_pan + shake_add
 
 	var modal_active := overlays.visible
 	# Keep periodic ambient gust flowing across the Title Screen meadow & stream!
@@ -1121,7 +1176,7 @@ func _process(delta: float) -> void:
 	AudioManager.set_music_intensity(target_music)
 
 	var target_vig := 1.0 if (is_targeting_in_combat and slowmo_scale < 0.9) else 0.0
-	juice.slowmo_vignette = lerpf(juice.slowmo_vignette, target_vig, minf(1.0, delta * 10.0))
+	juice.slowmo_vignette = lerpf(juice.slowmo_vignette, target_vig, 1.0 - exp(-10.0 * delta))
 	_vignette_mat.set_shader_parameter("slowmo_amount", juice.slowmo_vignette)
 	_vignette_mat.set_shader_parameter("danger_pulse", juice.danger_vignette)
 
@@ -1386,90 +1441,103 @@ func _consume_sim_events() -> void:
 # ==============================================================================
 
 func _input(event: InputEvent) -> void:
-	if not _bgm_gesture_unlocked and (event is InputEventMouseButton or event is InputEventKey) and event.pressed:
+	if not _bgm_gesture_unlocked and (event is InputEventMouseButton or event is InputEventKey or event is InputEventJoypadButton) and event.is_pressed():
 		_bgm_gesture_unlocked = true
 		AudioManager.ensure_bgm_started()
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_V:
-			if not overlays.visible or overlays.current_screen == OverlaysUI.ScreenId.TITLE:
-				_toggle_xray_slices()
+	if event.is_action_pressed(&"toggle_xray", false):
+		if not overlays.visible or overlays.current_screen == OverlaysUI.ScreenId.TITLE:
+			_toggle_xray_slices()
+		return
+	if event.is_action_pressed(&"toggle_binder", false):
+		if overlays.current_screen == OverlaysUI.ScreenId.BINDER or overlays.current_screen == OverlaysUI.ScreenId.INSPECTOR:
+			overlays._close_binder_return()
+		elif not overlays.visible:
+			_open_binder_from_hud()
+		return
+	if event.is_action_pressed(&"toggle_guide", false):
+		if overlays.current_screen == OverlaysUI.ScreenId.HOW_TO_PLAY:
+			if overlays._return_screen_after_help == OverlaysUI.ScreenId.TITLE:
+				overlays.show_title_screen()
+			elif overlays._return_screen_after_help == OverlaysUI.ScreenId.PAUSE:
+				overlays.show_pause_menu()
+			else:
+				_close_hud_modal_restore_pause()
+		elif not overlays.visible:
+			_open_field_guide_from_hud()
+		return
+	if event.is_action_pressed(&"pause_menu", false):
+		if overlays.current_screen == OverlaysUI.ScreenId.PAUSE:
+			_close_pause_menu()
 			return
-		if event.keycode == KEY_B:
-			if overlays.current_screen == OverlaysUI.ScreenId.BINDER or overlays.current_screen == OverlaysUI.ScreenId.INSPECTOR:
-				overlays._close_binder_return()
-			elif not overlays.visible:
-				_open_binder_from_hud()
+		elif overlays.current_screen == OverlaysUI.ScreenId.BINDER:
+			overlays._close_binder_return()
 			return
-		if event.keycode == KEY_H:
-			if overlays.current_screen == OverlaysUI.ScreenId.HOW_TO_PLAY:
-				if overlays._return_screen_after_help == OverlaysUI.ScreenId.TITLE:
-					overlays.show_title_screen()
-				elif overlays._return_screen_after_help == OverlaysUI.ScreenId.PAUSE:
-					overlays.show_pause_menu()
-				else:
-					_close_hud_modal_restore_pause()
-			elif not overlays.visible:
-				_open_field_guide_from_hud()
+		elif overlays.current_screen == OverlaysUI.ScreenId.INSPECTOR:
+			overlays.show_binder(binder, sim.legend_defs, sim.card_defs)
 			return
-		if event.keycode == KEY_ESCAPE:
-			if overlays.current_screen == OverlaysUI.ScreenId.PAUSE:
-				_close_pause_menu()
-				return
-			elif overlays.current_screen == OverlaysUI.ScreenId.BINDER:
-				overlays._close_binder_return()
-				return
-			elif overlays.current_screen == OverlaysUI.ScreenId.INSPECTOR:
-				overlays.show_binder(binder, sim.legend_defs, sim.card_defs)
-				return
-			elif overlays.current_screen == OverlaysUI.ScreenId.HOW_TO_PLAY:
-				if overlays._return_screen_after_help == OverlaysUI.ScreenId.TITLE:
-					overlays.show_title_screen()
-				elif overlays._return_screen_after_help == OverlaysUI.ScreenId.PAUSE:
-					overlays.show_pause_menu()
-				else:
-					_close_hud_modal_restore_pause()
-				return
-			elif not overlays.visible:
-				if _selected_card_uid != -1 or _dragging_card_uid != -1:
-					_cancel_card_selection()
-				elif _selected_tower_id != -1:
-					_select_tower(-1)
-				else:
-					open_pause_menu()
-				return
+		elif overlays.current_screen == OverlaysUI.ScreenId.HOW_TO_PLAY:
+			if overlays._return_screen_after_help == OverlaysUI.ScreenId.TITLE:
+				overlays.show_title_screen()
+			elif overlays._return_screen_after_help == OverlaysUI.ScreenId.PAUSE:
+				overlays.show_pause_menu()
+			else:
+				_close_hud_modal_restore_pause()
+			return
+		elif not overlays.visible:
+			if _selected_card_uid != -1 or _dragging_card_uid != -1:
+				_cancel_card_selection()
+			elif _selected_tower_id != -1:
+				_select_tower(-1)
+			else:
+				open_pause_menu()
+			return
 
 	if overlays.visible:
 		return
 
-	if event is InputEventKey and event.pressed and not event.echo:
-		match event.keycode:
-			KEY_SPACE:
-				if sim.phase == SimEngine.Phase.WAVE_PREP:
-					_on_start_wave_pressed()
-				elif sim.phase == SimEngine.Phase.WAVE_COMBAT:
-					_toggle_pause()
-				get_viewport().set_input_as_handled()
-			KEY_1: _set_speed(1.0)
-			KEY_2: _set_speed(2.0)
-			KEY_3: _set_speed(3.0)
-			KEY_Z: _on_undo_pressed()
-			KEY_M:
-				if sim.phase == SimEngine.Phase.WAVE_PREP:
-					_on_mulligan_pressed()
-			KEY_Q, KEY_E:
-				if _selected_tower_id != -1:
-					_on_legend_targeting_pressed()
-			KEY_TAB:
-				_cycle_selected_board_legend()
-				get_viewport().set_input_as_handled()
-			KEY_R:
-				if _selected_tower_id != -1:
-					_on_legend_recall_pressed()
-				else:
-					_shift_dir_flip = -_shift_dir_flip
-					_push_log(Loc.tf("log_quick_flip", [Loc.t("dir_right_lbl") if _shift_dir_flip > 0 else Loc.t("dir_left_lbl")]))
+	if event.is_action_pressed(&"wave_start_or_pause", false):
+		if sim.phase == SimEngine.Phase.WAVE_PREP:
+			_on_start_wave_pressed()
+		elif sim.phase == SimEngine.Phase.WAVE_COMBAT:
+			_toggle_pause()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed(&"speed_1x", false):
+		_set_speed(1.0)
+		return
+	if event.is_action_pressed(&"speed_2x", false):
+		_set_speed(2.0)
+		return
+	if event.is_action_pressed(&"speed_3x", false):
+		_set_speed(3.0)
+		return
+	if event.is_action_pressed(&"speed_toggle", false):
+		_cycle_speed()
+		return
+	if event.is_action_pressed(&"action_undo", false):
+		_on_undo_pressed()
+		return
+	if event.is_action_pressed(&"action_mulligan", false):
+		if sim.phase == SimEngine.Phase.WAVE_PREP:
+			_on_mulligan_pressed()
+		return
+	if event.is_action_pressed(&"target_mode_cycle", false):
+		if _selected_tower_id != -1:
+			_on_legend_targeting_pressed()
+		return
+	if event.is_action_pressed(&"cycle_legend", false):
+		_cycle_selected_board_legend()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed(&"recall_or_flip", false):
+		if _selected_tower_id != -1:
+			_on_legend_recall_pressed()
+		else:
+			_shift_dir_flip = -_shift_dir_flip
+			_push_log(Loc.tf("log_quick_flip", [Loc.t("dir_right_lbl") if _shift_dir_flip > 0 else Loc.t("dir_left_lbl")]))
+		return
 
-	elif event is InputEventMouseMotion:
+	if event is InputEventMouseMotion:
 		_handle_board_hover(event.position)
 
 	elif event is InputEventMouseButton:
@@ -1655,7 +1723,10 @@ func _update_hand_layout(delta: float, snap_instant: bool = false) -> void:
 	var total_w := float(n - 1) * spacing + CardWidget.CARD_W
 	var start_x := (hand_w - total_w) * 0.5
 	var mpos := _synthetic_mouse_pos if _capture_mode != "" else get_viewport().get_mouse_position()
-	var lerp_t := 1.0 if instant else minf(1.0, delta * 15.0)
+	var lerp_t := 1.0 if instant else (1.0 - exp(-15.0 * delta))
+	var morph_t := 1.0 if instant else (1.0 - exp(-14.0 * delta))
+	var drag_pos_t := 1.0 if instant else (1.0 - exp(-24.0 * delta))
+	var drag_sc_t := 1.0 if instant else (1.0 - exp(-16.0 * delta))
 
 	# Locate hovered card index for silky Balatro-style Neighbor Parting!
 	var hovered_idx := -1
@@ -1674,7 +1745,7 @@ func _update_hand_layout(delta: float, snap_instant: bool = false) -> void:
 		w.tutorial_pulse = (_tut_step == 0 and w.card_id == "L06") or (_tut_step == 1 and _tut_slowmo_nudge and i == 0)
 
 		var target_morph := 1.0 if (w.is_selected and _drag_in_shift_zone) else 0.0
-		w.shift_morph = target_morph if instant else lerpf(w.shift_morph, target_morph, minf(1.0, delta * 14.0))
+		w.shift_morph = target_morph if instant else lerpf(w.shift_morph, target_morph, morph_t)
 
 		var norm_idx := 0.0 if n <= 1 else (float(i) / float(n - 1) * 2.0 - 1.0)
 		var fan_rot_deg := norm_idx * 2.8
@@ -1683,10 +1754,10 @@ func _update_hand_layout(delta: float, snap_instant: bool = false) -> void:
 		if w.card_uid == _dragging_card_uid:
 			var local_m := mpos - _hand_layer.global_position
 			var target_pos := local_m + Vector2(-114.0, 26.0)
-			w.position = target_pos if instant else w.position.lerp(target_pos, minf(1.0, delta * 24.0))
-			w.scale = Vector2(0.68, 0.68) if instant else w.scale.lerp(Vector2(0.68, 0.68), minf(1.0, delta * 16.0))
+			w.position = target_pos if instant else w.position.lerp(target_pos, drag_pos_t)
+			w.scale = Vector2(0.68, 0.68) if instant else w.scale.lerp(Vector2(0.68, 0.68), drag_sc_t)
 			var drag_rot := -2.86 if _drag_in_shift_zone else 0.0
-			w.rotation_degrees = drag_rot if instant else lerpf(w.rotation_degrees, drag_rot, minf(1.0, delta * 14.0))
+			w.rotation_degrees = drag_rot if instant else lerpf(w.rotation_degrees, drag_rot, morph_t)
 			w.modulate.a = 0.92
 			w.z_index = 40
 		else:
@@ -1754,38 +1825,55 @@ func _cycle_selected_board_legend() -> void:
 # HUD, INSPECTOR, BOSS BAR & OVERLAY HANDLERS
 # ==============================================================================
 
+func _set_label_if_changed(lbl: Label, txt: String) -> void:
+	if lbl != null and lbl.text != txt:
+		lbl.text = txt
+
+
+func _set_btn_if_changed(btn: Button, txt: String) -> void:
+	if btn != null and btn.text != txt:
+		btn.text = txt
+
+
 func _refresh_all_hud() -> void:
-	_lbl_hp.text = Loc.tf("hp_fmt", [sim.core_hp, sim.max_core_hp])
-	_lbl_gold.text = Loc.tf("gold_fmt", [sim.gold])
-	_lbl_wave.text = Loc.tf("wave_endless_fmt", [sim.wave_index]) if sim.endless_mode else Loc.tf("wave_fmt", [sim.wave_index, SimEngine.MAX_WAVES])
+	_set_label_if_changed(_lbl_hp, Loc.tf("hp_fmt", [sim.core_hp, sim.max_core_hp]))
+	_set_label_if_changed(_lbl_gold, Loc.tf("gold_fmt", [sim.gold]))
+	_set_label_if_changed(_lbl_wave, Loc.tf("wave_endless_fmt", [sim.wave_index]) if sim.endless_mode else Loc.tf("wave_fmt", [sim.wave_index, SimEngine.MAX_WAVES]))
 	if _lbl_hazard_badge != null:
 		if sim.hazard_level > 0:
 			_lbl_hazard_badge.visible = true
-			_lbl_hazard_badge.text = Loc.tf("haz_badge_fmt", [sim.hazard_level])
-			var hcols := [COL_TEAL, Color("#FACC15"), COL_AMBER, COL_DANGER]
-			_lbl_hazard_badge.add_theme_color_override("font_color", hcols[clampi(sim.hazard_level, 0, 3)])
+			var h_txt := Loc.tf("haz_badge_fmt", [sim.hazard_level])
+			if _lbl_hazard_badge.text != h_txt:
+				_lbl_hazard_badge.text = h_txt
+				var hcols := [COL_TEAL, Color("#FACC15"), COL_AMBER, COL_DANGER]
+				_lbl_hazard_badge.add_theme_color_override("font_color", hcols[clampi(sim.hazard_level, 0, 3)])
 		else:
 			_lbl_hazard_badge.visible = false
 
-	if sim.relics.is_empty():
-		_lbl_relics.text = Loc.t("relics_none")
-	else:
-		var rnames: Array[String] = []
-		for rid in sim.relics:
-			rnames.append(Loc.relic_name(sim.relic_defs[rid]))
-		_lbl_relics.text = Loc.tf("relics_fmt", [", ".join(rnames)])
+	var rel_sig := "%s|%s" % [Loc.lang, ",".join(sim.relics)]
+	if rel_sig != _hud_relics_sig:
+		_hud_relics_sig = rel_sig
+		if sim.relics.is_empty():
+			_lbl_relics.text = Loc.t("relics_none")
+		else:
+			var rnames: Array[String] = []
+			for rid in sim.relics:
+				rnames.append(Loc.relic_name(sim.relic_defs[rid]))
+			_lbl_relics.text = Loc.tf("relics_fmt", [", ".join(rnames)])
 
+	var status_txt := ""
 	if _tut_step == 0:
-		_lbl_status_pill.text = Loc.t("hint_1")
+		status_txt = Loc.t("hint_1")
 	elif _tut_step == 1 and _tut_slowmo_nudge:
-		_lbl_status_pill.text = Loc.t("hint_2")
+		status_txt = Loc.t("hint_2")
 	elif _paused:
-		_lbl_status_pill.text = Loc.t("status_paused")
+		status_txt = Loc.t("status_paused")
 	elif sim.phase == SimEngine.Phase.WAVE_PREP:
-		_lbl_status_pill.text = Loc.t("status_prep")
+		status_txt = Loc.t("status_prep")
 	else:
 		var alive := sim._count_alive_enemies() + sim._spawn_queue.size()
-		_lbl_status_pill.text = Loc.tf("status_combat_fmt", [alive, int(sim.telemetry["overclock_triggers"])])
+		status_txt = Loc.tf("status_combat_fmt", [alive, int(sim.telemetry["overclock_triggers"])])
+	_set_label_if_changed(_lbl_status_pill, status_txt)
 
 	var boss_alive: Dictionary = {}
 	for e in sim.enemies:
@@ -1800,48 +1888,51 @@ func _refresh_all_hud() -> void:
 		var b_dur := float(hcfg_b["boss_lock_dur"])
 		var b_dur_s := ("%ds" % int(b_dur)) if is_equal_approx(b_dur, roundf(b_dur)) else ("%.1fs" % b_dur)
 		var b_thr_s := "65% & 30%" if bool(hcfg_b["boss_dual_slam"]) else "50%"
-		_boss_bar_lbl.text = Loc.tf("boss_bar_fmt", [bhp, bmhp, b_dur_s, b_thr_s])
+		_set_label_if_changed(_boss_bar_lbl, Loc.tf("boss_bar_fmt", [bhp, bmhp, b_dur_s, b_thr_s]))
 		_boss_bar_pb.max_value = float(bmhp)
 		_boss_bar_pb.value = float(bhp)
 	else:
 		_boss_bar_panel.visible = false
 
-	var wdef: Dictionary = sim._get_wave_def(sim.wave_index)
-	var is_endless_w := bool(wdef.get("is_endless", false))
-	var w_title_str := Loc.tf("endless_wave_title_fmt", [sim.wave_index]) if is_endless_w else Loc.wave_title(wdef)
-	var w_sum_str := Loc.t("endless_wave_summary_fmt") if is_endless_w else Loc.wave_summary(wdef)
-	_lbl_wave_title.text = Loc.tf("wave_hdr_fmt", [sim.wave_index, w_title_str])
-	var counts: Dictionary = {}
-	var total_w := 0
-	for grp in wdef["groups"]:
-		var eid := String(grp["enemy_id"])
-		var cnt := int(grp["count"])
-		counts[eid] = int(counts.get(eid, 0)) + cnt
-		total_w += cnt
-	_wave_total_enemies = maxi(1, total_w)
+	var wave_sig := "%s|%d|%d|%d" % [Loc.lang, sim.wave_index, sim.hazard_level, int(sim.endless_mode)]
+	if wave_sig != _hud_wave_sig:
+		_hud_wave_sig = wave_sig
+		var wdef: Dictionary = sim._get_wave_def(sim.wave_index)
+		var is_endless_w := bool(wdef.get("is_endless", false))
+		var w_title_str := Loc.tf("endless_wave_title_fmt", [sim.wave_index]) if is_endless_w else Loc.wave_title(wdef)
+		var w_sum_str := Loc.t("endless_wave_summary_fmt") if is_endless_w else Loc.wave_summary(wdef)
+		_lbl_wave_title.text = Loc.tf("wave_hdr_fmt", [sim.wave_index, w_title_str])
+		var counts: Dictionary = {}
+		var total_w := 0
+		for grp in wdef["groups"]:
+			var eid := String(grp["enemy_id"])
+			var cnt := int(grp["count"])
+			counts[eid] = int(counts.get(eid, 0)) + cnt
+			total_w += cnt
+		_wave_total_enemies = maxi(1, total_w)
 
-	var hcfg := SimEngine.get_hazard_config(sim.hazard_level)
-	var lines: Array[String] = ["[color=#CBD5E1]%s[/color]" % w_sum_str]
-	for eid in counts.keys():
-		var edef: Dictionary = sim.enemy_defs[eid]
-		var hp_val := int(floor(float(edef["max_hp"]) * float(wdef.get("hp_mult", 1.0)) * float(hcfg["hp_mult"])))
-		var arm_val := int(float(edef["armor"]) + float(hcfg["armor_add"]))
-		lines.append("• [color=%s][b]%dx %s[/b][/color] (%d %s%s)" % [
-			String(edef["color"]), int(counts[eid]), Loc.enemy_short_name(eid, String(edef["name"])),
-			hp_val, Loc.t("hp_short"), Loc.tf("arm_short_fmt", [arm_val]) if arm_val > 0 else ""
-		])
-	_lbl_wave_roster.text = "\n".join(lines)
-	if _lbl_next_wave != null:
-		_lbl_next_wave.text = _format_next_wave_preview()
+		var hcfg := SimEngine.get_hazard_config(sim.hazard_level)
+		var lines: Array[String] = ["[color=#CBD5E1]%s[/color]" % w_sum_str]
+		for eid in counts.keys():
+			var edef: Dictionary = sim.enemy_defs[eid]
+			var hp_val := int(floor(float(edef["max_hp"]) * float(wdef.get("hp_mult", 1.0)) * float(hcfg["hp_mult"])))
+			var arm_val := int(float(edef["armor"]) + float(hcfg["armor_add"]))
+			lines.append("• [color=%s][b]%dx %s[/b][/color] (%d %s%s)" % [
+				String(edef["color"]), int(counts[eid]), Loc.enemy_short_name(eid, String(edef["name"])),
+				hp_val, Loc.t("hp_short"), Loc.tf("arm_short_fmt", [arm_val]) if arm_val > 0 else ""
+			])
+		_lbl_wave_roster.text = "\n".join(lines)
+		if _lbl_next_wave != null:
+			_lbl_next_wave.text = _format_next_wave_preview()
 	_refresh_synergy_panel()
 
-	_lbl_energy.text = Loc.tf("energy_fmt", [sim.deck.energy, sim.deck.max_energy])
-	_lbl_shifts.text = Loc.tf("shifts_fmt", [sim.deck.shift_charges, sim.deck.max_shift_charges])
-	_lbl_piles.text = Loc.tf("piles_fmt", [sim.deck.draw_pile.size(), sim.deck.discard_pile.size(), sim.deck.master_deck.size()])
-	_btn_undo.text = Loc.t("btn_undo")
+	_set_label_if_changed(_lbl_energy, Loc.tf("energy_fmt", [sim.deck.energy, sim.deck.max_energy]))
+	_set_label_if_changed(_lbl_shifts, Loc.tf("shifts_fmt", [sim.deck.shift_charges, sim.deck.max_shift_charges]))
+	_set_label_if_changed(_lbl_piles, Loc.tf("piles_fmt", [sim.deck.draw_pile.size(), sim.deck.discard_pile.size(), sim.deck.master_deck.size()]))
+	_set_btn_if_changed(_btn_undo, Loc.t("btn_undo"))
 	_btn_undo.disabled = (sim.phase != SimEngine.Phase.WAVE_PREP or sim._undo_stack.is_empty())
 	if _btn_mulligan != null:
-		_btn_mulligan.text = Loc.t("btn_mulligan_used") if sim.deck.mulligan_used_this_wave else Loc.t("btn_mulligan")
+		_set_btn_if_changed(_btn_mulligan, Loc.t("btn_mulligan_used") if sim.deck.mulligan_used_this_wave else Loc.t("btn_mulligan"))
 		_btn_mulligan.disabled = (sim.phase != SimEngine.Phase.WAVE_PREP or sim.deck.mulligan_used_this_wave or sim.deck.hand.is_empty())
 
 	if _selected_tower_id != -1 and not sim.towers.has(_selected_tower_id):
@@ -1851,13 +1942,13 @@ func _refresh_all_hud() -> void:
 
 	if sim.phase == SimEngine.Phase.WAVE_PREP:
 		_btn_start_wave.disabled = false
-		_btn_start_wave.text = Loc.tf("start_wave_fmt", [sim.wave_index])
+		_set_btn_if_changed(_btn_start_wave, Loc.tf("start_wave_fmt", [sim.wave_index]))
 		_wave_pb.value = 0.0
 		_wave_pb.max_value = float(_wave_total_enemies)
 	else:
 		_btn_start_wave.disabled = true
 		var rem := sim._count_alive_enemies() + sim._spawn_queue.size()
-		_btn_start_wave.text = Loc.tf("combat_prog_fmt", [maxi(0, _wave_total_enemies - rem), _wave_total_enemies])
+		_set_btn_if_changed(_btn_start_wave, Loc.tf("combat_prog_fmt", [maxi(0, _wave_total_enemies - rem), _wave_total_enemies]))
 		_wave_pb.max_value = float(_wave_total_enemies)
 		_wave_pb.value = float(maxi(0, _wave_total_enemies - rem))
 
@@ -1879,7 +1970,7 @@ func _sync_tutorial_highlights() -> void:
 
 func _refresh_synergy_panel() -> void:
 	if _lbl_synergy_hdr != null:
-		_lbl_synergy_hdr.text = Loc.t("synergy_hdr")
+		_set_label_if_changed(_lbl_synergy_hdr, Loc.t("synergy_hdr"))
 	if _lbl_synergy_body == null or sim == null:
 		return
 	var elems: Array[String] = []
@@ -1891,6 +1982,10 @@ func _refresh_synergy_panel() -> void:
 			has_wild = true
 		if tag != "" and not elems.has(tag):
 			elems.append(tag)
+	var syn_sig := "%s|%s|%s" % [Loc.lang, ",".join(elems), ",".join(sim.relics)]
+	if syn_sig == _hud_synergy_sig:
+		return
+	_hud_synergy_sig = syn_sig
 	var elem_line := ""
 	if elems.is_empty():
 		elem_line = "[color=#94A3B8]%s[/color]" % Loc.t("synergy_none_board")
@@ -1906,7 +2001,7 @@ func _refresh_synergy_panel() -> void:
 	var triad_count := mini(3, elems.size())
 	var prog_line := ""
 	if elems.size() >= 3 or (elems.size() >= 2 and has_wild):
-		prog_line = "[color=#FF9E2C][b]★ %s[/b][/color]" % Loc.t("synergy_triad_ready")
+		prog_line = "[color=#FF9E2C][b]* %s[/b][/color]" % Loc.t("synergy_triad_ready")
 	else:
 		prog_line = "[color=#94E8DF]%s[/color]" % Loc.tf("synergy_triad_need", [triad_count])
 	var rel_lines: Array[String] = []
@@ -1916,7 +2011,7 @@ func _refresh_synergy_panel() -> void:
 		for rid in sim.relics:
 			var rdef: Dictionary = sim.relic_defs.get(rid, {})
 			var rcol := String(rdef.get("color", "#2EE6D6"))
-			rel_lines.append("[color=%s]◆ [b]%s[/b][/color] (%s)" % [rcol, Loc.relic_name(rdef), Loc.relic_short(rdef)])
+			rel_lines.append("[color=%s]• [b]%s[/b][/color] (%s)" % [rcol, Loc.relic_name(rdef), Loc.relic_short(rdef)])
 	_lbl_synergy_body.text = "%s\n%s\n[color=#94A3B8][b]%s:[/b][/color] %s" % [
 		elem_line, prog_line, Loc.t("synergy_relics_hdr"), "\n".join(rel_lines)
 	]
@@ -2032,6 +2127,15 @@ func _set_speed(mult: float) -> void:
 	_btn_pause.text = "||"
 
 
+func _cycle_speed() -> void:
+	if _speed_mult < 1.5:
+		_set_speed(2.0)
+	elif _speed_mult < 2.5:
+		_set_speed(3.0)
+	else:
+		_set_speed(1.0)
+
+
 func _toggle_pause() -> void:
 	_paused = not _paused
 	_btn_pause.text = ">" if _paused else "||"
@@ -2048,6 +2152,7 @@ func _set_btn_accent(btn: Button, border_col: Color) -> void:
 func _cycle_slowmo_mode() -> void:
 	_slowmo_setting = (_slowmo_setting + 1) % 3
 	_sync_overlay_setting_labels()
+	_save_user_prefs()
 
 
 func _toggle_shake() -> void:
@@ -2055,6 +2160,7 @@ func _toggle_shake() -> void:
 	if juice.shake_enabled and juice.shake_strength <= 0.05:
 		juice.shake_strength = 1.0
 	_sync_overlay_setting_labels()
+	_save_user_prefs()
 
 
 func _cycle_shake_strength() -> void:
@@ -2068,6 +2174,7 @@ func _cycle_shake_strength() -> void:
 		juice.shake_strength = 1.0
 		juice.shake_enabled = true
 	_sync_overlay_setting_labels()
+	_save_user_prefs()
 
 
 func _update_shake_hud_button() -> void:
@@ -2092,21 +2199,25 @@ func _toggle_reduce_flashing() -> void:
 	if cutin_banner != null:
 		cutin_banner.reduce_flashing = next_val
 	_sync_overlay_setting_labels()
+	_save_user_prefs()
 
 
 func _on_bgm_volume_changed(val: float) -> void:
 	AudioManager.set_bus_volume_slider("BGM_Bus", val)
 	_sync_overlay_setting_labels()
+	_save_user_prefs()
 
 
 func _on_sfx_volume_changed(val: float) -> void:
 	AudioManager.set_bus_volume_slider("SFX_Bus", val)
 	_sync_overlay_setting_labels()
+	_save_user_prefs()
 
 
 func _toggle_mute() -> void:
 	AudioManager.set_muted(not AudioManager.muted)
 	_sync_overlay_setting_labels()
+	_save_user_prefs()
 
 
 func _sync_overlay_setting_labels() -> void:
@@ -2365,6 +2476,7 @@ func _on_language_changed(_new_lang: String) -> void:
 	_refresh_legend_action_pill()
 	_sync_overlay_setting_labels()
 	_refresh_all_hud()
+	_save_user_prefs()
 	# Rebuild currently visible modal in the new language!
 	match overlays.current_screen:
 		OverlaysUI.ScreenId.TITLE, OverlaysUI.ScreenId.PAUSE, OverlaysUI.ScreenId.HOW_TO_PLAY, OverlaysUI.ScreenId.BINDER, OverlaysUI.ScreenId.INSPECTOR:
@@ -2532,7 +2644,7 @@ func _tick_capture_driver(delta: float) -> void:
 					var demo_pack: Array[Dictionary] = [
 						{ "id": "L01", "finish_tier": 1, "seal_id": "BULWARK", "serial_tag": "001/006", "bonus_atk": 16, "bonus_def": 20, "awaken_lv": 1, "battle_mark": "" },
 						{ "id": "L04", "finish_tier": 3, "seal_id": "RESONANT", "serial_tag": "004/006", "bonus_atk": 24, "bonus_def": 18, "awaken_lv": 1, "battle_mark": "" },
-						{ "id": "L05", "finish_tier": 4, "seal_id": "SWIFT", "serial_tag": "005/006 ★24K", "bonus_atk": 28, "bonus_def": 24, "awaken_lv": 1, "battle_mark": "WIN#01 · 16.8k DMG", "is_heirloom": true },
+						{ "id": "L05", "finish_tier": 4, "seal_id": "SWIFT", "serial_tag": "005/006 *24K", "bonus_atk": 28, "bonus_def": 24, "awaken_lv": 1, "battle_mark": "WIN#01 · 16.8k DMG", "is_heirloom": true },
 					]
 					overlays.show_booster_offer(1, demo_pack, sim.card_defs, sim.legend_defs)
 					# Reveal 2 of 3 packs so screenshot showcases both Holo flip-reveal AND sealed pack!

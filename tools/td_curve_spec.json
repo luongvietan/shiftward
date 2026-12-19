@@ -1,0 +1,238 @@
+{
+  "meta": {
+    "game": "SHIFTWARD v0.4",
+    "currency_unit": "Energy (DeckController BASE_ENERGY_PER_WAVE=3 + C06 0.5E + passive 1/11s + 1/7 kills)",
+    "starter_legends": [
+      "L02",
+      "L04"
+    ],
+    "l04_slow_speed_factor": 0.86,
+    "avg_armor_pierce": 0.2917,
+    "overclock_avg_mult": 1.3636,
+    "legend_card_ratio": 0.6
+  },
+  "start_gold": 7.0,
+  "tower": {
+    "cost": 1.5,
+    "dps": 55.255
+  },
+  "kill_zone": 11.0,
+  "efficiency": 0.7,
+  "waves": [
+    {
+      "wave": 1,
+      "title": "First Breach",
+      "groups": [
+        {
+          "enemy_id": "crawler",
+          "hp": 68.0,
+          "count": 10,
+          "speed": 0.903,
+          "spacing": 1.05,
+          "bounty": 0.1429,
+          "armor": 0.0661
+        }
+      ],
+      "clear_bonus": 5.598
+    },
+    {
+      "wave": 2,
+      "title": "Rift Ambush",
+      "groups": [
+        {
+          "enemy_id": "crawler",
+          "hp": 108.8,
+          "count": 10,
+          "speed": 0.903,
+          "spacing": 0.8,
+          "bounty": 0.1429,
+          "armor": 0.0661
+        },
+        {
+          "enemy_id": "sprinter",
+          "hp": 73.6,
+          "count": 7,
+          "speed": 1.4792,
+          "spacing": 0.56,
+          "bounty": 0.1429,
+          "armor": 0.0
+        },
+        {
+          "enemy_id": "rift_stalker",
+          "hp": 153.6,
+          "count": 3,
+          "speed": 1.2728,
+          "spacing": 2.0,
+          "bounty": 0.1429,
+          "armor": 0.0661
+        }
+      ],
+      "clear_bonus": 5.362
+    },
+    {
+      "wave": 3,
+      "title": "Aegis Phalanx",
+      "groups": [
+        {
+          "enemy_id": "crawler",
+          "hp": 166.6,
+          "count": 7,
+          "speed": 0.903,
+          "spacing": 0.72,
+          "bounty": 0.1429,
+          "armor": 0.0661
+        },
+        {
+          "enemy_id": "golem",
+          "hp": 526.75,
+          "count": 3,
+          "speed": 0.5848,
+          "spacing": 1.6,
+          "bounty": 0.1429,
+          "armor": 0.3315
+        },
+        {
+          "enemy_id": "aegis_weaver",
+          "hp": 428.75,
+          "count": 1,
+          "speed": 0.6708,
+          "spacing": 3.2,
+          "bounty": 0.1429,
+          "armor": 0.2208
+        },
+        {
+          "enemy_id": "sprinter",
+          "hp": 112.7,
+          "count": 6,
+          "speed": 1.4792,
+          "spacing": 0.52,
+          "bounty": 0.1429,
+          "armor": 0.0
+        },
+        {
+          "enemy_id": "golem",
+          "hp": 526.75,
+          "count": 1,
+          "speed": 0.5848,
+          "spacing": 1.5,
+          "bounty": 0.1429,
+          "armor": 0.3315
+        }
+      ],
+      "clear_bonus": 6.092
+    },
+    {
+      "wave": 4,
+      "title": "Faultline Siege",
+      "groups": [
+        {
+          "enemy_id": "sprinter",
+          "hp": 186.3,
+          "count": 11,
+          "speed": 1.4792,
+          "spacing": 0.44,
+          "bounty": 0.1429,
+          "armor": 0.0
+        },
+        {
+          "enemy_id": "aegis_weaver",
+          "hp": 708.75,
+          "count": 2,
+          "speed": 0.6708,
+          "spacing": 3.4,
+          "bounty": 0.1429,
+          "armor": 0.2208
+        },
+        {
+          "enemy_id": "golem",
+          "hp": 870.75,
+          "count": 5,
+          "speed": 0.5848,
+          "spacing": 1.38,
+          "bounty": 0.1429,
+          "armor": 0.3315
+        },
+        {
+          "enemy_id": "rift_stalker",
+          "hp": 388.8,
+          "count": 4,
+          "speed": 1.2728,
+          "spacing": 1.85,
+          "bounty": 0.1429,
+          "armor": 0.0661
+        },
+        {
+          "enemy_id": "crawler",
+          "hp": 275.4,
+          "count": 10,
+          "speed": 0.903,
+          "spacing": 0.52,
+          "bounty": 0.1429,
+          "armor": 0.0661
+        }
+      ],
+      "clear_bonus": 6.019
+    },
+    {
+      "wave": 5,
+      "title": "BOSS: Anchor Brute",
+      "groups": [
+        {
+          "enemy_id": "crawler",
+          "hp": 442.0,
+          "count": 8,
+          "speed": 0.903,
+          "spacing": 0.45,
+          "bounty": 0.1429,
+          "armor": 0.0661
+        },
+        {
+          "enemy_id": "aegis_weaver",
+          "hp": 1137.5,
+          "count": 2,
+          "speed": 0.6708,
+          "spacing": 2.9,
+          "bounty": 0.1429,
+          "armor": 0.2208
+        },
+        {
+          "enemy_id": "golem",
+          "hp": 1397.5,
+          "count": 5,
+          "speed": 0.5848,
+          "spacing": 1.18,
+          "bounty": 0.1429,
+          "armor": 0.3315
+        },
+        {
+          "enemy_id": "anchor_brute",
+          "hp": 6825.0,
+          "count": 1,
+          "speed": 0.43,
+          "spacing": 1.0,
+          "bounty": 0.1429,
+          "armor": 0.3153
+        },
+        {
+          "enemy_id": "rift_stalker",
+          "hp": 624.0,
+          "count": 7,
+          "speed": 1.2728,
+          "spacing": 1.18,
+          "bounty": 0.1429,
+          "armor": 0.0661
+        },
+        {
+          "enemy_id": "sprinter",
+          "hp": 299.0,
+          "count": 12,
+          "speed": 1.4792,
+          "spacing": 0.35,
+          "bounty": 0.1429,
+          "armor": 0.0
+        }
+      ],
+      "clear_bonus": 6.162
+    }
+  ]
+}

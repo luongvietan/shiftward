@@ -65,7 +65,7 @@ float frame_diamond_glitter(vec2 uv, vec2 t_vec, float aspect) {
 		float r = length(d);
 		float cross_star = exp(-abs(d.x) * 32.0) * exp(-abs(d.y) * 7.5)
 		                 + exp(-abs(d.y) * 32.0) * exp(-abs(d.x) * 7.5);
-		float core = smoothstep(0.14, 0.0, r);
+		float core = 1.0 - smoothstep(0.0, 0.14, r);
 		float twinkle = pow(max(0.0, 0.5 + 0.5 * sin(rnd * 37.0 + t_vec.x * 13.5 - t_vec.y * 10.5 + TIME * 2.1)), 6.0);
 		stars += step(0.76, rnd) * (core + cross_star * 0.85) * twinkle;
 	}
@@ -125,9 +125,14 @@ void fragment() {
 
 			// 3. Subtle directional rim catch along the outer chamfered metallic border
 			float edge_d = min(min(fuv.x, 1.0 - fuv.x), min(fuv.y, 1.0 - fuv.y));
-			float outer_bevel = smoothstep(0.022, 0.004, edge_d);
-			vec2 dir_edge = normalize((fuv - 0.5) + vec2(1e-4));
-			float edge_catch = clamp(dot(dir_edge, normalize(vec2(-tilt.x, -tilt.y) + vec2(0.35, -0.35))) * 0.5 + 0.5, 0.0, 1.0);
+			float outer_bevel = 1.0 - smoothstep(0.004, 0.022, edge_d);
+			vec2 edge_raw = fuv - 0.5;
+			float edge_len = length(edge_raw);
+			vec2 dir_edge = edge_len > 0.0001 ? (edge_raw / edge_len) : vec2(0.0, -1.0);
+			vec2 ldir_raw = vec2(-tilt.x, -tilt.y) + vec2(0.35, -0.35);
+			float ldir_len = length(ldir_raw);
+			vec2 ldir_n = ldir_len > 0.0001 ? (ldir_raw / ldir_len) : vec2(0.7071, -0.7071);
+			float edge_catch = clamp(dot(dir_edge, ldir_n) * 0.5 + 0.5, 0.0, 1.0);
 			vec3 bevel_glint = mix(vec3(1.0, 0.92, 0.70), rim_color, 0.35) * outer_bevel * edge_catch * tilt_wake * 0.26 * foil_strength;
 
 			vec3 final_col = col + gold_sheen + sparkle + bevel_glint;

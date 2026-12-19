@@ -71,6 +71,11 @@ var _using_holo_gbuffer: bool = false
 var _fallback_foil: ColorRect
 var _fallback_mat: ShaderMaterial
 var _hud_overlay: _CardOverlayDraw
+var _sb_shadow: StyleBoxFlat
+var _sb_border: StyleBoxFlat
+var _sb_dim: StyleBoxFlat
+var _last_hud_sig: String = ""
+var _last_shader_static_sig: String = ""
 
 
 class _CardOverlayDraw extends Control:
@@ -338,13 +343,13 @@ func _process(delta: float) -> void:
 				clampf((lp.x / maxf(1.0, size.x) - 0.5) * 2.0, -1.0, 1.0),
 				clampf((lp.y / maxf(1.0, size.y) - 0.5) * 2.0, -1.0, 1.0)
 			)
-			_hover_tilt = _hover_tilt.lerp(target_t, minf(1.0, delta * 14.0))
+			_hover_tilt = _hover_tilt.lerp(target_t, 1.0 - exp(-14.0 * delta))
 		elif showcase_mode:
 			# Smooth figure-8 showcase motion demonstrating live 3D POM + GGX specular!
 			var auto_t := Vector2(sin(_time * 1.35) * 0.68, cos(_time * 0.95) * 0.42)
-			_hover_tilt = _hover_tilt.lerp(auto_t, minf(1.0, delta * 6.0))
+			_hover_tilt = _hover_tilt.lerp(auto_t, 1.0 - exp(-6.0 * delta))
 		else:
-			_hover_tilt = _hover_tilt.lerp(Vector2.ZERO, minf(1.0, delta * 9.0))
+			_hover_tilt = _hover_tilt.lerp(Vector2.ZERO, 1.0 - exp(-9.0 * delta))
 	else:
 		# Subtle living holographic shimmer on cards in hand!
 		var idle_amp := 0.34 if finish_tier >= 3 else (0.22 if finish_tier >= 1 else 0.10)
@@ -352,7 +357,7 @@ func _process(delta: float) -> void:
 			sin(_time * 1.55 + float(card_uid) * 1.1) * idle_amp,
 			cos(_time * 1.15 + float(card_uid)) * idle_amp * 0.65
 		)
-		_hover_tilt = _hover_tilt.lerp(idle_t, minf(1.0, delta * 6.0))
+		_hover_tilt = _hover_tilt.lerp(idle_t, 1.0 - exp(-6.0 * delta))
 
 	if _art_view != null:
 		_art_view.visible = not show_card_back
@@ -364,35 +369,43 @@ func _process(delta: float) -> void:
 	if _using_holo_gbuffer and _holo_mat != null:
 		var tx := clampf(_hover_tilt.x + custom_light_offset.x, -1.25, 1.25)
 		var ty := clampf(_hover_tilt.y + custom_light_offset.y, -1.25, 1.25)
+		var tilt_v := Vector2(tx, ty)
+		var light_v := Vector2(0.42 + tx * 0.55, -0.45 - ty * 0.55)
+		# Synchronize 3D mouse-tilt across ALL 3 Layers (Base Holo + Gold Frame + Pop-Out Break-Frame)!
+		_holo_mat.set_shader_parameter("tilt", tilt_v)
+		_holo_mat.set_shader_parameter("light_pos_xy", light_v)
+		if _frame_mat != null:
+			_frame_mat.set_shader_parameter("tilt", tilt_v)
+		if _popout_mat != null:
+			_popout_mat.set_shader_parameter("tilt", tilt_v)
+			_popout_mat.set_shader_parameter("light_pos_xy", light_v)
+
 		var p_amt := 0.20 if (showcase_mode or is_hovered or is_selected) else 0.11
 		var f_str := 0.90 if (is_hovered or is_selected or showcase_mode) else 0.65
 		var d_amp := 0.064 if showcase_mode else 0.044
 		var c_scale := _calc_card_scale()
-		# Synchronize 3D mouse-tilt, POM & foil across ALL 3 Layers (Base Holo + Gold Frame + Pop-Out Break-Frame)!
-		_holo_mat.set_shader_parameter("tilt", Vector2(tx, ty))
-		_holo_mat.set_shader_parameter("light_pos_xy", Vector2(0.42 + tx * 0.55, -0.45 - ty * 0.55))
-		_holo_mat.set_shader_parameter("finish_tier", finish_tier)
-		_holo_mat.set_shader_parameter("foil_strength", f_str)
-		_holo_mat.set_shader_parameter("wave_pos", reveal_wave)
-		_holo_mat.set_shader_parameter("depth_amp", d_amp)
-		_holo_mat.set_shader_parameter("perspective_amt", p_amt)
-		_holo_mat.set_shader_parameter("card_scale", c_scale)
-		_holo_mat.set_shader_parameter("debug_mode", debug_mode)
-		if _frame_mat != null:
-			_frame_mat.set_shader_parameter("tilt", Vector2(tx, ty))
-			_frame_mat.set_shader_parameter("finish_tier", finish_tier)
-			_frame_mat.set_shader_parameter("foil_strength", f_str)
-			_frame_mat.set_shader_parameter("perspective_amt", p_amt)
-		if _popout_mat != null:
-			_popout_mat.set_shader_parameter("tilt", Vector2(tx, ty))
-			_popout_mat.set_shader_parameter("light_pos_xy", Vector2(0.42 + tx * 0.55, -0.45 - ty * 0.55))
-			_popout_mat.set_shader_parameter("finish_tier", finish_tier)
-			_popout_mat.set_shader_parameter("foil_strength", f_str)
-			_popout_mat.set_shader_parameter("wave_pos", reveal_wave)
-			_popout_mat.set_shader_parameter("depth_amp", d_amp)
-			_popout_mat.set_shader_parameter("perspective_amt", p_amt)
-			_popout_mat.set_shader_parameter("card_scale", c_scale)
-			_popout_mat.set_shader_parameter("debug_mode", debug_mode)
+		var static_sig := "%d|%.2f|%.3f|%.3f|%.3f|%.3f|%d" % [finish_tier, f_str, reveal_wave, d_amp, p_amt, c_scale, debug_mode]
+		if static_sig != _last_shader_static_sig:
+			_last_shader_static_sig = static_sig
+			_holo_mat.set_shader_parameter("finish_tier", finish_tier)
+			_holo_mat.set_shader_parameter("foil_strength", f_str)
+			_holo_mat.set_shader_parameter("wave_pos", reveal_wave)
+			_holo_mat.set_shader_parameter("depth_amp", d_amp)
+			_holo_mat.set_shader_parameter("perspective_amt", p_amt)
+			_holo_mat.set_shader_parameter("card_scale", c_scale)
+			_holo_mat.set_shader_parameter("debug_mode", debug_mode)
+			if _frame_mat != null:
+				_frame_mat.set_shader_parameter("finish_tier", finish_tier)
+				_frame_mat.set_shader_parameter("foil_strength", f_str)
+				_frame_mat.set_shader_parameter("perspective_amt", p_amt)
+			if _popout_mat != null:
+				_popout_mat.set_shader_parameter("finish_tier", finish_tier)
+				_popout_mat.set_shader_parameter("foil_strength", f_str)
+				_popout_mat.set_shader_parameter("wave_pos", reveal_wave)
+				_popout_mat.set_shader_parameter("depth_amp", d_amp)
+				_popout_mat.set_shader_parameter("perspective_amt", p_amt)
+				_popout_mat.set_shader_parameter("card_scale", c_scale)
+				_popout_mat.set_shader_parameter("debug_mode", debug_mode)
 	elif _fallback_mat != null:
 		_fallback_mat.set_shader_parameter("tilt_x", _hover_tilt.x)
 		_fallback_mat.set_shader_parameter("tilt_y", _hover_tilt.y)
@@ -400,7 +413,14 @@ func _process(delta: float) -> void:
 		_fallback_mat.set_shader_parameter("shift_mode", shift_morph)
 
 	if _hud_overlay != null:
-		_hud_overlay.queue_redraw()
+		var hud_sig := "%s|%d|%d|%d|%d|%d|%d|%s|%s|%.2f|%.0f" % [
+			card_id, int(show_card_back), int(is_hovered), int(is_selected),
+			int(playable_build), int(playable_shift), awaken_lv,
+			seal_id, battle_mark, shift_morph, size.x
+		]
+		if tutorial_pulse or hud_sig != _last_hud_sig:
+			_last_hud_sig = hud_sig
+			_hud_overlay.queue_redraw()
 
 
 func _on_mouse_enter() -> void:
@@ -434,38 +454,40 @@ func _gui_input(event: InputEvent) -> void:
 
 func _draw() -> void:
 	if _using_holo_gbuffer and not show_card_back:
-		# Soft rounded physical card drop shadow behind sculpted collector slab
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.01, 0.01, 0.03, 0.62)
+		# Soft rounded physical card drop shadow behind sculpted collector slab (cached StyleBoxFlat)
+		if _sb_shadow == null:
+			_sb_shadow = StyleBoxFlat.new()
+			_sb_shadow.bg_color = Color(0.01, 0.01, 0.03, 0.62)
+			_sb_shadow.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
+			_sb_shadow.shadow_offset = Vector2(2, 5)
 		var cr := int(round(size.x * 0.052))
-		sb.corner_radius_top_left = cr
-		sb.corner_radius_top_right = cr
-		sb.corner_radius_bottom_left = cr
-		sb.corner_radius_bottom_right = cr
-		sb.shadow_size = int(round(maxf(4.0, size.x * 0.045)))
-		sb.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
-		sb.shadow_offset = Vector2(2, 5)
-		draw_style_box(sb, Rect2(Vector2.ZERO, size))
+		_sb_shadow.corner_radius_top_left = cr
+		_sb_shadow.corner_radius_top_right = cr
+		_sb_shadow.corner_radius_bottom_left = cr
+		_sb_shadow.corner_radius_bottom_right = cr
+		_sb_shadow.shadow_size = int(round(maxf(4.0, size.x * 0.045)))
+		draw_style_box(_sb_shadow, Rect2(Vector2.ZERO, size))
 	else:
 		draw_rect(Rect2(Vector2(4, 6), size), Color(0.01, 0.02, 0.04, 0.72))
 		draw_rect(Rect2(Vector2.ZERO, size), COL_BG)
 
 
 func _draw_rounded_border(c: CanvasItem, rect: Rect2, col: Color, width: float, radius: float) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.0, 0.0, 0.0, 0.0)
-	sb.border_color = col
+	if _sb_border == null:
+		_sb_border = StyleBoxFlat.new()
+		_sb_border.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	_sb_border.border_color = col
 	var bw := maxi(1, int(round(width)))
-	sb.border_width_left = bw
-	sb.border_width_right = bw
-	sb.border_width_top = bw
-	sb.border_width_bottom = bw
+	_sb_border.border_width_left = bw
+	_sb_border.border_width_right = bw
+	_sb_border.border_width_top = bw
+	_sb_border.border_width_bottom = bw
 	var cr := maxi(2, int(round(radius)))
-	sb.corner_radius_top_left = cr
-	sb.corner_radius_top_right = cr
-	sb.corner_radius_bottom_left = cr
-	sb.corner_radius_bottom_right = cr
-	c.draw_style_box(sb, rect)
+	_sb_border.corner_radius_top_left = cr
+	_sb_border.corner_radius_top_right = cr
+	_sb_border.corner_radius_bottom_left = cr
+	_sb_border.corner_radius_bottom_right = cr
+	c.draw_style_box(_sb_border, rect)
 
 
 func _draw_card_frame_and_hud(c: CanvasItem) -> void:
@@ -543,7 +565,7 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 
 		# 4. Awaken Level Chip (ONLY when merged to Lv2 or Lv3 SSR; stacks cleanly above Seal chip!)
 		if awaken_lv >= 2:
-			var lv_txt := "★ Lv%d" % awaken_lv
+			var lv_txt := "* Lv%d" % awaken_lv
 			var lv_col := COL_GOLD_24K if awaken_lv >= 3 else Color("#E0AAFF")
 			var f_lv := maxi(8, int(round(8.0 * sc)))
 			var lv_sz := _font_bold.get_string_size(lv_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_lv)
@@ -560,12 +582,12 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 		if battle_mark != "":
 			var bm_disp := String(loc_c.format_battle_mark(battle_mark)) if loc_c != null else battle_mark
 			var f_bm := maxi(7, int(round(7.4 * sc)))
-			var bmsz := _font_bold.get_string_size("★ " + bm_disp, HORIZONTAL_ALIGNMENT_CENTER, -1, f_bm)
+			var bmsz := _font_bold.get_string_size("* " + bm_disp, HORIZONTAL_ALIGNMENT_CENTER, -1, f_bm)
 			var bw_box := minf(s.x - 20.0 * sc, bmsz.x + 12.0 * sc)
 			var bp := Vector2((s.x - bw_box) * 0.5, s.y * 0.656)
 			c.draw_rect(Rect2(bp, Vector2(bw_box, 13.5 * sc)), Color(0.10, 0.08, 0.02, 0.92))
 			c.draw_rect(Rect2(bp, Vector2(bw_box, 13.5 * sc)), COL_GOLD_24K, false, 1.0)
-			c.draw_string(_font_bold, Vector2((s.x - bmsz.x) * 0.5, bp.y + 10.2 * sc), "★ " + bm_disp, HORIZONTAL_ALIGNMENT_LEFT, -1, f_bm, COL_GOLD_24K)
+			c.draw_string(_font_bold, Vector2((s.x - bmsz.x) * 0.5, bp.y + 10.2 * sc), "* " + bm_disp, HORIZONTAL_ALIGNMENT_LEFT, -1, f_bm, COL_GOLD_24K)
 		elif bonus_a > 0 or bonus_d > 0:
 			var b_txt := String(loc_c.tf("card_buff_pill_fmt", [bonus_a, bonus_d])) if loc_c != null else ("+%d ATK / +%d DEF" % [bonus_a, bonus_d])
 			var f_bu := maxi(7, int(round(6.8 * sc)))
@@ -580,7 +602,7 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 			var loc_n := _get_autoload("Loc")
 			var sv := String(card_def.get("shift_vector", "ROW_SLIDE"))
 			var sv_lbl := (String(loc_n.t("vec_pivot")) if sv == "PIVOT_2X2" else (String(loc_n.t("vec_any")) if sv == "ANY" else String(loc_n.t("vec_row")))) if loc_n != null else sv
-			var sh_txt := "⇄ %s: %s" % [String(loc_n.t("mode_shift")) if loc_n != null else "SHIFT", sv_lbl]
+			var sh_txt := "<> %s: %s" % [String(loc_n.t("mode_shift")) if loc_n != null else "SHIFT", sv_lbl]
 			var f_sh := maxi(9, int(round(9.5 * sc)))
 			var shsz := _font_bold.get_string_size(sh_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, f_sh)
 			var bar_r := Rect2(Vector2(6.0 * sc, s.y * 0.45), Vector2(s.x - 12.0 * sc, 20.0 * sc))
@@ -588,16 +610,17 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 			c.draw_rect(bar_r, COL_TEAL, false, 1.5)
 			c.draw_string(_font_bold, Vector2((s.x - shsz.x) * 0.5, bar_r.position.y + 13.8 * sc), sh_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_sh, COL_TEAL)
 
-		# 7. Dim overlay ONLY when unplayable in hand
+		# 7. Dim overlay ONLY when unplayable in hand (cached StyleBoxFlat)
 		if not showcase_mode and not playable_build and not playable_shift:
-			var dim_sb := StyleBoxFlat.new()
-			dim_sb.bg_color = Color(0.03, 0.04, 0.07, 0.52)
+			if _sb_dim == null:
+				_sb_dim = StyleBoxFlat.new()
+				_sb_dim.bg_color = Color(0.03, 0.04, 0.07, 0.52)
 			var cr := int(round(corner_px))
-			dim_sb.corner_radius_top_left = cr
-			dim_sb.corner_radius_top_right = cr
-			dim_sb.corner_radius_bottom_left = cr
-			dim_sb.corner_radius_bottom_right = cr
-			c.draw_style_box(dim_sb, Rect2(Vector2.ZERO, s))
+			_sb_dim.corner_radius_top_left = cr
+			_sb_dim.corner_radius_top_right = cr
+			_sb_dim.corner_radius_bottom_left = cr
+			_sb_dim.corner_radius_bottom_right = cr
+			c.draw_style_box(_sb_dim, Rect2(Vector2.ZERO, s))
 		return
 
 	# ==========================================================================

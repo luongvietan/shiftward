@@ -210,8 +210,8 @@ const STRINGS: Dictionary = {
 	},
 	"career_haz_none": { "EN": "—", "VI": "—" },
 	"milestone_unlocked_toast": {
-		"EN": "★ MILESTONE UNLOCKED: %s",
-		"VI": "★ THÀNH TỰU MỚI: %s",
+		"EN": "* MILESTONE UNLOCKED: %s",
+		"VI": "* THÀNH TỰU MỚI: %s",
 	},
 	"milestone_state_unlocked": { "EN": "UNLOCKED", "VI": "ĐÃ MỞ" },
 	"milestone_state_locked": { "EN": "LOCKED", "VI": "CHƯA MỞ" },
@@ -258,7 +258,7 @@ const STRINGS: Dictionary = {
 	"insp_shift_lbl": { "EN": "SHIFT:", "VI": "TRƯỢT:" },
 	"insp_ult_lbl": { "EN": "OVERCLOCK ULTIMATE (%s):", "VI": "TUYỆT KỸ QUÁ TẢI (%s):" },
 	"insp_conduit_lbl": { "EN": "CONDUIT:", "VI": "LIÊN KẾT:" },
-	"insp_heirloom_lbl": { "EN": "★ 24K HEIRLOOM:", "VI": "★ DI SẢN 24K:" },
+	"insp_heirloom_lbl": { "EN": "* 24K HEIRLOOM:", "VI": "* DI SẢN 24K:" },
 	"insp_cost_fmt": { "EN": "Cost %dE", "VI": "Phí %d NL" },
 	"insp_stats_fmt": { "EN": "• [b]ATK:[/b] %d   |   [b]DEF:[/b] %d   |   [b]BLOCK:[/b] %d   |   [b]RANGE:[/b] %.2f", "VI": "• [b]CÔNG:[/b] %d   |   [b]THỦ:[/b] %d   |   [b]CHẶN:[/b] %d   |   [b]TẦM:[/b] %.2f" },
 	"insp_default_hdr": {

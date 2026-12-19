@@ -28,6 +28,16 @@ var quad_w: float = 48.0
 var quad_h: float = 80.0
 var anchor_local: Vector2 = Vector2(24.0, 64.0)
 var _mat: ShaderMaterial
+var _has_state_cache: bool = false
+var _c_yaw: float = 0.0
+var _c_z_stretch: float = 1.0
+var _c_wind: Vector2 = Vector2.ZERO
+var _c_cloud: float = 0.0
+var _c_fire: float = 0.0
+var _c_oc: float = 0.0
+var _c_freeze: float = 0.0
+var _c_flash: float = 0.0
+var _c_wpos: Vector2 = Vector2.ZERO
 
 
 static func _ensure_manifest() -> void:
@@ -108,6 +118,7 @@ func setup_model(mname: String) -> void:
 	_mat.set_shader_parameter("quad_size", Vector2(quad_w, quad_h))
 	_mat.set_shader_parameter("base_anchor", anchor_local)
 	_mat.set_shader_parameter("iso_squash", 0.56)
+	_has_state_cache = false
 	queue_redraw()
 
 
@@ -146,12 +157,31 @@ func update_state(
 	scale = squash_scale
 	z_index = phys_depth_z
 	if _mat != null:
-		_mat.set_shader_parameter("yaw", yaw_rad)
-		_mat.set_shader_parameter("z_stretch", z_stretch_val)
-		_mat.set_shader_parameter("wind_bend", wind_bend_vec)
-		_mat.set_shader_parameter("cloud_dim", cloud_dim_val)
-		_mat.set_shader_parameter("firelight_m", firelight_m_val)
-		_mat.set_shader_parameter("overclock_glow", overclock_val)
-		_mat.set_shader_parameter("freeze_tint", freeze_val)
-		_mat.set_shader_parameter("hit_flash", hit_flash_val)
-		_mat.set_shader_parameter("world_pos_px", screen_anchor)
+		if not _has_state_cache or not is_equal_approx(_c_yaw, yaw_rad):
+			_c_yaw = yaw_rad
+			_mat.set_shader_parameter("yaw", yaw_rad)
+		if not _has_state_cache or not is_equal_approx(_c_z_stretch, z_stretch_val):
+			_c_z_stretch = z_stretch_val
+			_mat.set_shader_parameter("z_stretch", z_stretch_val)
+		if not _has_state_cache or not _c_wind.is_equal_approx(wind_bend_vec):
+			_c_wind = wind_bend_vec
+			_mat.set_shader_parameter("wind_bend", wind_bend_vec)
+		if not _has_state_cache or not is_equal_approx(_c_cloud, cloud_dim_val):
+			_c_cloud = cloud_dim_val
+			_mat.set_shader_parameter("cloud_dim", cloud_dim_val)
+		if not _has_state_cache or not is_equal_approx(_c_fire, firelight_m_val):
+			_c_fire = firelight_m_val
+			_mat.set_shader_parameter("firelight_m", firelight_m_val)
+		if not _has_state_cache or not is_equal_approx(_c_oc, overclock_val):
+			_c_oc = overclock_val
+			_mat.set_shader_parameter("overclock_glow", overclock_val)
+		if not _has_state_cache or not is_equal_approx(_c_freeze, freeze_val):
+			_c_freeze = freeze_val
+			_mat.set_shader_parameter("freeze_tint", freeze_val)
+		if not _has_state_cache or not is_equal_approx(_c_flash, hit_flash_val):
+			_c_flash = hit_flash_val
+			_mat.set_shader_parameter("hit_flash", hit_flash_val)
+		if not _has_state_cache or not _c_wpos.is_equal_approx(screen_anchor):
+			_c_wpos = screen_anchor
+			_mat.set_shader_parameter("world_pos_px", screen_anchor)
+		_has_state_cache = true

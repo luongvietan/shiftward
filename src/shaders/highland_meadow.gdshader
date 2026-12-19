@@ -94,7 +94,7 @@ vec3 eval_wind_eye(vec2 px, vec4 eye, float t) {
 	vec2 dir = dist > 0.01 ? (iso_d / dist) : vec2(1.0, 0.0);
 	// Counter-rotating tangential + radial gust
 	vec2 swirl = vec2(-dir.y, dir.x) * 0.42 + dir * 0.88;
-	float inner_depress = smoothstep(r * 0.92, r * 0.20, dist) * eye.w;
+	float inner_depress = (1.0 - smoothstep(r * 0.20, r * 0.92, dist)) * eye.w;
 	float w_u = (dist - r * 0.82) / max(3.5, r * 0.22);
 	float ring_band = exp(-(w_u * w_u)) * eye.w;
 	float ripple = sin(dist * 0.72 - t * 14.0) * 0.5 + 0.5;

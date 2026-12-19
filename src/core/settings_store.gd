@@ -4,11 +4,14 @@ extends RefCounted
 ## Zero SceneTree/Node dependencies; safe in headless unit tests and WebGL2.
 
 const DEFAULT_PATH: String = "user://shiftward_settings.json"
-const SCHEMA_VERSION: int = 1
+const SCHEMA_VERSION: int = 2
 const DEFAULT_SHAKE_STRENGTH: float = 0.80
 const VALID_LANGS: Array[String] = ["VI", "EN"]
 
 var storage_path: String = DEFAULT_PATH
+var last_load_error: String = ""
+var last_load_source: String = ""
+var save_locked_future_version: bool = false
 
 var shake_strength: float = DEFAULT_SHAKE_STRENGTH:
 	set(value):
@@ -101,33 +104,53 @@ func apply_dict(raw: Dictionary) -> void:
 			lang = candidate
 
 
+static func migrate_settings_dict(raw: Dictionary) -> Dictionary:
+	if raw.is_empty():
+		return {}
+	var v := int(raw.get("version", 1))
+	if v < 1 or v > SCHEMA_VERSION:
+		return {}
+	var d := raw.duplicate(true)
+	while v < SCHEMA_VERSION:
+		if v == 1:
+			if not d.has("reduce_camera_motion"):
+				d["reduce_camera_motion"] = false
+			if not d.has("shake_strength"):
+				d["shake_strength"] = DEFAULT_SHAKE_STRENGTH if bool(d.get("shake_enabled", true)) else 0.0
+		v += 1
+		d["version"] = v
+	d["version"] = SCHEMA_VERSION
+	return d
+
+
 func load_from_disk() -> bool:
-	if storage_path.strip_edges() == "" or not FileAccess.file_exists(storage_path):
+	last_load_error = ""
+	last_load_source = ""
+	save_locked_future_version = false
+	if storage_path.strip_edges() == "":
+		last_load_error = "INVALID_PATH"
 		return false
-	var file := FileAccess.open(storage_path, FileAccess.READ)
-	if file == null:
+	var res := BinderStore.load_json_safe(storage_path, SCHEMA_VERSION)
+	if not bool(res["ok"]):
+		last_load_error = String(res["error"])
+		last_load_source = String(res["source"])
+		if last_load_error == "FUTURE_VERSION":
+			save_locked_future_version = true
 		return false
-	var raw_text := file.get_as_text()
-	file.close()
-	if raw_text.strip_edges() == "":
-		return false
-	var parser := JSON.new()
-	if parser.parse(raw_text) != OK or typeof(parser.data) != TYPE_DICTIONARY:
+	last_load_source = String(res["source"])
+	var migrated := migrate_settings_dict(res["data"] as Dictionary)
+	if migrated.is_empty():
+		last_load_error = "MIGRATION_FAILED"
 		return false
 	reset_defaults()
-	apply_dict(parser.data as Dictionary)
+	apply_dict(migrated)
 	return true
 
 
 func save_to_disk() -> bool:
-	if storage_path.strip_edges() == "":
+	if storage_path.strip_edges() == "" or save_locked_future_version:
 		return false
-	var file := FileAccess.open(storage_path, FileAccess.WRITE)
-	if file == null:
-		return false
-	var ok := file.store_string(JSON.stringify(to_dict(), "\t"))
-	file.close()
-	return ok
+	return BinderStore.save_json_atomic(storage_path, to_dict(), "\t", SCHEMA_VERSION) == OK
 
 
 func _sanitize_unit_float(raw_value: Variant, fallback: float) -> float:

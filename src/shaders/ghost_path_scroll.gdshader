@@ -10,7 +10,7 @@ void fragment() {
 	float v = abs(UV.y - 0.5) * 2.0; // 0 at center, 1 at edge
 	float phase = fract(UV.x * chevron_density - TIME * scroll_speed - v * 0.38);
 	float chevron = smoothstep(0.12, 0.25, phase) * (1.0 - smoothstep(0.52, 0.68, phase));
-	float ribbon_alpha = smoothstep(1.0, 0.25, v);
+	float ribbon_alpha = 1.0 - smoothstep(0.25, 1.0, v);
 	vec3 col = mix(path_color.rgb, vec3(0.95, 0.24, 0.29), is_danger);
 	float pulse = 0.85 + 0.15 * sin(TIME * 6.0);
 	float alpha = (0.20 + chevron * 0.80) * ribbon_alpha * path_color.a * COLOR.a * pulse;

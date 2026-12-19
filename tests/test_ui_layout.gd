@@ -20,8 +20,38 @@ const FORBIDDEN_STRINGS: Array[String] = [
 const SPELL_IDS: Array[String] = ["C05", "C06", "C07", "C08", "C09", "C10"]
 
 
+func _check_string_glyphs(txt: String, ctx: String, f_reg: Font, f_bold: Font, hits: Array[String]) -> void:
+	if txt == "":
+		return
+	var stripped := txt
+	# Strip BBCode tags like [color=#FF9E2C], [b], [/b], etc.
+	var re := RegEx.new()
+	re.compile("\\[/?[a-zA-Z0-9_=#,. -]+\\]")
+	stripped = re.sub(stripped, "", true)
+	for i in range(stripped.length()):
+		var cp := stripped.unicode_at(i)
+		if cp < 32 or cp == 127:
+			continue
+		if not f_reg.has_char(cp) or not f_bold.has_char(cp):
+			hits.append("%s missing BeVietnamPro glyph U+%04X ('%s') in '%s'" % [ctx, cp, stripped.substr(i, 1), stripped.left(80)])
+			return
+
+
+func _scan_variant_glyphs(val: Variant, ctx: String, f_reg: Font, f_bold: Font, hits: Array[String]) -> void:
+	if val is String:
+		_check_string_glyphs(val as String, ctx, f_reg, f_bold, hits)
+	elif val is Dictionary:
+		for k in (val as Dictionary).keys():
+			_scan_variant_glyphs((val as Dictionary)[k], "%s.%s" % [ctx, str(k)], f_reg, f_bold, hits)
+	elif val is Array:
+		for idx in range((val as Array).size()):
+			_scan_variant_glyphs((val as Array)[idx], "%s[%d]" % [ctx, idx], f_reg, f_bold, hits)
+
+
 func _scan_forbidden_strings(root_node: Node, ctx: String) -> Array[String]:
 	var hits: Array[String] = []
+	var f_reg := ShiftwardTheme.get_font_regular()
+	var f_bold := ShiftwardTheme.get_font_bold()
 	for node in root_node.find_children("*", "Control", true, false):
 		var c := node as Control
 		if c == null or not c.is_visible_in_tree():
@@ -38,6 +68,8 @@ func _scan_forbidden_strings(root_node: Node, ctx: String) -> Array[String]:
 		for bad in FORBIDDEN_STRINGS:
 			if txt.findn(bad) != -1:
 				hits.append("%s node=%s contains forbidden '%s' in '%s'" % [ctx, root_node.get_path_to(c), bad, txt])
+		if f_reg != null and f_bold != null:
+			_check_string_glyphs(txt, "%s node=%s" % [ctx, root_node.get_path_to(c)], f_reg, f_bold, hits)
 	return hits
 
 
@@ -683,10 +715,11 @@ func _initialize() -> void:
 								failed += 1
 								push_error("[FAIL] SFX_Combo mix offset/send mismatch at %s!" % str(sz))
 						print("  [PASS] %s Pause Settings (SFX_Bus Mix/Firelight/Shake/ReduceFlash + 12-Node FocusTrap) OK!" % str(sz))
-						# Verify KEY_V does NOT toggle X-Ray while Pause Modal is open!
+						# Verify toggle_xray (KEY_V) does NOT toggle X-Ray while Pause Modal is open!
 						var xray_before: bool = ui.board_diorama.xray_slices_enabled
 						var ev_v := InputEventKey.new()
 						ev_v.keycode = KEY_V
+						ev_v.physical_keycode = KEY_V
 						ev_v.pressed = true
 						ui._input(ev_v)
 						await process_frame
@@ -707,6 +740,26 @@ func _initialize() -> void:
 
 		vp.queue_free()
 		await process_frame
+
+	# 5. Strict Zero-Missing-Glyph Check across ALL Loc.STRINGS (VI & EN) and ALL data/*.json!
+	var f_reg_all := ShiftwardTheme.get_font_regular()
+	var f_bold_all := ShiftwardTheme.get_font_bold()
+	var glyph_hits: Array[String] = []
+	if f_reg_all == null or f_bold_all == null:
+		failed += 1
+		push_error("[FAIL] BeVietnamPro fonts failed to load for glyph audit!")
+	else:
+		if loc_node != null:
+			_scan_variant_glyphs(loc_node.STRINGS, "Loc.STRINGS", f_reg_all, f_bold_all, glyph_hits)
+		var dr_node: Node = root.get_node_or_null("DataRegistry")
+		if dr_node != null:
+			_scan_variant_glyphs(dr_node.get_bundle(), "DataRegistry", f_reg_all, f_bold_all, glyph_hits)
+		if glyph_hits.is_empty():
+			print("  [PASS] Strict Zero-Missing-Glyph Audit (BeVietnamPro Regular & Bold vs Loc.STRINGS + data/*.json + live UI): 0 missing glyphs!")
+		else:
+			for gh in glyph_hits:
+				failed += 1
+				push_error("[FAIL] " + gh)
 
 	print("=== UI LAYOUT & FOCUS AUDIT: %s (%d failures) ===" % ["PASS" if failed == 0 else "FAIL", failed])
 	quit(0 if failed == 0 else 1)
