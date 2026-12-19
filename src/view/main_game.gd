@@ -243,22 +243,18 @@ class _ScreenTacticalOverlay extends Node2D:
 			return
 
 		var loc_p := get_node_or_null("/root/Loc") if is_inside_tree() else null
-		var boss_r: Rect2 = owner_ctrl.get_boss_bar_rect()
-		var toast_r: Rect2 = owner_ctrl.get_milestone_toast_rect()
-		var top_safe_y := 66.0
-		if toast_r.has_area():
-			top_safe_y = maxf(top_safe_y, toast_r.end.y + 18.0)
-		elif boss_r.has_area():
-			top_safe_y = maxf(top_safe_y, boss_r.end.y + 20.0)
+		var banner_pos: Dictionary = owner_ctrl.get_top_banner_positions()
+		var slam_y: float = float(banner_pos["slam_y"])
+		var banner_y: float = float(banner_pos["banner_y"])
 
 		# 3. Boss Row Slam Warning Pill (strictly below Channel A Boss bar & Channel B Toast)
 		for e in sim_ref.enemies:
 			if bool(e["alive"]) and bool(e["is_boss"]) and float(e["slam_telegraph"]) > 0.0:
 				var slam_txt := String(loc_p.tf("boss_slam_pill", [int(e["slam_target_row"]), float(e["slam_telegraph"])])) if loc_p != null else ("ANCHOR BRUTE SLAMMING ROW %d (%.1fs)!" % [int(e["slam_target_row"]), float(e["slam_telegraph"])])
-				_draw_pill(Vector2(cx, maxf(102.0, top_safe_y)), slam_txt, COL_DANGER, Color.WHITE, 13, COL_OC_GOLD)
+				_draw_pill(Vector2(cx, slam_y), slam_txt, COL_DANGER, Color.WHITE, 13, COL_OC_GOLD)
+				break
 
-		# 4. Shift & Build Preview Callout Pills
-		var banner_y := top_safe_y
+		# 4. Shift & Build Preview Callout Pills (staggered below Slam warning pill when active)
 		if dio.active_card_is_shift_mode and not dio.shift_preview.is_empty():
 			var valid := bool(dio.shift_preview.get("valid", false))
 			if valid:
@@ -1339,6 +1335,25 @@ func get_milestone_toast_rect() -> Rect2:
 	return Rect2()
 
 
+func get_top_banner_positions() -> Dictionary:
+	var boss_r := get_boss_bar_rect()
+	var toast_r := get_milestone_toast_rect()
+	var top_safe_y := 66.0
+	if toast_r.has_area():
+		top_safe_y = maxf(top_safe_y, toast_r.end.y + 18.0)
+	elif boss_r.has_area():
+		top_safe_y = maxf(top_safe_y, boss_r.end.y + 20.0)
+	var slam_active := false
+	if sim != null:
+		for e in sim.enemies:
+			if bool(e["alive"]) and bool(e["is_boss"]) and float(e["slam_telegraph"]) > 0.0:
+				slam_active = true
+				break
+	var slam_y := maxf(102.0, top_safe_y)
+	var banner_y := (slam_y + 34.0) if slam_active else top_safe_y
+	return { "top_safe_y": top_safe_y, "slam_active": slam_active, "slam_y": slam_y, "banner_y": banner_y }
+
+
 func get_spawn_plaque_center() -> Vector2:
 	if board_diorama == null:
 		return Vector2(504.0, 172.0)
@@ -1626,7 +1641,7 @@ func _sync_milestone_toast(real_dt: float) -> void:
 			if not _toast_queue.is_empty():
 				_sync_milestone_toast(0.0)
 			return
-		var fade_in := clampf(_toast_age / 0.16, 0.0, 1.0) if real_dt > 0.0 else 1.0
+		var fade_in := clampf(_toast_age / 0.16, 0.0, 1.0)
 		var fade_out := clampf((dur - _toast_age) / 0.30, 0.0, 1.0)
 		_milestone_toast_panel.visible = true
 		_milestone_toast_panel.modulate.a = minf(fade_in, fade_out)

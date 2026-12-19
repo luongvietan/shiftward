@@ -1280,6 +1280,31 @@ func _initialize() -> void:
 			else:
 				print("  [PASS] Pass 2 X-Ray ×3.5 Overclock badge layout (%d clustered badge(s), 0 overlaps) OK!" % oc_layout.size())
 
+			# Pass 2 Fix Round 1: Simultaneous Boss Slam warning pill + Shift preview pill maintain >= 28px vertical separation!
+			var boss_slam_ok := false
+			var slam_pos_info: Dictionary = {}
+			for e_chk in ui.sim.enemies:
+				if bool(e_chk["alive"]) and bool(e_chk["is_boss"]):
+					e_chk["slam_telegraph"] = 1.6
+					e_chk["slam_target_row"] = 4
+					break
+			ui._refresh_all_hud()
+			await process_frame
+			slam_pos_info = ui.get_top_banner_positions()
+			var slam_y_v: float = float(slam_pos_info.get("slam_y", 0.0))
+			var ban_y_v: float = float(slam_pos_info.get("banner_y", 0.0))
+			var boss_r_slam: Rect2 = ui.get_boss_bar_rect()
+			boss_slam_ok = (
+				bool(slam_pos_info.get("slam_active", false))
+				and slam_y_v >= boss_r_slam.end.y + 18.0
+				and (ban_y_v - slam_y_v) >= 28.0
+			)
+			if not boss_slam_ok:
+				failed += 1
+				push_error("[FAIL] Boss Slam warning pill + Shift preview pill overlap/crowding: %s boss=%s" % [str(slam_pos_info), str(boss_r_slam)])
+			else:
+				print("  [PASS] Pass 2 Fix 1 Boss Slam + Shift preview separation OK (slam_y=%.1f, banner_y=%.1f, sep=%.1fpx >= 28px)" % [slam_y_v, ban_y_v, ban_y_v - slam_y_v])
+
 			# Clean test boss & restore run cleanly before cleanup
 			ui._start_fresh_run(ui._run_seed + 1, false)
 			await process_frame

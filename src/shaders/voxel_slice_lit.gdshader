@@ -165,7 +165,7 @@ void fragment() {
 		// Readable rim/tinted hit-flash: cap intensity <= 0.58 and modulate interior mix by lit
 		// luminance so underlying 3D normal shading & enemy silhouettes stay crisp (zero white blob).
 		float f_cap = clamp(hit_flash, 0.0, 0.58);
-		float rim_f = pow(max(0.0, 1.0 - ndotv), 1.65);
+		float rim_f = pow(max(0.0001, 1.0 - ndotv), 1.65);
 		float luma = dot(final_col, vec3(0.299, 0.587, 0.114));
 		vec3 shaded_tint = hit_flash_color * mix(0.55, 1.10, clamp(luma * 1.15, 0.0, 1.0));
 		final_col = mix(final_col, shaded_tint, f_cap * 0.52);

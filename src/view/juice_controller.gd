@@ -53,7 +53,6 @@ const POPUP_MIN_SEP_X: float = 38.0
 const POPUP_MIN_SEP_Y: float = 22.0
 const PLAYFIELD_MIN_Y: float = 92.0
 const PLAYFIELD_DOCK_RESERVE_H: float = 180.0
-const POPUP_FAN_MAX_ATTEMPTS: int = 24
 const CALLOUT_MIN_X: float = 260.0
 const CALLOUT_MAX_X: float = 1020.0
 const CALLOUT_MIN_Y: float = 116.0
