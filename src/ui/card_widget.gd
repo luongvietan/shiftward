@@ -563,6 +563,21 @@ func _draw_star4(c: CanvasItem, ctr: Vector2, r_out: float, r_in: float, col: Co
 	c.draw_colored_polygon(pts, col)
 
 
+static func should_show_micro_plaque(cid_str: String, loc_lang_str: String, card_width: float, dbg_mode: int = 0) -> bool:
+	if card_width >= 220.0 or dbg_mode == 2:
+		return false
+	return (not cid_str.begins_with("L")) or loc_lang_str == "VI"
+
+
+static func get_vi_spell_nameplate_rect(card_size: Vector2) -> Rect2:
+	# Measured interior of C05..C10 sculpted header bar: clears hex mana gem (x<=0.298),
+	# covers baked EN title (0.325..0.734) & EN SPELL/RUNE tag (0.760..0.893), clears gold bevel (0.896).
+	return Rect2(
+		Vector2(card_size.x * 0.306, card_size.y * 0.084),
+		Vector2(card_size.x * 0.584, card_size.y * 0.064)
+	)
+
+
 func _fit_font_size(font: Font, text: String, max_w: float, base_sz: int, min_sz: int = 6) -> int:
 	var fs := maxi(min_sz, base_sz)
 	while fs > min_sz and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > max_w:
@@ -634,11 +649,32 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 		var loc_lang := String(loc_c.lang) if loc_c != null else "EN"
 		var is_legend_card := card_id.begins_with("L")
 
-		# 3. Obsidian-Gold Hand-Readability Micro-Plaque (strictly inside lower stat box y=0.728..0.892)
+		# 3a. VI Spell/Rune Top Nameplate Scrim (replaces tiny baked EN header at hand/grid scale < 220px!)
+		var show_vi_spell_top := (not is_legend_card) and loc_lang == "VI" and s.x < 220.0 and debug_mode != 2
+		if show_vi_spell_top:
+			var np_rect := get_vi_spell_nameplate_rect(s)
+			if _sb_plaque == null:
+				_sb_plaque = StyleBoxFlat.new()
+				_sb_plaque.bg_color = Color(0.05, 0.07, 0.11, 0.96)
+				_sb_plaque.border_color = Color("#9E7834")
+				_sb_plaque.set_border_width_all(1)
+			var cr_np := int(round(maxf(1.0, 2.0 * sc)))
+			_sb_plaque.corner_radius_top_left = cr_np
+			_sb_plaque.corner_radius_top_right = cr_np
+			_sb_plaque.corner_radius_bottom_left = cr_np
+			_sb_plaque.corner_radius_bottom_right = cr_np
+			c.draw_style_box(_sb_plaque, np_rect)
+			var np_title := (String(loc_c.card_name(card_def)) if loc_c != null else String(card_def.get("name", card_id))).to_upper()
+			var np_fs := _fit_font_size(_font_bold, np_title, np_rect.size.x - 5.0 * sc, int(round(7.6 * sc)), 5)
+			var np_sz := _font_bold.get_string_size(np_title, HORIZONTAL_ALIGNMENT_LEFT, -1, np_fs)
+			var np_pos := Vector2(np_rect.position.x + (np_rect.size.x - np_sz.x) * 0.5, np_rect.position.y + np_rect.size.y * 0.5 + np_fs * 0.34)
+			c.draw_string(_font_bold, np_pos, np_title, HORIZONTAL_ALIGNMENT_LEFT, -1, np_fs, Color("#F5D98E"))
+
+		# 3b. Obsidian-Gold Hand-Readability Micro-Plaque (strictly inside lower stat box y=0.728..0.892)
+		# - Shown ONLY below 220px width so the 360° Collector Inspector (304px) reveals the pristine sculpted plate!
 		# - Shown on ALL Spell/Rune cards (C05..C10) in BOTH VI & EN for instant hand-scale legibility.
 		# - Shown on Legend cards (L01..L06) in VI mode so roles/stats read naturally in Vietnamese.
-		# - Keeps EN Legend collector presentation 100% pure & sculpted; never touches art/portraits/mana gem!
-		var show_micro_plaque := (not is_legend_card or loc_lang == "VI") and debug_mode != 2
+		var show_micro_plaque := should_show_micro_plaque(card_id, loc_lang, s.x, debug_mode)
 		if show_micro_plaque:
 			var px := s.x * 0.104
 			var py := s.y * 0.730
@@ -648,7 +684,7 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 			var cr_p := int(round(maxf(2.0, 3.0 * sc)))
 			if _sb_plaque == null:
 				_sb_plaque = StyleBoxFlat.new()
-				_sb_plaque.bg_color = Color(0.05, 0.07, 0.11, 0.94)
+				_sb_plaque.bg_color = Color(0.05, 0.07, 0.11, 0.96)
 				_sb_plaque.border_color = Color("#9E7834")
 				_sb_plaque.set_border_width_all(1)
 			_sb_plaque.corner_radius_top_left = cr_p
@@ -675,6 +711,10 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 					line2 = String(loc_c.tf("card_stat_block_fmt", [atk_v, def_v, blk_v])) if loc_c != null else ("ATK %d · DEF %d · BLK %d" % [atk_v, def_v, blk_v])
 				else:
 					line2 = String(loc_c.tf("card_stat_fmt", [atk_v, def_v])) if loc_c != null else ("ATK %d · DEF %d" % [atk_v, def_v])
+			elif show_vi_spell_top:
+				var is_rune_c := String(card_def.get("category", "")) == "SLAB_RUNE"
+				line1 = String(loc_c.t("insp_card_mode_rune" if is_rune_c else "insp_card_mode_spell")) if loc_c != null else ("ẤN Ô ĐÁ" if is_rune_c else "PHÉP THUẬT")
+				line2 = String(loc_c.card_micro_effect(card_def)) if loc_c != null else String(card_def.get("build_desc", ""))
 			else:
 				line1 = (String(loc_c.card_name(card_def)) if loc_c != null else String(card_def.get("name", card_id))).to_upper()
 				line2 = String(loc_c.card_micro_effect(card_def)) if loc_c != null else String(card_def.get("build_desc", ""))
@@ -689,8 +729,8 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 			c.draw_string(_font_bold, l1_pos, line1, HORIZONTAL_ALIGNMENT_LEFT, -1, f1, Color("#F5D98E"))
 			c.draw_string(_font_bold, l2_pos, line2, HORIZONTAL_ALIGNMENT_LEFT, -1, f2, Color("#F2F5FA"))
 
-		# 4. Dynamic In-Run Tectonic Seal Lapel Strip (tucked cleanly under top-right rarity header y=0.156, zero face overlap!)
-		var lapel_y := s.y * 0.157
+		# 4. Dynamic In-Run Tectonic Seal Lapel Strip (tucked cleanly under top-right rarity header y=0.178, clear of SR/SSR & face!)
+		var lapel_y := s.y * 0.178
 		var right_edge := s.x - 10.5 * sc
 		var seal_h := 11.8 * sc
 		if seal_id != "":

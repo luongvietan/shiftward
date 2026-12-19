@@ -23,7 +23,7 @@
       },
       "overclock": {
         "EN": "Three sigils aligned. Now, witness clean voltage.",
-        "VI": "Ba ấn đã thẳng hàng. Hãy xem dòng điện thanh sạch này."
+        "VI": "Ba ấn đã thẳng hàng. Nhìn tia sét thuần khiết này đi."
       },
       "boss_slam": {
         "EN": "Predictable brute. Count the pulse before it drops.",
@@ -79,7 +79,7 @@
       "name": "VESPERA",
       "deploy": {
         "EN": "Place your pieces. Where I stand, shadow binds the rest.",
-        "VI": "Cứ dàn quân đi. Nơi ta đứng, bóng tối khắc gắn liền phần còn lại."
+        "VI": "Cứ dàn quân đi. Nơi ta đứng, bóng tối sẽ buộc phần còn lại."
       },
       "overclock": {
         "EN": "Gravity bends once. Their march ends right there.",
@@ -88,6 +88,17 @@
       "boss_slam": {
         "EN": "Heavy iron bends too, when the dark pulls back.",
         "VI": "Sắt nặng cũng phải cong mình khi bóng tối kéo ngược lại."
+      }
+    },
+    "boss_anchor_brute": {
+      "name": "ANCHOR BRUTE",
+      "spawn": {
+        "EN": "This bridge answers to iron. Drop your anchors and kneel.",
+        "VI": "Cây cầu này quy phục sắt thép. Thả neo xuống và quỳ đi."
+      },
+      "phase_lock_50": {
+        "EN": "Enough sliding! I weld this stone shut with my anchor.",
+        "VI": "Hết trượt rồi! Ta khóa chặt phiến đá này bằng mỏ neo."
       }
     }
   }

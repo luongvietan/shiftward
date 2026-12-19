@@ -22,6 +22,10 @@ const GAMEPLAY_ACTIONS: Array[StringName] = [
 	&"target_mode_cycle",
 	&"cycle_legend",
 	&"recall_or_flip",
+	&"camera_zoom_in",
+	&"camera_zoom_out",
+	&"camera_zoom_reset",
+	&"camera_toggle_pitch",
 ]
 
 var last_error: String = ""

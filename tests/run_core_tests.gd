@@ -25,7 +25,7 @@ func _init() -> void:
 	_assert(data["enemies"].size() == 6, "Expected 6 enemy archetypes (5 std + 1 boss), got %d" % data["enemies"].size())
 	_assert(data["waves"].size() == 5, "Expected 5 waves")
 	_assert(data["relics"].size() == 8, "Expected 8 relics (R01..R08), got %d" % data["relics"].size())
-	_assert(data.has("barks") and (data["barks"] as Dictionary).size() == 6, "Expected 6 Legend barks (L01..L06) in legend_barks.json, got %d" % (data.get("barks", {}) as Dictionary).size())
+	_assert(data.has("barks") and (data["barks"] as Dictionary).size() >= 7, "Expected 6 Legend + Boss barks in legend_barks.json, got %d" % (data.get("barks", {}) as Dictionary).size())
 	var barks_d: Dictionary = data.get("barks", {})
 	for req_id: String in ["L01", "L02", "L03", "L04", "L05", "L06"]:
 		_assert(barks_d.has(req_id), "Missing barks entry for %s" % req_id)
@@ -33,6 +33,11 @@ func _init() -> void:
 		for ev_k: String in ["deploy", "overclock", "boss_slam"]:
 			var ev_d: Dictionary = lb.get(ev_k, {})
 			_assert(String(ev_d.get("VI", "")).strip_edges() != "" and String(ev_d.get("EN", "")).strip_edges() != "", "Empty VI/EN bark for %s.%s" % [req_id, ev_k])
+	_assert(barks_d.has("boss_anchor_brute"), "Missing boss_anchor_brute entry in legend_barks.json")
+	var boss_lb: Dictionary = barks_d.get("boss_anchor_brute", {})
+	for ev_bk: String in ["spawn", "phase_lock_50"]:
+		var ev_bd: Dictionary = boss_lb.get(ev_bk, {})
+		_assert(String(ev_bd.get("VI", "")).strip_edges() != "" and String(ev_bd.get("EN", "")).strip_edges() != "", "Empty VI/EN bark for boss_anchor_brute.%s" % ev_bk)
 
 	# Test 1: Initial board, BFS validity & speed benchmark (<0.25ms/call)
 	var sim := SimEngine.new()

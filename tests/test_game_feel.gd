@@ -367,8 +367,6 @@ func _test_section_5_mid_effect_exit(main_game_scene: PackedScene) -> void:
 	j_ref.shake_enabled = true
 	j_ref.shake_strength = 1.0
 	j_ref.reduce_camera_motion = false
-	j_ref.add_trauma(1.0)
-	j_ref.feedback(JuiceController.FeedbackTier.LARGE, Vector2(640, 360), Color.GOLD)
 	cutin_ref.trigger_cutin({
 		"legend_id": "L02",
 		"tag": "VOLT",
@@ -377,8 +375,10 @@ func _test_section_5_mid_effect_exit(main_game_scene: PackedScene) -> void:
 		"ult_id": "OVERCLOCK",
 		"name": "L02",
 	})
-	j_ref.pop_visual_scale(vis, Vector2(1.3, 0.72), 0.25, true)
-	await _wait_real_ms(28.0)
+	j_ref.begin_cutin_freeze(OverclockCutIn.TOTAL_DURATION, JuiceController.DEFAULT_CUTIN_SLOW)
+	j_ref.add_trauma(1.0)
+	j_ref.feedback(JuiceController.FeedbackTier.LARGE, Vector2(640, 360), Color.GOLD, { "skip_if_active": true })
+	j_ref.pop_visual_scale(vis, Vector2(1.3, 0.72), 0.35, true)
 	await _wait_frames(2)
 
 	_assert(

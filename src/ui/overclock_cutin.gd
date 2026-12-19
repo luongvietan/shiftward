@@ -37,6 +37,7 @@ var _legend_name: String = ""
 var _ult_name: String = ""
 var _sub_line: String = ""
 var _mult_text: String = "x3.0"
+var _bark_line: String = ""
 
 var _portrait: TextureRect
 var _frame_overlay: TextureRect
@@ -95,6 +96,7 @@ func reset_cutin() -> void:
 	_age = 0.0
 	_last_tick_usec = 0
 	_flash_allowed = true
+	_bark_line = ""
 	visible = false
 	modulate.a = 1.0
 	if _portrait != null:
@@ -132,7 +134,7 @@ func _apply_holo_params(
 	mat.set_shader_parameter("rim_color", Vector3(_accent.r, _accent.g, _accent.b))
 
 
-func trigger_cutin(payload: Dictionary) -> void:
+func trigger_cutin(payload: Dictionary, bark_line: String = "") -> void:
 	var lid := String(payload.get("legend_id", "L06"))
 	var tag := String(payload.get("tag", "AETHER"))
 	var fin := clampi(int(payload.get("finish_tier", 3)), 2, 4)
@@ -145,6 +147,11 @@ func trigger_cutin(payload: Dictionary) -> void:
 	_ult_name = String(loc_n.legend_ult_name(lid, ult_id)) if loc_n != null else ult_id.replace("_", " ")
 	_sub_line = String(loc_n.t("cutin_sub")) if loc_n != null else "FAULTLINE OVERCLOCK ULTIMATE"
 	_mult_text = String(loc_n.tf("call_overclock_mult", [mult])) if loc_n != null else ("OVERCLOCK ×%.1f" % mult)
+	var trimmed_bark := bark_line.strip_edges()
+	if trimmed_bark != "":
+		_bark_line = trimmed_bark if trimmed_bark.begins_with("“") else ("“%s”" % trimmed_bark)
+	else:
+		_bark_line = ""
 
 	_flash_allowed = (not reduce_flashing) and (not flash_gate.is_valid() or bool(flash_gate.call()))
 	var foil_str := 0.96 if _flash_allowed else 0.42
@@ -394,9 +401,23 @@ func _draw() -> void:
 	var text_x := text_rest_x if reduce_camera_motion else lerpf(vp.x * 0.5 + 120.0, text_rest_x, enter_eased)
 	var shadow_col := Color(0.02, 0.03, 0.06, 0.88)
 	var title_txt := _legend_name + "  •  " + _ult_name
-	draw_string(_font_bold, Vector2(text_x + 1.5, band_y + 35.5), _sub_line, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, shadow_col)
-	draw_string(_font_bold, Vector2(text_x, band_y + 34.0), _sub_line, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, _accent)
-	draw_string(_font_bold, Vector2(text_x + 2.5, band_y + 78.5), title_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, shadow_col)
-	draw_string(_font_bold, Vector2(text_x, band_y + 76.0), title_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("#FFFFFF"))
-	draw_string(_font_bold, Vector2(text_x + 2.0, band_y + 116.0), _mult_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, shadow_col)
-	draw_string(_font_bold, Vector2(text_x, band_y + 114.0), _mult_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, ShiftwardTheme.COL_AMBER_LIGHT)
+	var has_bark := _bark_line != ""
+	var sub_y := band_y + (26.0 if has_bark else 34.0)
+	var title_y := band_y + (61.0 if has_bark else 76.0)
+	var mult_y := band_y + (91.0 if has_bark else 114.0)
+	var title_sz := 25 if has_bark else 26
+	var mult_sz := 20 if has_bark else 22
+	draw_string(_font_bold, Vector2(text_x + 1.5, sub_y + 1.5), _sub_line, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, shadow_col)
+	draw_string(_font_bold, Vector2(text_x, sub_y), _sub_line, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, _accent)
+	draw_string(_font_bold, Vector2(text_x + 2.5, title_y + 2.5), title_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, title_sz, shadow_col)
+	draw_string(_font_bold, Vector2(text_x, title_y), title_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, title_sz, Color("#FFFFFF"))
+	draw_string(_font_bold, Vector2(text_x + 2.0, mult_y + 2.0), _mult_text, HORIZONTAL_ALIGNMENT_LEFT, -1, mult_sz, shadow_col)
+	draw_string(_font_bold, Vector2(text_x, mult_y), _mult_text, HORIZONTAL_ALIGNMENT_LEFT, -1, mult_sz, ShiftwardTheme.COL_AMBER_LIGHT)
+	if has_bark:
+		var max_bark_w := maxf(240.0, vp.x - text_rest_x - 36.0)
+		var b_fs := 13
+		while b_fs > 10 and _font_reg.get_string_size(_bark_line, HORIZONTAL_ALIGNMENT_LEFT, -1, b_fs).x > max_bark_w:
+			b_fs -= 1
+		var bark_y := band_y + 114.5
+		draw_string(_font_reg, Vector2(text_x + 1.2, bark_y + 1.2), _bark_line, HORIZONTAL_ALIGNMENT_LEFT, max_bark_w, b_fs, shadow_col)
+		draw_string(_font_reg, Vector2(text_x, bark_y), _bark_line, HORIZONTAL_ALIGNMENT_LEFT, max_bark_w, b_fs, Color("#F5DF9A"))
