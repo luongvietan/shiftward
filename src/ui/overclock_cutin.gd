@@ -352,7 +352,9 @@ func _draw() -> void:
 
 	# Framed corner brackets around the portrait (halo suppressed under reduced flashing)
 	if _portrait.visible:
-		var pr := Rect2(_portrait.position, _portrait.size)
+		var p_size := _portrait.size * _portrait.scale
+		var p_center := _portrait.position + _portrait.pivot_offset
+		var pr := Rect2(p_center - p_size * 0.5, p_size)
 		if show_flash:
 			draw_rect(pr.grow(11.0), Color(ShiftwardTheme.COL_BRASS.r, ShiftwardTheme.COL_BRASS.g, ShiftwardTheme.COL_BRASS.b, 0.14), true)
 			draw_rect(pr.grow(6.5), Color(ShiftwardTheme.COL_GOLD_BRIGHT.r, ShiftwardTheme.COL_GOLD_BRIGHT.g, ShiftwardTheme.COL_GOLD_BRIGHT.b, 0.18), true)

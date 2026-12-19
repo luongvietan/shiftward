@@ -562,7 +562,7 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 	var mode_col := COL_AMBER.lerp(COL_TEAL, shift_morph)
 
 	# ==========================================================================
-	# FULL-SLAB COLLECTOR HOLO TCG CARD MODE (All 12 Legends L01..L12!)
+	# FULL-SLAB COLLECTOR HOLO TCG CARD MODE (Legends L01..L06)
 	# Card artwork already contains sculpted gold filigree border, Hex Cost Gem,
 	# Title, Rarity Stamp, Element/Slot Pill, Stats, Shift Vector & Serial!
 	# Render ONLY crisp state-driven dynamic chips when active in gameplay!
