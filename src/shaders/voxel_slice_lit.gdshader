@@ -34,16 +34,16 @@ uniform float hit_flash = 0.0;               // 1 = crisp warm white-gold hit fl
 uniform float overclock_glow = 0.0;          // 1 = golden Faultline Overclock rim aura
 uniform float freeze_tint = 0.0;             // 1 = Cryo frost chill
 uniform float firelight_m = 0.0;             // Nearby firelight irradiance (V = m/(1+0.68m))
-uniform vec2 world_pos_px = vec2(213.0, 120.0);
+uniform vec3 hit_flash_color : source_color = vec3(1.0, 0.95, 0.82);
 
 void fragment() {
 	vec2 qpx = floor(UV * quad_size) + vec2(0.5);
 	float ca = cos(yaw);
 	float sa = sin(yaw);
 	float fsz = max(1.0, float(slice_sz));
-	float fsx = float(slice_sx);
-	float fsy = float(slice_sy);
-	float total_w = fsx * fsz;
+	float fsx = max(1.0, float(slice_sx));
+	float fsy = max(1.0, float(slice_sy));
+	float total_w = max(1.0, fsx * fsz);
 
 	bool hit = false;
 	vec3 hit_rgb = vec3(0.0);
@@ -64,7 +64,7 @@ void fragment() {
 
 		// Screen offset relative to slice z center
 		float rx = qpx.x - base_anchor.x - bend_off.x;
-		float ry = (qpx.y - (base_anchor.y - fz * z_stretch) - bend_off.y) / iso_squash;
+		float ry = (qpx.y - (base_anchor.y - fz * z_stretch) - bend_off.y) / max(iso_squash, 0.01);
 
 		// Inverse yaw rotation into voxel model local XY grid
 		float lx = rx * ca + ry * sa + fsx * 0.5;
@@ -92,11 +92,13 @@ void fragment() {
 	}
 
 	// Rotate local 3D voxel normal by entity yaw so highlights glide naturally as turrets turn!
-	vec3 n_rot = normalize(vec3(
+	vec3 n_raw = vec3(
 		hit_nrm.x * ca - hit_nrm.y * sa,
 		hit_nrm.x * sa + hit_nrm.y * ca,
 		hit_nrm.z
-	));
+	);
+	float n_len = length(n_raw);
+	vec3 n_rot = n_len > 0.0001 ? (n_raw / n_len) : vec3(0.0, 0.0, 1.0);
 
 	// Warm highland sunlight from upper-left-front + cool alpine sky ambient
 	vec3 sun_dir = normalize(vec3(-0.52, -0.44, 0.73));
@@ -151,7 +153,7 @@ void fragment() {
 		final_col += vec3(1.0, 0.78, 0.24) * (0.22 + rim_f * 0.68) * overclock_glow;
 	}
 	if (hit_flash > 0.01) {
-		final_col = mix(final_col, vec3(1.0, 0.95, 0.82), hit_flash * 0.88);
+		final_col = mix(final_col, hit_flash_color, hit_flash * 0.88);
 	}
 
 	COLOR = vec4(clamp(final_col, 0.0, 1.0), 1.0);

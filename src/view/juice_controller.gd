@@ -1,32 +1,70 @@
 class_name JuiceController
 extends Node2D
-## Handles Game Feel ("Juice") for SHIFTWARD:
-## - Tiered feedback bundles (SMALL / MEDIUM / LARGE) via feedback(tier, pos, color)
-## - Non-stacking hit-stop freeze frames (single shared deadline)
-## - Trauma-based camera shake with continuous shake_strength (0..1) and exact rest-state snap
-## - Real-time decaying camera micro-zoom punch (zoom_offset) even during hit-stop
-## - WCAG 2.3.1 flash cap (<= 3 large flashes per rolling 1.0s) & reduce_flashing accessibility mode
-## - Overclock streak popup tracker with TRANS_BACK overshoot pop-in easing
-## - Crisp floating combat text popups, procedural canvas particle bursts, and shockwave rings
+## Handles Game Feel ("Juice") and accessibility caps for SHIFTWARD:
+## - Single-owner overlapping-safe Engine.time_scale hit-stop & cut-in dilation (real time)
+## - Trauma^2 layered-sine camera shake & roll with exact rest-state snap
+## - Real-time decaying camera micro-zoom punch gated by reduce_camera_motion
+## - Centralized WCAG 2.3.1 flash cap (<= 3 large flashes per rolling 1.0s real-time window)
+## - Zero-drift visual squash/stretch helper (pop_visual_scale) with exit/reset restoration
+## - Fanned non-overlapping popups, overclock streak callouts, particles, and shockwave rings
 
 enum FeedbackTier { SMALL, MEDIUM, LARGE }
 
+const MAX_OFFSET_PX: Vector2 = Vector2(10.0, 7.5)
+const MAX_ROLL_RAD: float = 0.032
+const TRAUMA_DECAY_RATE: float = 1.8
+const TRAUMA_SNAP_EPS: float = 0.001
+const SHAKE_TIME_SCALE: float = 1.6
+const SHAKE_SEED_X: float = 0.37
+const SHAKE_SEED_Y: float = 2.19
+const SHAKE_SEED_ROLL: float = 4.81
+
+const MAX_HIT_STOP_SEC: float = 0.15
+const DEFAULT_HIT_STOP_SLOW: float = 0.05
+const DEFAULT_CUTIN_FREEZE_SEC: float = 0.45
+const DEFAULT_CUTIN_SLOW: float = 0.08
+const MAX_CUTIN_FREEZE_SEC: float = 0.55
+const MAX_REAL_DT_SEC: float = 0.1
+
 const MAX_FLASHES_PER_WINDOW: int = 3
-const FLASH_WINDOW_SEC: float = 1.0
+const FLASH_WINDOW_USEC: int = 1_000_000
 const REDUCED_FLASH_ALPHA_CAP: float = 0.35
+const DANGER_DECAY_RATE: float = 1.6
+
 const OVERCLOCK_STREAK_WINDOW_SEC: float = 12.0
+const OVERCLOCK_BANNER_Y: float = 128.0
 const ZOOM_PUNCH_LARGE: float = 0.032
 const ZOOM_OFFSET_MAX: float = 0.048
 const ZOOM_DECAY_RATE: float = 11.0
 const ZOOM_SNAP_EPS: float = 0.0004
-const TRAUMA_DECAY_RATE: float = 2.15
-const TRAUMA_SNAP_EPS: float = 0.001
+
+const MAX_POPUPS: int = 70
+const MAX_PARTICLES: int = 260
+const POPUP_BASE_FONT_SIZE: float = 15.0
+const POPUP_RING_ASPECT: float = 0.52
+const POPUP_FAN_RADIUS_PX: float = 26.0
+const POPUP_FAN_STEP_X: float = 18.0
+const POPUP_FAN_STEP_Y: float = 8.0
+const POPUP_FAN_MAX_ATTEMPTS: int = 6
+const CALLOUT_MIN_X: float = 260.0
+const CALLOUT_MAX_X: float = 1020.0
+const CALLOUT_MIN_Y: float = 128.0
+const CALLOUT_MAX_Y: float = 320.0
+const CALLOUT_MIN_SPACING_Y: float = 34.0
+const CALLOUT_X_WINDOW: float = 460.0
+
+const REST_SCALE_META: StringName = &"_juice_rest_scale"
+const POP_TWEEN_META: StringName = &"_juice_pop_tween"
+const POP_EXIT_FLAG_META: StringName = &"_juice_pop_exit_hooked"
+
+const POPUP_LANES: Array[float] = [0.0, -18.0, 18.0, -9.0, 9.0, -28.0, 28.0]
+const CALLOUT_Y_OFFSETS: Array[float] = [0.0, 38.0, -38.0, 76.0, -76.0, 114.0, -114.0]
 
 var shake_enabled: bool = true:
 	set(value):
 		shake_enabled = value
 		if not shake_enabled:
-			shake_offset = Vector2.ZERO
+			_clear_shake_state()
 
 var shake_strength: float = 1.0:
 	set(value):
@@ -34,7 +72,7 @@ var shake_strength: float = 1.0:
 			return
 		shake_strength = clampf(value, 0.0, 1.0)
 		if shake_strength <= 0.0:
-			shake_offset = Vector2.ZERO
+			_clear_shake_state()
 
 var reduce_flashing: bool = false:
 	set(value):
@@ -42,8 +80,17 @@ var reduce_flashing: bool = false:
 		if reduce_flashing:
 			danger_vignette = minf(danger_vignette, REDUCED_FLASH_ALPHA_CAP)
 
+var reduce_camera_motion: bool = false:
+	set(value):
+		reduce_camera_motion = value
+		if reduce_camera_motion:
+			shake_roll = 0.0
+			zoom_offset = 0.0
+
+var manual_clock: bool = false
 var trauma: float = 0.0
 var shake_offset: Vector2 = Vector2.ZERO
+var shake_roll: float = 0.0
 var zoom_offset: float = 0.0
 var hit_stop_remaining: float = 0.0
 var slowmo_vignette: float = 0.0
@@ -53,12 +100,23 @@ var _popups: Array[Dictionary] = []
 var _particles: Array[Dictionary] = []
 var _rings: Array[Dictionary] = []
 var _shake_time: float = 0.0
-var _elapsed_time: float = 0.0
-var _flash_timestamps: Array[float] = []
+var _last_tick_usec: int = 0
+var _last_process_frame: int = -1
+var _last_update_frame: int = -1
+var _hit_stop_until_usec: int = 0
+var _hit_stop_prev_time_scale: float = 1.0
+var _flash_timestamps_usec: Array[int] = []
 var _overclock_streak: int = 0
 var _overclock_streak_timer: float = 0.0
 var _popup_lane_idx: int = 0
+var _active_pop_targets: Array[WeakRef] = []
 var _font: Font
+
+
+func _enter_tree() -> void:
+	_last_tick_usec = Time.get_ticks_usec()
+	_last_process_frame = -1
+	_last_update_frame = -1
 
 
 func _ready() -> void:
@@ -70,40 +128,113 @@ func _exit_tree() -> void:
 	reset_all()
 
 
-func feedback(tier: int, pos: Vector2, color: Color = Color.WHITE) -> void:
+func _process(_delta: float) -> void:
+	var now_usec := Time.get_ticks_usec()
+	_sync_hit_stop_deadline(now_usec)
+	if manual_clock:
+		return
+	var cur_frame := Engine.get_process_frames()
+	_last_process_frame = cur_frame
+	if _last_tick_usec == 0:
+		_last_tick_usec = now_usec
+	var real_dt := clampf(float(now_usec - _last_tick_usec) / 1_000_000.0, 0.0, MAX_REAL_DT_SEC)
+	_last_tick_usec = now_usec
+	if _last_update_frame == cur_frame:
+		return
+	_step_realtime(real_dt, now_usec)
+
+
+func feedback(tier: int, pos: Vector2, color: Color = Color.WHITE, options: Dictionary = {}) -> void:
 	var fx_color := _soften_flash_color(color) if reduce_flashing else color
+	var skip_stop := bool(options.get("skip_hit_stop", false))
+	var no_zoom := bool(options.get("no_zoom", false))
+	var has_trauma := options.has("trauma") and is_finite(float(options["trauma"]))
+	var has_particles := options.has("particles")
+	var has_hit_stop := options.has("hit_stop") and is_finite(float(options["hit_stop"]))
+
 	match tier:
 		FeedbackTier.SMALL:
-			add_trauma(0.12)
-			spawn_burst(pos, fx_color, 3, 28.0, 88.0, 2.0, 3.8, 0.28, 70.0)
+			add_trauma(float(options["trauma"]) if has_trauma else 0.12)
+			var count := maxi(0, int(options["particles"])) if has_particles else 3
+			spawn_burst(pos, fx_color, count, 28.0, 88.0, 2.0, 3.8, 0.28, 70.0)
 		FeedbackTier.MEDIUM:
-			add_trauma(0.34)
-			trigger_hit_stop(0.045)
-			spawn_burst(pos, fx_color, 10, 48.0, 150.0, 2.5, 5.2, 0.42, 110.0)
+			add_trauma(float(options["trauma"]) if has_trauma else 0.36)
+			if not skip_stop:
+				var stop_dur := float(options["hit_stop"]) if has_hit_stop else 0.048
+				trigger_hit_stop(stop_dur, DEFAULT_HIT_STOP_SLOW, bool(options.get("skip_if_active", true)))
+			var count := maxi(0, int(options["particles"])) if has_particles else 10
+			spawn_burst(pos, fx_color, count, 48.0, 150.0, 2.5, 5.2, 0.42, 110.0)
 		FeedbackTier.LARGE:
-			add_trauma(0.78)
-			trigger_hit_stop(0.105)
-			spawn_burst(pos, fx_color, 24, 72.0, 225.0, 3.0, 6.8, 0.56, 130.0)
+			add_trauma(float(options["trauma"]) if has_trauma else 0.78)
+			if not skip_stop:
+				var stop_dur := float(options["hit_stop"]) if has_hit_stop else 0.11
+				trigger_hit_stop(stop_dur, DEFAULT_HIT_STOP_SLOW, bool(options.get("skip_if_active", false)))
+			var count := maxi(0, int(options["particles"])) if has_particles else 24
+			spawn_burst(pos, fx_color, count, 72.0, 225.0, 3.0, 6.8, 0.56, 130.0)
 			spawn_shockwave_ring(pos, fx_color, 150.0, 0.54, 6.5)
-			zoom_offset = clampf(maxf(zoom_offset, ZOOM_PUNCH_LARGE), 0.0, ZOOM_OFFSET_MAX)
+			if not no_zoom:
+				trigger_zoom_punch(ZOOM_PUNCH_LARGE)
 
 
 func add_trauma(amount: float) -> void:
-	if not shake_enabled or not is_finite(amount):
+	if not shake_enabled or shake_strength <= 0.0 or not is_finite(amount):
 		return
-	trauma = clampf(trauma + maxf(0.0, amount), 0.0, 1.0)
+	if trauma <= 0.0:
+		_last_tick_usec = Time.get_ticks_usec()
+	trauma = minf(trauma + maxf(0.0, amount), 1.0)
 
 
-func trigger_hit_stop(duration_sec: float) -> void:
-	if not is_finite(duration_sec) or duration_sec <= 0.0:
+func trigger_zoom_punch(amount: float = ZOOM_PUNCH_LARGE) -> void:
+	if reduce_camera_motion or not is_finite(amount) or amount <= 0.0:
 		return
-	if hit_stop_remaining > 0.0 and duration_sec <= hit_stop_remaining:
+	zoom_offset = clampf(maxf(zoom_offset, amount), 0.0, ZOOM_OFFSET_MAX)
+
+
+func trigger_hit_stop(duration_sec: float, slow_scale: float = DEFAULT_HIT_STOP_SLOW, skip_if_active: bool = false) -> void:
+	if not is_finite(duration_sec) or duration_sec <= 0.0 or not is_finite(slow_scale):
 		return
-	hit_stop_remaining = maxf(hit_stop_remaining, duration_sec)
+	if not is_inside_tree():
+		return
+	var capped_duration := minf(duration_sec, MAX_HIT_STOP_SEC)
+	var now_usec := Time.get_ticks_usec()
+	if _hit_stop_until_usec > 0 and now_usec >= _hit_stop_until_usec:
+		_restore_hit_stop()
+	if skip_if_active and _hit_stop_until_usec > 0:
+		return
+	_apply_time_scale_freeze(capped_duration, slow_scale, now_usec)
+
+
+func begin_cutin_freeze(duration_sec: float = DEFAULT_CUTIN_FREEZE_SEC, slow_scale: float = DEFAULT_CUTIN_SLOW) -> void:
+	if not is_finite(duration_sec) or duration_sec <= 0.0 or not is_finite(slow_scale):
+		return
+	if not is_inside_tree():
+		return
+	var capped_duration := minf(duration_sec, MAX_CUTIN_FREEZE_SEC)
+	_apply_time_scale_freeze(capped_duration, slow_scale, Time.get_ticks_usec())
+
+
+func cancel_hit_stop() -> void:
+	_restore_hit_stop()
 
 
 func is_hit_stopped() -> bool:
-	return hit_stop_remaining > 0.0
+	if _hit_stop_until_usec > 0 and Time.get_ticks_usec() >= _hit_stop_until_usec:
+		_restore_hit_stop()
+	return _hit_stop_until_usec > 0
+
+
+func try_consume_large_flash() -> bool:
+	var now_usec := Time.get_ticks_usec()
+	_prune_flash_timestamps(now_usec)
+	if _flash_timestamps_usec.size() >= MAX_FLASHES_PER_WINDOW:
+		return false
+	_flash_timestamps_usec.append(now_usec)
+	return true
+
+
+func get_recent_large_flash_count() -> int:
+	_prune_flash_timestamps(Time.get_ticks_usec())
+	return _flash_timestamps_usec.size()
 
 
 func trigger_danger_flash(strength: float = 0.85) -> void:
@@ -112,13 +243,49 @@ func trigger_danger_flash(strength: float = 0.85) -> void:
 	var clamped := clampf(strength, 0.0, 1.0)
 	if clamped <= 0.0:
 		return
-	_prune_flash_timestamps()
-	if _flash_timestamps.size() >= MAX_FLASHES_PER_WINDOW:
+	if not try_consume_large_flash():
 		return
-	_flash_timestamps.append(_elapsed_time)
 	if reduce_flashing:
-		clamped = minf(clamped * 0.5, REDUCED_FLASH_ALPHA_CAP)
+		clamped = minf(clamped * 0.45, REDUCED_FLASH_ALPHA_CAP)
 	danger_vignette = maxf(danger_vignette, clamped)
+
+
+func pop_visual_scale(
+	target: CanvasItem,
+	squash_mult: Vector2 = Vector2(1.22, 0.82),
+	duration_sec: float = 0.18,
+	ignore_time_scale: bool = true
+) -> Tween:
+	if target == null or not is_instance_valid(target) or not target.is_inside_tree():
+		return null
+	if not (target is Node2D or target is Control):
+		return null
+	if not is_finite(duration_sec) or duration_sec <= 0.0 or not is_finite(squash_mult.x) or not is_finite(squash_mult.y):
+		return null
+
+	var existing_tween: Tween = (target.get_meta(POP_TWEEN_META) as Tween) if target.has_meta(POP_TWEEN_META) else null
+	if existing_tween != null and existing_tween.is_valid():
+		existing_tween.kill()
+	else:
+		target.set_meta(REST_SCALE_META, _get_item_scale(target))
+
+	var rest_scale: Vector2 = target.get_meta(REST_SCALE_META)
+	_set_item_scale(target, rest_scale * squash_mult)
+
+	if not (target.has_meta(POP_EXIT_FLAG_META) and bool(target.get_meta(POP_EXIT_FLAG_META))):
+		target.set_meta(POP_EXIT_FLAG_META, true)
+		target.tree_exiting.connect(_on_pop_target_exiting.bind(weakref(target)), CONNECT_ONE_SHOT)
+
+	var tween := target.create_tween()
+	if tween == null:
+		_restore_pop_target(target)
+		return null
+	tween.set_ignore_time_scale(ignore_time_scale)
+	tween.tween_property(target, "scale", rest_scale, duration_sec).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	target.set_meta(POP_TWEEN_META, tween)
+	_track_pop_target(target)
+	tween.finished.connect(_on_pop_tween_finished.bind(weakref(target), tween))
+	return tween
 
 
 func record_overclock_streak(pos: Vector2, mult: float) -> void:
@@ -126,37 +293,42 @@ func record_overclock_streak(pos: Vector2, mult: float) -> void:
 		return
 	_overclock_streak += 1
 	_overclock_streak_timer = OVERCLOCK_STREAK_WINDOW_SEC
-	var loc_n := CardWidget._get_autoload("Loc")
+	var loc_node := _get_loc()
 	var label := ""
 	if _overclock_streak >= 2:
-		label = String(loc_n.tf("call_overclock_chain", [mult, _overclock_streak])) if loc_n != null else ("OVERCLOCK ×%.1f! · CHAIN #%d!" % [mult, _overclock_streak])
+		label = String(loc_node.tf("call_overclock_chain", [mult, _overclock_streak])) if loc_node != null else ("OVERCLOCK ×%.1f! · CHAIN #%d!" % [mult, _overclock_streak])
 	else:
-		label = String(loc_n.tf("call_overclock_mult", [mult])) if loc_n != null else ("OVERCLOCK ×%.1f!" % mult)
+		label = String(loc_node.tf("call_overclock_mult", [mult])) if loc_node != null else ("OVERCLOCK ×%.1f!" % mult)
 	var col := ShiftwardTheme.COL_BRASS if reduce_flashing else ShiftwardTheme.COL_AMBER_LIGHT
-	spawn_big_callout(pos, label, col, 1.45, 36.0, 1.35, true)
+	spawn_big_callout(Vector2(pos.x, OVERCLOCK_BANNER_Y), label, col, 1.45, 36.0, 1.35, true)
 
 
-func spawn_big_callout(pos: Vector2, text: String, color: Color, scale_val: float = 1.25, rise: float = 34.0, life: float = 1.35, pop_back: bool = false) -> void:
-	## Spawns a prominent center/world callout banner while auto-staggering vertically
-	## so simultaneous Boss Warnings, Boss Shattered, and Overclock banners NEVER overlap!
-	if _popups.size() > 70:
+func spawn_big_callout(
+	pos: Vector2,
+	text: String,
+	color: Color,
+	scale_val: float = 1.25,
+	rise: float = 34.0,
+	life: float = 1.35,
+	pop_back: bool = false
+) -> void:
+	while _popups.size() >= MAX_POPUPS:
 		_popups.pop_front()
-	var target_x := clampf(pos.x, 260.0, 1020.0)
-	var base_y := clampf(pos.y, 128.0, 320.0)
+	var target_x := clampf(pos.x, CALLOUT_MIN_X, CALLOUT_MAX_X)
+	var base_y := clampf(pos.y, CALLOUT_MIN_Y, CALLOUT_MAX_Y)
 	var chosen_y := base_y
-	var offsets := [0.0, 38.0, -38.0, 76.0, -76.0, 114.0, -114.0]
-	for off in offsets:
-		var cand_y := clampf(base_y + float(off), 128.0, 320.0)
+	for offset_y in CALLOUT_Y_OFFSETS:
+		var cand_y := clampf(base_y + offset_y, CALLOUT_MIN_Y, CALLOUT_MAX_Y)
 		var collides := false
-		for p in _popups:
-			if not bool(p.get("is_big", false)) and float(p.get("scale", 1.0)) < 1.15:
+		for popup in _popups:
+			if not bool(popup.get("is_big", false)) and float(popup.get("scale", 1.0)) < 1.15:
 				continue
-			var ppos: Vector2 = Vector2(p["pos"])
-			if absf(ppos.x - target_x) > 460.0:
+			var popup_pos := Vector2(popup["pos"])
+			if absf(popup_pos.x - target_x) > CALLOUT_X_WINDOW:
 				continue
-			var pt := clampf(float(p["age"]) / maxf(0.01, float(p["life"])), 0.0, 1.0)
-			var p_cur_y := ppos.y - float(p["rise"]) * (1.0 - pow(1.0 - pt, 2.5))
-			if absf(cand_y - ppos.y) < 34.0 or absf(cand_y - p_cur_y) < 34.0:
+			var progress := clampf(float(popup["age"]) / maxf(0.01, float(popup["life"])), 0.0, 1.0)
+			var cur_y := popup_pos.y - float(popup["rise"]) * (1.0 - pow(1.0 - progress, 2.5))
+			if absf(cand_y - popup_pos.y) < CALLOUT_MIN_SPACING_Y or absf(cand_y - cur_y) < CALLOUT_MIN_SPACING_Y:
 				collides = true
 				break
 		if not collides:
@@ -176,16 +348,16 @@ func spawn_big_callout(pos: Vector2, text: String, color: Color, scale_val: floa
 
 
 func reset_all() -> void:
-	hit_stop_remaining = 0.0
-	trauma = 0.0
-	shake_offset = Vector2.ZERO
+	_restore_hit_stop()
+	_restore_all_pop_targets()
+	_clear_shake_state()
 	zoom_offset = 0.0
 	slowmo_vignette = 0.0
 	danger_vignette = 0.0
 	_shake_time = 0.0
 	_overclock_streak = 0
 	_overclock_streak_timer = 0.0
-	_flash_timestamps.clear()
+	_flash_timestamps_usec.clear()
 	_popups.clear()
 	_particles.clear()
 	_rings.clear()
@@ -193,51 +365,64 @@ func reset_all() -> void:
 		queue_redraw()
 
 
-func _prune_flash_timestamps() -> void:
-	var cutoff := _elapsed_time - FLASH_WINDOW_SEC - 0.000001
-	var kept: Array[float] = []
-	for ts in _flash_timestamps:
-		if ts >= cutoff:
-			kept.append(ts)
-	_flash_timestamps = kept
-
-
-func _soften_flash_color(color: Color) -> Color:
-	var luma := color.r * 0.299 + color.g * 0.587 + color.b * 0.114
-	if luma > 0.65:
-		var warm_muted := Color(0.78, 0.58, 0.24, color.a)
-		return color.lerp(warm_muted, 0.55)
-	return color
-
-
-func spawn_popup(pos: Vector2, text: String, color: Color, scale_val: float = 1.0, rise: float = 34.0, life: float = 0.85) -> void:
-	if _popups.size() > 70:
+func spawn_popup(
+	pos: Vector2,
+	text: String,
+	color: Color,
+	scale_val: float = 1.0,
+	rise: float = 34.0,
+	life: float = 0.85,
+	pop_back: bool = false
+) -> void:
+	while _popups.size() >= MAX_POPUPS:
 		_popups.pop_front()
-	const LANES: Array[float] = [0.0, -16.0, 16.0, -8.0, 8.0]
-	var lane_x: float = LANES[_popup_lane_idx % LANES.size()]
-	_popup_lane_idx = (_popup_lane_idx + 1) % LANES.size()
+	var lane_x: float = POPUP_LANES[_popup_lane_idx % POPUP_LANES.size()]
+	_popup_lane_idx = (_popup_lane_idx + 1) % POPUP_LANES.size()
+	var spawn_pos := pos + Vector2(lane_x, randf_range(-5.0, 3.0))
+	for attempt in range(POPUP_FAN_MAX_ATTEMPTS):
+		var crowded := false
+		for existing in _popups:
+			if bool(existing.get("is_big", false)):
+				continue
+			if Vector2(existing["pos"]).distance_to(spawn_pos) < POPUP_FAN_RADIUS_PX:
+				crowded = true
+				break
+		if not crowded:
+			break
+		var sign_dir := -1.0 if (attempt % 2 == 1) else 1.0
+		spawn_pos += Vector2(sign_dir * POPUP_FAN_STEP_X * (1.0 + floorf(float(attempt) * 0.5)), -POPUP_FAN_STEP_Y)
 	_popups.append({
-		"pos": pos + Vector2(lane_x, randf_range(-5.0, 3.0)),
+		"pos": spawn_pos,
 		"text": text,
 		"color": color,
 		"scale": scale_val,
 		"rise": rise,
 		"age": 0.0,
 		"life": life,
-		"pop_back": false,
+		"pop_back": pop_back,
 		"is_big": scale_val >= 1.2,
 	})
 
 
-func spawn_burst(pos: Vector2, color: Color, count: int = 12, speed_min: float = 45.0, speed_max: float = 165.0, size_min: float = 2.5, size_max: float = 5.5, life: float = 0.45, gravity: float = 120.0) -> void:
+func spawn_burst(
+	pos: Vector2,
+	color: Color,
+	count: int = 12,
+	speed_min: float = 45.0,
+	speed_max: float = 165.0,
+	size_min: float = 2.5,
+	size_max: float = 5.5,
+	life: float = 0.45,
+	gravity: float = 120.0
+) -> void:
 	for _i in range(count):
-		if _particles.size() > 260:
+		while _particles.size() >= MAX_PARTICLES:
 			_particles.pop_front()
-		var ang := randf() * TAU
-		var spd := randf_range(speed_min, speed_max)
+		var angle := randf() * TAU
+		var speed := randf_range(speed_min, speed_max)
 		_particles.append({
 			"pos": pos,
-			"vel": Vector2(cos(ang) * spd, sin(ang) * spd - 24.0),
+			"vel": Vector2(cos(angle) * speed, sin(angle) * speed - 24.0),
 			"color": color,
 			"size": randf_range(size_min, size_max),
 			"age": 0.0,
@@ -261,15 +446,22 @@ func spawn_shockwave_ring(pos: Vector2, color: Color, max_radius: float = 135.0,
 func update_juice(raw_dt: float) -> void:
 	if not is_finite(raw_dt):
 		return
-	var dt := maxf(0.0, raw_dt)
-	_elapsed_time += dt
-	_prune_flash_timestamps()
+	var cur_frame := Engine.get_process_frames()
+	if not manual_clock and _last_process_frame >= 0 and _last_process_frame >= cur_frame - 1:
+		return
+	var now_usec := Time.get_ticks_usec()
+	if is_inside_tree() and not manual_clock:
+		_last_update_frame = cur_frame
+		_last_tick_usec = now_usec
+	_step_realtime(maxf(0.0, raw_dt), now_usec)
 
-	if hit_stop_remaining > 0.0:
-		hit_stop_remaining = maxf(0.0, hit_stop_remaining - dt)
+
+func _step_realtime(dt: float, now_usec: int) -> void:
+	_sync_hit_stop_deadline(now_usec)
+	_prune_flash_timestamps(now_usec)
 
 	if danger_vignette > 0.0:
-		danger_vignette = maxf(0.0, danger_vignette - dt * 1.6)
+		danger_vignette = maxf(0.0, danger_vignette - dt * DANGER_DECAY_RATE)
 
 	if _overclock_streak_timer > 0.0:
 		_overclock_streak_timer = maxf(0.0, _overclock_streak_timer - dt)
@@ -277,118 +469,250 @@ func update_juice(raw_dt: float) -> void:
 			_overclock_streak = 0
 
 	if zoom_offset != 0.0:
-		zoom_offset = lerpf(zoom_offset, 0.0, 1.0 - exp(-ZOOM_DECAY_RATE * dt))
-		if absf(zoom_offset) < ZOOM_SNAP_EPS:
+		if reduce_camera_motion:
 			zoom_offset = 0.0
+		else:
+			zoom_offset = lerpf(zoom_offset, 0.0, 1.0 - exp(-ZOOM_DECAY_RATE * dt))
+			if absf(zoom_offset) < ZOOM_SNAP_EPS:
+				zoom_offset = 0.0
 
-	_shake_time += dt * 42.0
+	_shake_time += dt * SHAKE_TIME_SCALE
 	if trauma > 0.0:
 		trauma = maxf(0.0, trauma - dt * TRAUMA_DECAY_RATE)
 		if trauma <= TRAUMA_SNAP_EPS:
-			trauma = 0.0
-			shake_offset = Vector2.ZERO
+			_clear_shake_state()
 		else:
 			var effective_strength := clampf(shake_strength, 0.0, 1.0) if shake_enabled else 0.0
 			if effective_strength <= 0.0:
-				shake_offset = Vector2.ZERO
+				_clear_shake_state()
 			else:
-				var mag := trauma * trauma * 11.0 * effective_strength
+				var shake := trauma * trauma * effective_strength
 				shake_offset = Vector2(
-					sin(_shake_time * 1.7 + 0.3) * mag,
-					cos(_shake_time * 2.3 + 1.1) * mag * 0.78
+					MAX_OFFSET_PX.x * _sample_shake_axis(SHAKE_SEED_X, _shake_time) * shake,
+					MAX_OFFSET_PX.y * _sample_shake_axis(SHAKE_SEED_Y, _shake_time) * shake
 				)
+				shake_roll = 0.0 if reduce_camera_motion else (MAX_ROLL_RAD * _sample_shake_axis(SHAKE_SEED_ROLL, _shake_time) * shake)
 	else:
 		shake_offset = Vector2.ZERO
+		shake_roll = 0.0
 
-	# Update popups
 	for i in range(_popups.size() - 1, -1, -1):
-		var p: Dictionary = _popups[i]
-		p["age"] = float(p["age"]) + dt
-		if float(p["age"]) >= float(p["life"]):
+		var popup: Dictionary = _popups[i]
+		popup["age"] = float(popup["age"]) + dt
+		if float(popup["age"]) >= float(popup["life"]):
 			_popups.remove_at(i)
 
-	# Update particles
 	for i in range(_particles.size() - 1, -1, -1):
-		var pt: Dictionary = _particles[i]
-		pt["age"] = float(pt["age"]) + dt
-		if float(pt["age"]) >= float(pt["life"]):
+		var particle: Dictionary = _particles[i]
+		particle["age"] = float(particle["age"]) + dt
+		if float(particle["age"]) >= float(particle["life"]):
 			_particles.remove_at(i)
 			continue
-		var v: Vector2 = pt["vel"]
-		v.y += float(pt["gravity"]) * dt
-		v *= pow(0.25, dt)
-		pt["vel"] = v
-		pt["pos"] = Vector2(pt["pos"]) + v * dt
+		var velocity: Vector2 = particle["vel"]
+		velocity.y += float(particle["gravity"]) * dt
+		velocity *= pow(0.25, dt)
+		particle["vel"] = velocity
+		particle["pos"] = Vector2(particle["pos"]) + velocity * dt
 
-	# Update rings
 	for i in range(_rings.size() - 1, -1, -1):
-		var r: Dictionary = _rings[i]
-		r["age"] = float(r["age"]) + dt
-		if float(r["age"]) >= float(r["life"]):
+		var ring: Dictionary = _rings[i]
+		ring["age"] = float(ring["age"]) + dt
+		if float(ring["age"]) >= float(ring["life"]):
 			_rings.remove_at(i)
 
-	queue_redraw()
+	if is_inside_tree():
+		queue_redraw()
 
 
 func _draw() -> void:
-	# 1. Shockwave rings
-	for r in _rings:
-		var t := clampf(float(r["age"]) / maxf(0.01, float(r["life"])), 0.0, 1.0)
-		var eased := 1.0 - pow(1.0 - t, 3.0)
-		var rad := lerpf(12.0, float(r["max_radius"]), eased)
-		var col: Color = r["color"]
+	for ring in _rings:
+		var progress := clampf(float(ring["age"]) / maxf(0.01, float(ring["life"])), 0.0, 1.0)
+		var eased := 1.0 - pow(1.0 - progress, 3.0)
+		var radius := lerpf(12.0, float(ring["max_radius"]), eased)
+		var col: Color = ring["color"]
 		var ring_alpha_peak := REDUCED_FLASH_ALPHA_CAP if reduce_flashing else 0.88
-		col.a = (1.0 - t) * ring_alpha_peak
-		var w := maxf(1.2, float(r["width"]) * (1.0 - t * 0.7))
-		# Isometric squashed ring (2:1 aspect!)
-		var pts := PackedVector2Array()
-		var segs := 36
-		var center: Vector2 = r["pos"]
-		for s in range(segs + 1):
-			var a := float(s) / float(segs) * TAU
-			pts.append(center + Vector2(cos(a) * rad, sin(a) * rad * 0.52))
-		draw_polyline(pts, col, w, true)
+		col.a = (1.0 - progress) * ring_alpha_peak
+		var stroke_width := maxf(1.2, float(ring["width"]) * (1.0 - progress * 0.7))
+		var points := PackedVector2Array()
+		var segments := 36
+		var center: Vector2 = ring["pos"]
+		for seg_idx in range(segments + 1):
+			var angle := float(seg_idx) / float(segments) * TAU
+			points.append(center + Vector2(cos(angle) * radius, sin(angle) * radius * POPUP_RING_ASPECT))
+		draw_polyline(points, col, stroke_width, true)
 
-	# 2. Particles
-	for pt in _particles:
-		var t := clampf(float(pt["age"]) / maxf(0.01, float(pt["life"])), 0.0, 1.0)
-		var col: Color = pt["color"]
-		col.a = 1.0 - t * t
-		var sz := float(pt["size"]) * (1.0 - t * 0.5)
-		var pos: Vector2 = pt["pos"]
-		if bool(pt["diamond"]):
+	for particle in _particles:
+		var progress := clampf(float(particle["age"]) / maxf(0.01, float(particle["life"])), 0.0, 1.0)
+		var col: Color = particle["color"]
+		col.a = 1.0 - progress * progress
+		var half_size := float(particle["size"]) * (1.0 - progress * 0.5)
+		var pos: Vector2 = particle["pos"]
+		if bool(particle["diamond"]):
 			var poly := PackedVector2Array([
-				pos + Vector2(0, -sz),
-				pos + Vector2(sz, 0),
-				pos + Vector2(0, sz),
-				pos + Vector2(-sz, 0),
+				pos + Vector2(0.0, -half_size),
+				pos + Vector2(half_size, 0.0),
+				pos + Vector2(0.0, half_size),
+				pos + Vector2(-half_size, 0.0),
 			])
 			draw_colored_polygon(poly, col)
 		else:
-			draw_circle(pos, sz * 0.85, col)
+			draw_circle(pos, half_size * 0.85, col)
 
-	# 3. Floating popups
 	if _font == null:
 		return
-	for p in _popups:
-		var t := clampf(float(p["age"]) / maxf(0.01, float(p["life"])), 0.0, 1.0)
-		var ease_out := 1.0 - pow(1.0 - t, 2.5)
-		var pos: Vector2 = Vector2(p["pos"]) + Vector2(0.0, -float(p["rise"]) * ease_out)
-		var pop_scale := 1.18 - 0.18 * minf(1.0, t * 4.0)
-		if bool(p.get("pop_back", false)):
-			var pt_in := clampf(float(p["age"]) / 0.22, 0.0, 1.0)
+	for popup in _popups:
+		var progress := clampf(float(popup["age"]) / maxf(0.01, float(popup["life"])), 0.0, 1.0)
+		var ease_out := 1.0 - pow(1.0 - progress, 2.5)
+		var pos: Vector2 = Vector2(popup["pos"]) + Vector2(0.0, -float(popup["rise"]) * ease_out)
+		var pop_scale := 1.18 - 0.18 * minf(1.0, progress * 4.0)
+		if bool(popup.get("pop_back", false)):
+			var pop_progress := clampf(float(popup["age"]) / 0.22, 0.0, 1.0)
 			var c1 := 1.70158
 			var c3 := c1 + 1.0
-			var inv := pt_in - 1.0
+			var inv := pop_progress - 1.0
 			pop_scale = maxf(0.4, 1.0 + c3 * inv * inv * inv + c1 * inv * inv)
-		var fsize := maxi(1, int(round(15.0 * float(p["scale"]) * pop_scale)))
-		var text: String = String(p["text"])
-		var col: Color = p["color"]
-		var alpha := 1.0 if t < 0.65 else clampf((1.0 - t) / 0.35, 0.0, 1.0)
+		var font_size := maxi(1, int(round(POPUP_BASE_FONT_SIZE * float(popup["scale"]) * pop_scale)))
+		var text := String(popup["text"])
+		var col: Color = popup["color"]
+		var alpha := 1.0 if progress < 0.65 else clampf((1.0 - progress) / 0.35, 0.0, 1.0)
 		col.a = alpha
 		var shadow := Color(0.04, 0.05, 0.08, alpha * 0.92)
-		var sz := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, fsize)
-		var draw_pos := Vector2(pos.x - sz.x * 0.5, pos.y)
-		draw_string(_font, draw_pos + Vector2(1.5, 1.5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, shadow)
-		draw_string(_font, draw_pos + Vector2(-1.0, -1.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, shadow)
-		draw_string(_font, draw_pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, col)
+		var text_size := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
+		var draw_pos := Vector2(pos.x - text_size.x * 0.5, pos.y)
+		draw_string(_font, draw_pos + Vector2(1.5, 1.5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, shadow)
+		draw_string(_font, draw_pos + Vector2(-1.0, -1.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, shadow)
+		draw_string(_font, draw_pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, col)
+
+
+func _apply_time_scale_freeze(duration_sec: float, slow_scale: float, now_usec: int) -> void:
+	if _hit_stop_until_usec > 0 and now_usec >= _hit_stop_until_usec:
+		_restore_hit_stop()
+	if _hit_stop_until_usec == 0:
+		_hit_stop_prev_time_scale = Engine.time_scale
+	var target_until := now_usec + ceili(duration_sec * 1_000_000.0)
+	_hit_stop_until_usec = maxi(_hit_stop_until_usec, target_until)
+	Engine.time_scale = minf(Engine.time_scale, clampf(slow_scale, 0.0, 1.0))
+	hit_stop_remaining = maxf(0.0, float(_hit_stop_until_usec - now_usec) / 1_000_000.0)
+
+
+func _sync_hit_stop_deadline(now_usec: int) -> void:
+	if _hit_stop_until_usec <= 0:
+		return
+	if now_usec >= _hit_stop_until_usec:
+		_restore_hit_stop()
+	else:
+		hit_stop_remaining = float(_hit_stop_until_usec - now_usec) / 1_000_000.0
+
+
+func _restore_hit_stop() -> void:
+	if _hit_stop_until_usec > 0:
+		Engine.time_scale = _hit_stop_prev_time_scale
+		_hit_stop_until_usec = 0
+		hit_stop_remaining = 0.0
+
+
+func _clear_shake_state() -> void:
+	trauma = 0.0
+	shake_offset = Vector2.ZERO
+	shake_roll = 0.0
+
+
+func _sample_shake_axis(seed_phase: float, time_val: float) -> float:
+	return 0.6 * sin(time_val * 11.0 + seed_phase) + 0.4 * sin(time_val * 23.0 + seed_phase * 2.0)
+
+
+func _prune_flash_timestamps(now_usec: int) -> void:
+	var cutoff := now_usec - FLASH_WINDOW_USEC
+	var kept: Array[int] = []
+	for stamp_usec in _flash_timestamps_usec:
+		if stamp_usec >= cutoff:
+			kept.append(stamp_usec)
+	_flash_timestamps_usec = kept
+
+
+func _soften_flash_color(color: Color) -> Color:
+	var luma := color.r * 0.299 + color.g * 0.587 + color.b * 0.114
+	if luma > 0.65:
+		var warm_muted := Color(0.78, 0.58, 0.24, color.a)
+		return color.lerp(warm_muted, 0.55)
+	return color
+
+
+func _get_loc() -> Node:
+	return get_node_or_null("/root/Loc") if is_inside_tree() else null
+
+
+func _get_item_scale(target: CanvasItem) -> Vector2:
+	if target is Node2D:
+		return (target as Node2D).scale
+	return (target as Control).scale
+
+
+func _set_item_scale(target: CanvasItem, value: Vector2) -> void:
+	if target is Node2D:
+		(target as Node2D).scale = value
+	else:
+		(target as Control).scale = value
+
+
+func _track_pop_target(target: CanvasItem) -> void:
+	for i in range(_active_pop_targets.size() - 1, -1, -1):
+		var obj: Object = _active_pop_targets[i].get_ref()
+		if obj == null or not is_instance_valid(obj):
+			_active_pop_targets.remove_at(i)
+		elif obj == target:
+			return
+	_active_pop_targets.append(weakref(target))
+
+
+func _untrack_pop_target(target: CanvasItem) -> void:
+	for i in range(_active_pop_targets.size() - 1, -1, -1):
+		var obj: Object = _active_pop_targets[i].get_ref()
+		if obj == null or not is_instance_valid(obj) or obj == target:
+			_active_pop_targets.remove_at(i)
+
+
+func _restore_pop_target(target: CanvasItem) -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	if target.has_meta(POP_TWEEN_META):
+		var tween := target.get_meta(POP_TWEEN_META) as Tween
+		if tween != null and tween.is_valid():
+			tween.kill()
+		target.remove_meta(POP_TWEEN_META)
+	if target.has_meta(REST_SCALE_META):
+		_set_item_scale(target, target.get_meta(REST_SCALE_META))
+		target.remove_meta(REST_SCALE_META)
+	_untrack_pop_target(target)
+
+
+func _restore_all_pop_targets() -> void:
+	var targets := _active_pop_targets.duplicate()
+	_active_pop_targets.clear()
+	for target_ref in targets:
+		var obj: Object = target_ref.get_ref()
+		if obj is CanvasItem and is_instance_valid(obj):
+			_restore_pop_target(obj as CanvasItem)
+
+
+func _on_pop_tween_finished(target_ref: WeakRef, finished_tween: Tween) -> void:
+	var obj: Object = target_ref.get_ref()
+	if obj == null or not is_instance_valid(obj) or not (obj is CanvasItem):
+		return
+	var target := obj as CanvasItem
+	if not target.has_meta(POP_TWEEN_META) or target.get_meta(POP_TWEEN_META) != finished_tween:
+		return
+	target.remove_meta(POP_TWEEN_META)
+	if target.has_meta(REST_SCALE_META):
+		_set_item_scale(target, target.get_meta(REST_SCALE_META))
+		target.remove_meta(REST_SCALE_META)
+	_untrack_pop_target(target)
+
+
+func _on_pop_target_exiting(target_ref: WeakRef) -> void:
+	var obj: Object = target_ref.get_ref()
+	if obj == null or not is_instance_valid(obj) or not (obj is CanvasItem):
+		return
+	var target := obj as CanvasItem
+	target.set_meta(POP_EXIT_FLAG_META, false)
+	_restore_pop_target(target)
