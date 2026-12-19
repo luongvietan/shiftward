@@ -18,18 +18,18 @@ static var _white_tex: ImageTexture = null
 
 # Per-model display tuning in logical 640x360 pixels: { "scale": float, "y_off": float, "can_flip": bool }
 const HD2D_MODEL_TUNING: Dictionary = {
-	"legend_L01": { "scale": 0.90, "y_off": 4.0, "can_flip": true },
-	"legend_L02": { "scale": 0.90, "y_off": 4.0, "can_flip": true },
-	"legend_L03": { "scale": 0.90, "y_off": 4.0, "can_flip": true },
-	"legend_L04": { "scale": 0.90, "y_off": 4.0, "can_flip": true },
-	"legend_L05": { "scale": 0.90, "y_off": 4.0, "can_flip": true },
-	"legend_L06": { "scale": 0.92, "y_off": 4.0, "can_flip": true },
-	"enemy_crawler": { "scale": 0.66, "y_off": 4.0, "can_flip": true },
-	"enemy_sprinter": { "scale": 0.74, "y_off": 4.0, "can_flip": true },
-	"enemy_golem": { "scale": 0.80, "y_off": 5.0, "can_flip": true },
-	"enemy_aegis_weaver": { "scale": 0.80, "y_off": 3.0, "can_flip": true },
-	"enemy_rift_stalker": { "scale": 0.78, "y_off": 4.0, "can_flip": true },
-	"enemy_anchor_brute": { "scale": 0.92, "y_off": 6.0, "can_flip": true },
+	"legend_L01": { "scale": 0.90, "y_off": 4.5, "can_flip": true },
+	"legend_L02": { "scale": 0.90, "y_off": 4.5, "can_flip": true },
+	"legend_L03": { "scale": 0.90, "y_off": 4.5, "can_flip": true },
+	"legend_L04": { "scale": 0.90, "y_off": 4.5, "can_flip": true },
+	"legend_L05": { "scale": 0.90, "y_off": 4.5, "can_flip": true },
+	"legend_L06": { "scale": 0.91, "y_off": 4.5, "can_flip": true },
+	"enemy_crawler": { "scale": 0.68, "y_off": 4.5, "can_flip": true },
+	"enemy_sprinter": { "scale": 0.72, "y_off": 4.5, "can_flip": true },
+	"enemy_golem": { "scale": 0.86, "y_off": 5.0, "can_flip": true },
+	"enemy_aegis_weaver": { "scale": 0.84, "y_off": 2.0, "can_flip": true },
+	"enemy_rift_stalker": { "scale": 0.80, "y_off": 4.5, "can_flip": true },
+	"enemy_anchor_brute": { "scale": 1.18, "y_off": 6.5, "can_flip": true },
 	"landmark_core": { "scale": 0.84, "y_off": 10.0, "can_flip": false },
 	"landmark_anchor": { "scale": 0.84, "y_off": 10.0, "can_flip": false },
 	"prop_sakura_tree": { "scale": 0.82, "y_off": 5.0, "can_flip": false },
@@ -68,6 +68,7 @@ var _hd2d_anchor: Vector2 = Vector2(32.0, 60.0)
 var _hd2d_can_flip: bool = false
 var _using_hd2d: bool = false
 var _c_flip_x: float = 0.0
+var _c_breathe: float = 0.0
 
 var _has_state_cache: bool = false
 var _c_yaw: float = 0.0
@@ -213,7 +214,7 @@ func _draw() -> void:
 			Vector2(0.0, 1.0),
 		])
 		var cols_h := PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE])
-		draw_polygon(pts_h, cols_h, uvs_h, _hd2d_tex)
+		draw_polygon(pts_h, cols_h, uvs_h, get_white_tex())
 		return
 
 	var pts := PackedVector2Array([
@@ -251,10 +252,13 @@ func update_state(
 	hit_flash_color: Color = Color(0.96, 0.76, 0.42),
 	opacity_val: float = 1.0,
 	hero_rim_boost_val: float = 0.0,
-	rim_tint_color: Color = Color(0.95, 0.84, 0.56)
+	rim_tint_color: Color = Color(0.95, 0.84, 0.56),
+	tilt_rad: float = 0.0,
+	idle_breathe_val: float = 0.0
 ) -> void:
 	position = Vector2(round(screen_anchor.x), round(screen_anchor.y))
 	scale = squash_scale
+	rotation = tilt_rad
 	z_index = phys_depth_z
 	var clamped_flash := clampf(hit_flash_val, 0.0, 0.58)
 	var clamped_opacity := clampf(opacity_val, 0.0, 1.0)
@@ -280,6 +284,9 @@ func update_state(
 		if not _has_state_cache or not is_equal_approx(_c_flip_x, want_flip):
 			_c_flip_x = want_flip
 			_hd2d_mat.set_shader_parameter("flip_x", want_flip)
+		if not _has_state_cache or not is_equal_approx(_c_breathe, idle_breathe_val):
+			_c_breathe = idle_breathe_val
+			_hd2d_mat.set_shader_parameter("idle_breathe", idle_breathe_val)
 		if not _has_state_cache or not _c_wind.is_equal_approx(wind_bend_vec):
 			_c_wind = wind_bend_vec
 			_hd2d_mat.set_shader_parameter("wind_bend", wind_bend_vec)

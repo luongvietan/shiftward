@@ -689,17 +689,27 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 			var np_sz := _font_bold.get_string_size(np_title, HORIZONTAL_ALIGNMENT_LEFT, -1, np_fs)
 			var np_pos := Vector2(np_rect.position.x + (np_rect.size.x - np_sz.x) * 0.5, np_rect.position.y + np_rect.size.y * 0.5 + np_fs * 0.34)
 			c.draw_string(_font_bold, np_pos, np_title, HORIZONTAL_ALIGNMENT_LEFT, -1, np_fs, Color("#F5D98E"))
+			# Cover baked EN sub-ribbon (e.g. "PYRO • SPELL") cleanly with localized VI element · type tag (fixes D10!)
+			var sub_rect := Rect2(Vector2(s.x * 0.245, s.y * 0.156), Vector2(s.x * 0.320, s.y * 0.044))
+			c.draw_style_box(_sb_top_plaque, sub_rect)
+			var el_vi := String(loc_c.element_name(String(card_def.get("tag", "")))) if loc_c != null else String(card_def.get("tag", ""))
+			var is_rune_s := String(card_def.get("category", "")) == "SLAB_RUNE"
+			var sub_lbl := "%s · %s" % [el_vi, "ẤN" if is_rune_s else "PHÉP"]
+			var sub_fs := _fit_font_size(_font_bold, sub_lbl, sub_rect.size.x - 4.0 * sc, int(round(6.0 * sc)), 5)
+			var sub_sz := _font_bold.get_string_size(sub_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, sub_fs)
+			var sub_pos := Vector2(sub_rect.position.x + (sub_rect.size.x - sub_sz.x) * 0.5, sub_rect.position.y + sub_rect.size.y * 0.5 + sub_fs * 0.32)
+			c.draw_string(_font_bold, sub_pos, sub_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, sub_fs, Color("#E4D4AE"))
 
-		# 3b. Obsidian-Gold Hand-Readability Micro-Plaque (strictly inside lower stat box y=0.728..0.892)
+		# 3b. Obsidian-Gold Hand-Readability Micro-Plaque (strictly inside lower stat box y=0.726..0.900)
 		# - Shown ONLY below 220px width so the 360° Collector Inspector (304px) reveals the pristine sculpted plate!
 		# - Shown on ALL Spell/Rune cards (C05..C10) in BOTH VI & EN for instant hand-scale legibility.
 		# - Shown on Legend cards (L01..L06) in VI mode so roles/stats read naturally in Vietnamese.
 		var show_micro_plaque := should_show_micro_plaque(card_id, loc_lang, s.x, debug_mode)
 		if show_micro_plaque:
-			var px := s.x * 0.104
-			var py := s.y * 0.730
-			var pw := s.x * 0.792
-			var ph := s.y * 0.160
+			var px := s.x * 0.100
+			var py := s.y * 0.726
+			var pw := s.x * 0.800
+			var ph := s.y * 0.174
 			var p_rect := Rect2(Vector2(px, py), Vector2(pw, ph))
 			var cr_p := int(round(maxf(2.0, 3.0 * sc)))
 			if _sb_micro_plaque == null:

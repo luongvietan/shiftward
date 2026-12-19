@@ -1679,9 +1679,12 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 
 		var vox_id := String(tower.get("voxel_id", "legend_" + def_id))
 		var use_legend_model := VoxelStackNode.has_model(vox_id)
-		var breathe_y := 0.0
+		var breathe_wave := 0.0
+		var idle_tilt := 0.0
 		if not reduce_flashing and not reduce_camera_motion and not _tower_drop_anims.has(tid):
-			breathe_y = sin(_time * 2.8 + float(tid) * 1.9) * 0.9
+			# Feet-locked shader breathing (boots NEVER float/jitter on the obsidian slab, scale settles to exact Vector2.ONE!)
+			breathe_wave = sin(_time * 2.4 + float(tid) * 1.9)
+			idle_tilt = sin(_time * 1.6 + float(tid) * 2.3) * 0.011
 		var hero_rim_tint := Color(String(tower.get("color", "#F4C430"))).lerp(Color("#F2D68F"), 0.45)
 		if use_legend_model:
 			var k_leg := "legend_%d" % int(tid)
@@ -1689,9 +1692,10 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 			vl.base_pixel_scale = 1.0
 			var lunge_dir := Vector2(cos(cur_yaw + PI * 0.5), sin(cur_yaw + PI * 0.5) * _cur_iso_squash)
 			var lunge_off := lunge_dir * (recoil * (4.8 if is_path_vanguard else -2.8))
-			var leg_screen := pos + Vector2(0.0, -drop_y + breathe_y) + lunge_off
+			var attack_tilt := 0.0 if reduce_camera_motion else clampf(lunge_off.x * 0.020, -0.10, 0.10)
+			var leg_screen := pos + Vector2(0.0, -drop_y) + lunge_off
 			var z_base := 2.2 if not is_path_vanguard else 1.2
-			vl.update_state(leg_screen, phys_depth_z_index(pos.y, z_base), cur_yaw, t_stretch, Vector2.ZERO, cloud, fm, oc_val, 0.0, h_flash, squash, flash_col, 1.0, 1.0, hero_rim_tint)
+			vl.update_state(leg_screen, phys_depth_z_index(pos.y, z_base), cur_yaw, t_stretch, Vector2.ZERO, cloud, fm, oc_val, 0.0, h_flash, squash, flash_col, 1.0, 1.0, hero_rim_tint, idle_tilt + attack_tilt, breathe_wave)
 			active_keys[k_leg] = true
 		else:
 			# Fallback to legacy articulated elemental voxel tower when ply2d strip is unregistered
@@ -1705,7 +1709,7 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 			var k_base := "tower_%d_base" % int(tid)
 			var vb := _get_or_create_voxel(k_base, "tower_%s_base" % fb_tid)
 			vb.base_pixel_scale = 1.25
-			var base_screen := pos + Vector2(0.0, -drop_y + breathe_y)
+			var base_screen := pos + Vector2(0.0, -drop_y)
 			vb.update_state(base_screen, phys_depth_z_index(pos.y, 1.5), 0.785, t_stretch, Vector2.ZERO, cloud, fm, oc_val * 0.45, 0.0, h_flash, squash, flash_col, 1.0, 0.8, hero_rim_tint)
 			active_keys[k_base] = true
 			var k_tur := "tower_%d_turret" % int(tid)
@@ -1726,7 +1730,31 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 		var fy := float(enemy["fy"])
 		var rest_pos := grid_to_iso(fx, fy, 1.0)
 		var pos := rest_pos + _get_enemy_shift_offset(enemy)
-		var bob := absf(sin(float(enemy["bob_phase"]))) * 2.6
+		var bob_phase := float(enemy["bob_phase"])
+		var bob := absf(sin(bob_phase)) * 2.6
+		var en_tilt := 0.0
+		var is_boss_en := bool(enemy["is_boss"])
+		var en_frozen := float(enemy.get("freeze_timer", 0.0)) > 0.0
+		if reduce_camera_motion or en_frozen:
+			bob = 3.6 if def_id == "aegis_weaver" else 0.0
+		elif def_id == "aegis_weaver":
+			# Serene floating levitation hover for Aegis Weaver construct
+			bob = 3.4 + sin(_time * 2.6 + float(eid) * 1.7) * 2.2
+			en_tilt = sin(_time * 1.8 + float(eid)) * 0.025
+		elif def_id == "sprinter":
+			bob = absf(sin(bob_phase * 1.15)) * 3.1
+			en_tilt = sin(bob_phase * 1.15) * 0.068
+		elif def_id == "rift_stalker":
+			bob = absf(sin(bob_phase * 1.05)) * 2.5
+			en_tilt = sin(bob_phase * 1.05) * 0.052
+		elif is_boss_en:
+			# Weighty siege stomp cadence for colossal Anchor Brute Boss
+			var stomp_s := absf(sin(bob_phase * 0.72))
+			bob = stomp_s * 2.0
+			en_tilt = sin(bob_phase * 0.72) * 0.032
+		else:
+			en_tilt = sin(bob_phase) * 0.036
+
 		var flashed := 0.0
 		var en_flash_col := flash_col
 		if _enemy_hit_flashes.has(eid):
@@ -1737,10 +1765,9 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 		elif float(enemy["hit_flash"]) > 0.0:
 			var sim_frac := clampf(float(enemy["hit_flash"]) / 0.09, 0.0, 1.0)
 			flashed = sim_frac * (REDUCED_HIT_FLASH_MAX if reduce_flashing else HIT_FLASH_STD_MAX)
-		var is_boss_en := bool(enemy["is_boss"])
 		var en_stretch_fac := 0.52 if is_boss_en else 0.62
 		var enemy_stretch := (1.0 + (_xray_stretch - 1.0) * en_stretch_fac) if _xray_stretch > 1.2 else _xray_stretch
-		var chilled := 1.0 if (float(enemy.get("freeze_timer", 0.0)) > 0.0 or float(enemy.get("slow_timer", 0.0)) > 0.0) else 0.0
+		var chilled := 1.0 if (en_frozen or float(enemy.get("slow_timer", 0.0)) > 0.0) else 0.0
 		var enemy_scale := Vector2.ONE
 		var kb_off := Vector2.ZERO
 		if _enemy_hit_pops.has(eid):
@@ -1766,6 +1793,8 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 		var m_en := "enemy_" + def_id
 		var ve := _get_or_create_voxel(k_en, m_en)
 		ve.base_pixel_scale = 1.25 if is_boss_en else 1.15
+		var en_rim_boost := 0.72 if def_id == "rift_stalker" else (0.50 if is_boss_en else (0.42 if def_id == "aegis_weaver" else 0.28))
+		var en_rim_col := Color("#C996FF") if def_id == "rift_stalker" else (Color("#FFD477") if is_boss_en else (Color("#61E6BA") if def_id == "aegis_weaver" else Color("#9EB4D4")))
 		ve.update_state(
 			pos + kb_off + Vector2(0.0, 3.0 - bob),
 			phys_depth_z_index(pos.y, 3.0 + bob),
@@ -1778,7 +1807,11 @@ func _sync_articulated_voxel_scene(dt: float) -> void:
 			chilled,
 			flashed,
 			enemy_scale,
-			en_flash_col
+			en_flash_col,
+			1.0,
+			en_rim_boost,
+			en_rim_col,
+			en_tilt
 		)
 		active_keys[k_en] = true
 

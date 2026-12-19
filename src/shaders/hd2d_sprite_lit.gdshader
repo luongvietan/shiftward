@@ -8,12 +8,13 @@ shader_type canvas_item;
 // - Cloud shadow dimming, Cryo frost sheen, Overclock violet-gold rim, element hit-flash & opacity
 // 100% WebGL2 / GL Compatibility safe.
 
-uniform sampler2D albedo_tex : filter_nearest, repeat_disable;
-uniform sampler2D normal_tex : filter_nearest, repeat_disable;
+uniform sampler2D albedo_tex : filter_linear_mipmap, repeat_disable;
+uniform sampler2D normal_tex : filter_linear_mipmap, repeat_disable;
 uniform float has_normal = 1.0;
 
 uniform float flip_x = 0.0;
 uniform vec2 wind_bend = vec2(0.0, 0.0);
+uniform float idle_breathe = 0.0;
 uniform float cloud_dim = 0.0;
 uniform float firelight_m = 0.0;
 uniform float overclock_glow = 0.0;
@@ -26,9 +27,14 @@ uniform vec3 rim_tint = vec3(0.95, 0.84, 0.56);
 
 void fragment() {
 	vec2 uv = UV;
-	// Quadratic-spring wind sway anchored cleanly at sprite base (UV.y = 1.0 -> 0 bend)
+	// Quadratic-spring wind sway & feet-locked upper-body breathing (boots stay 100% anchored at UV.y = 1.0!)
 	float h_norm = clamp(1.0 - uv.y, 0.0, 1.0);
+	float upper_mask = smoothstep(0.18, 0.84, h_norm);
 	uv.x -= wind_bend.x * (h_norm * h_norm) * 0.016;
+	if (abs(idle_breathe) > 0.0001) {
+		uv.y += idle_breathe * upper_mask * 0.011;
+		uv.x = 0.5 + (uv.x - 0.5) * (1.0 - idle_breathe * upper_mask * 0.012);
+	}
 	if (flip_x > 0.5) {
 		uv.x = 1.0 - uv.x;
 	}
@@ -37,9 +43,10 @@ void fragment() {
 	}
 
 	vec4 alb = texture(albedo_tex, uv);
-	if (alb.a < 0.08) {
+	if (alb.a < 0.06) {
 		discard;
 	}
+	float clean_a = smoothstep(0.06, 0.22, alb.a);
 
 	vec3 N = vec3(0.0, 0.0, 1.0);
 	if (has_normal > 0.5) {
@@ -76,13 +83,13 @@ void fragment() {
 		col += vec3(0.98, 0.64, 0.24) * v * (0.20 + 0.24 * warm_side) * ink_keep;
 	}
 
-	// Crisp Silhouette Edge Rim for Legends & Overclocked Units (reads cleanly at 1280x720!)
+	// Crisp Silhouette Edge Rim for Legends, Stealth Enemies & Overclocked Units (reads cleanly at 720p & 1080p!)
 	float edge_rim = clamp(1.0 - max(N.z, 0.0), 0.0, 1.0);
 	if (hero_rim_boost > 0.01) {
-		col += rim_tint * edge_rim * hero_rim_boost * 0.28 * ink_keep;
+		col += rim_tint * (0.04 + 0.30 * edge_rim) * hero_rim_boost * ink_keep;
 	}
 	if (overclock_glow > 0.01) {
-		vec3 oc_col = mix(vec3(0.72, 0.36, 0.98), vec3(1.0, 0.86, 0.44), clamp(h_norm, 0.0, 1.0));
+		vec3 oc_col = mix(vec3(0.71, 0.51, 1.0), vec3(1.0, 0.83, 0.47), clamp(h_norm, 0.0, 1.0));
 		col += oc_col * (0.14 + 0.52 * edge_rim) * clamp(overclock_glow, 0.0, 1.0) * ink_keep;
 	}
 
@@ -96,5 +103,7 @@ void fragment() {
 		col = mix(col, hit_flash_color, clamp(hit_flash, 0.0, 0.58) * (0.35 + 0.65 * ink_keep));
 	}
 
-	COLOR = vec4(clamp(col, 0.0, 1.0), alb.a * clamp(opacity, 0.0, 1.0) * COLOR.a);
+	// Do NOT multiply by COLOR.a here: Godot pre-multiplies unflipped draw_polygon TEXTURE alpha into COLOR.a,
+	// which would erase non-symmetric silhouettes whenever flip_x == 1.0!
+	COLOR = vec4(clamp(col, 0.0, 1.0), clean_a * clamp(opacity, 0.0, 1.0));
 }
