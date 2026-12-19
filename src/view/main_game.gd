@@ -18,6 +18,8 @@ const COL_OC_GOLD := Color("#FFF2C2")
 
 var sim: SimEngine
 var binder: BinderStore
+var settings: SettingsStore
+var _loading_prefs: bool = false
 var _world_viewport: SubViewport
 var _world_display: TextureRect
 var board_diorama: BoardDiorama
@@ -269,8 +271,11 @@ func _ready() -> void:
 	theme = ShiftwardTheme.build_theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	binder = BinderStore.new()
+	settings = SettingsStore.new()
 	_detect_cli_capture_mode()
 	_build_scene_hierarchy()
+	if juice != null:
+		juice.shake_strength = SettingsStore.DEFAULT_SHAKE_STRENGTH
 	if Loc != null:
 		Loc.language_changed.connect(_on_language_changed)
 	if DisplayServer.get_name() != "headless" and _capture_mode == "":
@@ -279,39 +284,55 @@ func _ready() -> void:
 
 
 func _load_user_prefs() -> void:
-	if binder == null:
-		return
-	var prefs := binder.load_prefs()
-	if prefs.is_empty():
-		return
+	if settings == null:
+		settings = SettingsStore.new()
+	_loading_prefs = true
+	var loaded := settings.load_from_disk()
+	if not loaded and not settings.save_locked_future_version and binder != null:
+		var legacy := binder.load_prefs()
+		if not legacy.is_empty():
+			settings.apply_dict({
+				"lang": legacy.get("lang", settings.lang),
+				"bgm_volume": legacy.get("bgm_slider", settings.bgm_volume),
+				"sfx_volume": legacy.get("sfx_slider", settings.sfx_volume),
+				"muted": legacy.get("muted", settings.muted),
+				"shake_enabled": legacy.get("shake_enabled", settings.shake_enabled),
+				"shake_strength": legacy.get("shake_strength", SettingsStore.DEFAULT_SHAKE_STRENGTH),
+				"reduce_flashing": legacy.get("reduce_flashing", settings.reduce_flashing),
+				"slowmo_mode": legacy.get("slowmo_setting", settings.slowmo_mode),
+			})
 	if Loc != null:
-		Loc.set_language(String(prefs.get("lang", "VI")))
+		Loc.set_language(settings.lang)
 	if AudioManager != null:
-		AudioManager.set_bus_volume_slider("BGM_Bus", float(prefs.get("bgm_slider", 1.0)))
-		AudioManager.set_bus_volume_slider("SFX_Bus", float(prefs.get("sfx_slider", 1.0)))
-		AudioManager.set_muted(bool(prefs.get("muted", false)))
-	var rf := bool(prefs.get("reduce_flashing", false))
+		AudioManager.set_bus_volume_slider("BGM_Bus", settings.bgm_volume)
+		AudioManager.set_bus_volume_slider("SFX_Bus", settings.sfx_volume)
+		AudioManager.set_muted(settings.muted)
 	if juice != null:
-		juice.shake_enabled = bool(prefs.get("shake_enabled", true))
-		juice.shake_strength = float(prefs.get("shake_strength", 1.0))
-		juice.reduce_flashing = rf
+		juice.shake_enabled = settings.shake_enabled
+		juice.shake_strength = settings.shake_strength
+		juice.reduce_flashing = settings.reduce_flashing
+		juice.reduce_camera_motion = settings.reduce_camera_motion
+	_slowmo_setting = settings.slowmo_mode
+	_loading_prefs = false
 	_sync_accessibility_to_children()
-	_slowmo_setting = clampi(int(prefs.get("slowmo_setting", 0)), 0, 2)
+	_sync_overlay_setting_labels()
 
 
 func _save_user_prefs() -> void:
-	if binder == null or DisplayServer.get_name() == "headless" or _capture_mode != "":
+	if _loading_prefs or settings == null or DisplayServer.get_name() == "headless" or _capture_mode != "":
 		return
-	binder.save_prefs({
-		"lang": Loc.lang if Loc != null else "VI",
-		"bgm_slider": AudioManager.bgm_slider if AudioManager != null else 1.0,
-		"sfx_slider": AudioManager.sfx_slider if AudioManager != null else 1.0,
-		"muted": AudioManager.muted if AudioManager != null else false,
-		"shake_enabled": juice.shake_enabled if juice != null else true,
-		"shake_strength": juice.shake_strength if juice != null else 1.0,
-		"reduce_flashing": juice.reduce_flashing if juice != null else false,
-		"slowmo_setting": _slowmo_setting,
-	})
+	settings.lang = Loc.lang if Loc != null else settings.lang
+	if AudioManager != null:
+		settings.bgm_volume = AudioManager.bgm_slider
+		settings.sfx_volume = AudioManager.sfx_slider
+		settings.muted = AudioManager.muted
+	if juice != null:
+		settings.shake_enabled = juice.shake_enabled
+		settings.shake_strength = juice.shake_strength
+		settings.reduce_flashing = juice.reduce_flashing
+		settings.reduce_camera_motion = juice.reduce_camera_motion
+	settings.slowmo_mode = _slowmo_setting
+	settings.save_to_disk()
 
 
 func _detect_cli_capture_mode() -> void:
@@ -453,7 +474,10 @@ func _build_scene_hierarchy() -> void:
 	overlays.bgm_volume_changed.connect(_on_bgm_volume_changed)
 	overlays.sfx_volume_changed.connect(_on_sfx_volume_changed)
 	overlays.shake_strength_cycle_requested.connect(_cycle_shake_strength)
+	overlays.shake_strength_changed.connect(_on_shake_strength_changed)
 	overlays.reduce_flash_toggle_requested.connect(_toggle_reduce_flashing)
+	overlays.reduce_motion_toggle_requested.connect(_toggle_reduce_camera_motion)
+	overlays.booster_revealed.connect(_on_booster_revealed)
 	overlay_layer.add_child(overlays)
 
 
@@ -2514,21 +2538,29 @@ func _cycle_slowmo_mode() -> void:
 func _toggle_shake() -> void:
 	juice.shake_enabled = not juice.shake_enabled
 	if juice.shake_enabled and juice.shake_strength <= 0.05:
-		juice.shake_strength = 1.0
+		juice.shake_strength = SettingsStore.DEFAULT_SHAKE_STRENGTH
 	_sync_overlay_setting_labels()
 	_save_user_prefs()
 
 
 func _cycle_shake_strength() -> void:
-	if juice.shake_strength > 0.75:
-		juice.shake_strength = 0.5
+	if juice.shake_strength > 0.70:
+		juice.shake_strength = 0.50
 		juice.shake_enabled = true
-	elif juice.shake_strength > 0.1:
+	elif juice.shake_strength > 0.05:
 		juice.shake_strength = 0.0
 		juice.shake_enabled = false
 	else:
-		juice.shake_strength = 1.0
+		juice.shake_strength = SettingsStore.DEFAULT_SHAKE_STRENGTH
 		juice.shake_enabled = true
+	_sync_overlay_setting_labels()
+	_save_user_prefs()
+
+
+func _on_shake_strength_changed(val: float) -> void:
+	var clamped := clampf(val, 0.0, 1.0)
+	juice.shake_strength = clamped
+	juice.shake_enabled = clamped > 0.001
 	_sync_overlay_setting_labels()
 	_save_user_prefs()
 
@@ -2553,6 +2585,21 @@ func _toggle_reduce_flashing() -> void:
 	_sync_accessibility_to_children()
 	_sync_overlay_setting_labels()
 	_save_user_prefs()
+
+
+func _toggle_reduce_camera_motion() -> void:
+	juice.reduce_camera_motion = not juice.reduce_camera_motion
+	_sync_accessibility_to_children()
+	_sync_overlay_setting_labels()
+	_save_user_prefs()
+
+
+func _on_booster_revealed(_pack_index: int, finish_tier: int, global_center: Vector2) -> void:
+	if juice == null:
+		return
+	var tier := JuiceController.FeedbackTier.LARGE if finish_tier >= 3 else JuiceController.FeedbackTier.MEDIUM
+	var col := CardWidget.COL_GOLD_24K if finish_tier >= 3 else ShiftwardTheme.COL_TEAL
+	juice.feedback(tier, global_center, col, { "skip_hit_stop": true, "no_zoom": true })
 
 
 func _on_bgm_volume_changed(val: float) -> void:
@@ -2597,13 +2644,13 @@ func _sync_overlay_setting_labels() -> void:
 		return
 	var slow_val := "0.25x" if _slowmo_setting == 0 else (Loc.t("top_slow_pause") if _slowmo_setting == 1 else Loc.t("opt_off"))
 	overlays.setting_slowmo_label = Loc.tf("btn_slowmo_fmt", [slow_val])
-	overlays.setting_shake_label = "%s: %s" % [Loc.t("lbl_shake_strength"), Loc.t("opt_on") if juice.shake_enabled else Loc.t("opt_off")]
 	overlays.setting_mute_label = Loc.tf("btn_sfx_fmt", [Loc.t("opt_off") if AudioManager.muted else Loc.t("opt_on")])
 	overlays.setting_xray_label = Loc.t("btn_preview_xray_on") if (board_diorama != null and board_diorama.xray_slices_enabled) else Loc.t("btn_preview_xray")
 	overlays.setting_bgm_slider = AudioManager.bgm_slider
 	overlays.setting_sfx_slider = AudioManager.sfx_slider
 	overlays.setting_shake_strength = juice.shake_strength if juice.shake_enabled else 0.0
 	overlays.setting_reduce_flash = juice.reduce_flashing
+	overlays.setting_reduce_motion = juice.reduce_camera_motion
 	overlays.sync_pause_settings_controls()
 
 
@@ -3016,12 +3063,10 @@ func _tick_capture_driver(delta: float) -> void:
 						{ "id": "L05", "finish_tier": 4, "seal_id": "SWIFT", "serial_tag": "005/006 *24K", "bonus_atk": 28, "bonus_def": 24, "awaken_lv": 1, "battle_mark": "WIN#01 · 16.8k DMG", "is_heirloom": true },
 					]
 					overlays.show_booster_offer(1, demo_pack, sim.card_defs, sim.legend_defs)
-					# Reveal 2 of 3 packs so screenshot showcases both Holo flip-reveal AND sealed pack!
-					for b in overlays.find_children("*", "Button", true, false):
-						var btn := b as Button
-						if btn != null and btn.text.find("MỞ HẾT") != -1:
-							btn.pressed.emit()
-							break
+					# Reveal all 3 packs via RevealAllButton so screenshot showcases Holo flip-reveal!
+					var rev_btn := overlays.find_child("RevealAllButton", true, false) as Button
+					if rev_btn != null:
+						rev_btn.pressed.emit()
 					_set_hud_modal_locked(true)
 					_capture_stage = 7
 					_capture_timer = 0.0

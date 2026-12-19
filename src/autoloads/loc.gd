@@ -1,5 +1,5 @@
 extends Node
-## Autoload Loc: Complete Bilingual Localization (Vietnamese VI / English EN) for SHIFTWARD v0.4.
+## Autoload Loc: Complete Bilingual Localization (Vietnamese VI / English EN) for SHIFTWARD.
 ## Uses bundled Be Vietnam Pro TTF fonts for razor-sharp Vietnamese diacritics on Desktop & WebGL2.
 
 signal language_changed(lang: String)
@@ -17,8 +17,8 @@ const STRINGS: Dictionary = {
 		"VI": "HUYỀN THOẠI ĐỨT GÃY",
 	},
 	"title_pitch": {
-		"EN": "Deploy [HIGH] ranged & [PATH] Vanguard Legends — or slide the 6x6 stone viaduct mid-wave to drag pinned foes into a Faultline Overclock x3.0–6.0!",
-		"VI": "Triển khai Huyền Thoại [CAO] & Tiên Phong [ĐƯỜNG] — hoặc trượt bàn đá 6x6 ngay giữa trận để kéo cả bầy quái vào vùng Quá Tải x3.0–6.0!",
+		"EN": "Deploy [HIGH] ranged & [PATH] Vanguard Legends — or slide the 6×6 stone viaduct mid-wave to drag pinned foes into a Faultline Overclock ×3.0–6.0.",
+		"VI": "Triển khai Huyền Thoại [CAO] & Tiên Phong [ĐƯỜNG] — hoặc trượt bàn đá 6×6 ngay giữa trận để kéo nhóm quái vào vùng Quá Tải ×3.0–6.0.",
 	},
 	"btn_play_campaign": {
 		"EN": "PLAY CAMPAIGN (5 WAVES)",
@@ -41,12 +41,12 @@ const STRINGS: Dictionary = {
 		"VI": "HƯỚNG DẪN CHƠI NHANH",
 	},
 	"title_pill_top": {
-		"EN": "3D HOLOGRAPHIC TCG  •  TECTONIC SLIDING TD  •  SINGLE-PLAYER CAMPAIGN",
-		"VI": "THẺ BÀI HOLO 3D  •  CHIẾN THUẬT TRƯỢT ĐỊA CHẤN  •  CHIẾN DỊCH ĐỘC LẬP",
+		"EN": "SLIDING STONE VIADUCT  •  HOLOGRAPHIC LEGENDS",
+		"VI": "BÀN ĐÁ ĐỊA CHẤN 6×6  •  HUYỀN THOẠI NGUYÊN TỐ",
 	},
 	"title_badge_bot": {
-		"EN": "SHIFTWARD v0.4  |  6 ELEMENTAL LEGENDS  |  5 WAVES + BOSS",
-		"VI": "SHIFTWARD v0.4  |  6 HUYỀN THOẠI NGUYÊN TỐ  |  5 ĐỢT + TRÙM",
+		"EN": "6 ELEMENTAL LEGENDS  |  5-WAVE CAMPAIGN + ENDLESS",
+		"VI": "6 HUYỀN THOẠI NGUYÊN TỐ  |  5 ĐỢT CHIẾN DỊCH + VÔ TẬN",
 	},
 	"title_foot": {
 		"EN": "Drag or Click-to-Target  |  V: X-Ray  |  H: Guide  |  Space: Pause",
@@ -55,7 +55,7 @@ const STRINGS: Dictionary = {
 	"btn_preview_xray": { "EN": "PREVIEW X-RAY LAYERS (V)", "VI": "XEM THỬ LỚP X-RAY (V)" },
 	"btn_preview_xray_on": { "EN": "X-RAY LAYERS: ON (V)", "VI": "LỚP X-RAY: BẬT (V)" },
 	"btn_slowmo_fmt": { "EN": "Slow-Mo: %s", "VI": "Làm Chậm: %s" },
-	"btn_sfx_fmt": { "EN": "Audio SFX: %s", "VI": "Âm Thanh SFX: %s" },
+	"btn_sfx_fmt": { "EN": "Audio: %s", "VI": "Âm Thanh: %s" },
 	"btn_lang_short": { "EN": "LANG: EN", "VI": "NGÔN: VI" },
 	"btn_lang_title": { "EN": "LANG: EN", "VI": "NGÔN NGỮ: VI" },
 
@@ -77,8 +77,8 @@ const STRINGS: Dictionary = {
 	"top_shake_on": { "EN": "Shake", "VI": "Rung" },
 	"top_shake_half": { "EN": "Shk 50%", "VI": "Rung 50%" },
 	"top_shake_off": { "EN": "No Shk", "VI": "Tắt Rung" },
-	"top_sfx_on": { "EN": "SFX", "VI": "SFX" },
-	"top_sfx_off": { "EN": "Mute", "VI": "Tắt SFX" },
+	"top_sfx_on": { "EN": "Audio", "VI": "Âm" },
+	"top_sfx_off": { "EN": "Muted", "VI": "Tắt Âm" },
 	"btn_undo": { "EN": "< Undo Move (Z)", "VI": "< Hoàn Tác (Z)" },
 	"energy_fmt": { "EN": "Energy: %d / %d", "VI": "Năng Lượng: %d / %d" },
 	"shifts_fmt": { "EN": "Shifts: %d / %d", "VI": "Lượt Trượt: %d / %d" },
@@ -112,8 +112,8 @@ const STRINGS: Dictionary = {
 	"synergy_none_board": { "EN": "Board empty — Deploy a Legend!", "VI": "Bàn trống — Triển khai Huyền Thoại!" },
 	"synergy_wildcard_tag": { "EN": "(Wildcard)", "VI": "(Vạn Năng)" },
 	"rules_bbcode": {
-		"EN": "[color=#2EE6D6][b]LEGENDS DUAL-CAST RULES[/b][/color]\n• [color=#FF9E2C][b][HIGH] / [PATH][/b][/color]: Deploy on Slab or Path (Vanguards block & drag foes on Shift!).\n• [color=#FFF2C2][b]AWAKEN[/b][/color]: Drop duplicate Legend -> Lv2 Holo (+35%) -> Lv3 Prism (+85%).\n• [color=#2EE6D6][b]SHIFT[/b][/color]: Drop a card on its matching Shift rail (Row <> or 2x2 Pivot; VESPERA fits ANY!).\n• [color=#FF9E2C][b]OVERCLOCK[/b][/color]: Shift into [b]3 diff Elements[/b] (AETHER = Wildcard) -> x3-6 DMG + Ult!",
-		"VI": "[color=#2EE6D6][b]LUẬT CHƠI DUAL-CAST[/b][/color]\n• [color=#FF9E2C][b][CAO] / [ĐƯỜNG][/b][/color]: Đặt trên Bệ Đá hoặc Lối Đi (Tiên Phong ghìm quái & kéo theo khi trượt!).\n• [color=#FFF2C2][b]THỨC TỈNH[/b][/color]: Thả thẻ trùng lên nhau -> Lv2 Holo (+35%) -> Lv3 Prism (+85%).\n• [color=#2EE6D6][b]TRƯỢT BÀN[/b][/color]: Kéo thẻ vào Ray Trượt tương ứng (Ray Hàng <> hoặc Xoay 2x2; riêng VESPERA trượt TỰ DO!).\n• [color=#FF9E2C][b]QUÁ TẢI x3-6[/b][/color]: Trượt ghép [b]3 Hệ khác nhau[/b] (AETHER vạn năng) -> Tung Tuyệt Kỹ!",
+		"EN": "[color=#2EE6D6][b]LEGENDS DUAL-CAST RULES[/b][/color]\n• [color=#FF9E2C][b][HIGH] / [PATH][/b][/color]: Deploy on Slab or Path (Vanguards block & drag foes on Shift).\n• [color=#FFF2C2][b]AWAKEN[/b][/color]: Drop duplicate Legend -> Lv2 Holo (+35%) -> Lv3 Prism (+85%).\n• [color=#2EE6D6][b]SHIFT[/b][/color]: Drop a card on its matching Shift rail (Row <> or 2x2 Pivot; VESPERA fits ANY).\n• [color=#FF9E2C][b]OVERCLOCK[/b][/color]: Shift into [b]3 diff Elements[/b] (AETHER = Wildcard) -> ×3–6 DMG + Ult.",
+		"VI": "[color=#2EE6D6][b]LUẬT CHƠI DUAL-CAST[/b][/color]\n• [color=#FF9E2C][b][CAO] / [ĐƯỜNG][/b][/color]: Đặt trên Bệ Đá hoặc Lối Đi (Tiên Phong ghìm quái & kéo theo khi trượt).\n• [color=#FFF2C2][b]THỨC TỈNH[/b][/color]: Thả thẻ trùng lên nhau -> Lv2 Holo (+35%) -> Lv3 Prism (+85%).\n• [color=#2EE6D6][b]TRƯỢT BÀN[/b][/color]: Kéo thẻ vào Ray Trượt tương ứng (Ray Hàng <> hoặc Xoay 2x2; riêng VESPERA trượt tự do).\n• [color=#FF9E2C][b]QUÁ TẢI ×3–6[/b][/color]: Trượt ghép [b]3 Hệ khác nhau[/b] (AETHER vạn năng) -> Tung Tuyệt Kỹ.",
 	},
 	"controls_bbcode": {
 		"EN": "[color=#94A3B8][b]CONTROLS[/b][/color]\n• [b]V[/b]: X-Ray | [b]B[/b]: Binder | [b]H[/b]: Guide\n• [b]Space[/b]: Pause | [b]1-3[/b]: Spd | [b]Z[/b]: Undo",
@@ -237,8 +237,8 @@ const STRINGS: Dictionary = {
 	"M10_GRAND_COLLECTOR_name": { "EN": "Grand Collector", "VI": "Nhà Sưu Tập Đại Tài" },
 	"M10_GRAND_COLLECTOR_desc": { "EN": "Own all 6 Legends and unlock 3+ SSR Prism or 24K Gold finishes.", "VI": "Sở hữu đủ 6 Huyền Thoại và mở 3+ hạng SSR Cầu Vồng hoặc Vàng 24K." },
 	"hotkeys_guide_hdr": {
-		"EN": "PRO KEYBOARD & STEAM DECK HOTKEYS",
-		"VI": "PHÍM TẮT CHIẾN THUẬT (BÀN PHÍM & STEAM DECK)",
+		"EN": "KEYBOARD SHORTCUTS & STEAM DECK CONTROLS",
+		"VI": "PHÍM TẮT ĐIỀU KHIỂN & STEAM DECK",
 	},
 	"hotkeys_guide_body": {
 		"EN": "Space: Start Wave / Pause  •  1–3: Speed  •  Tab: Cycle Legend  •  Q/E: Targeting  •  R: Recall (or Flip)  •  M: Mulligan  •  Z: Undo  •  V: X-Ray  •  B: Binder  •  H: Guide  •  Esc: Cancel/Menu",
@@ -392,8 +392,31 @@ const STRINGS: Dictionary = {
 	"lbl_settings_hdr": { "EN": "AUDIO & ACCESSIBILITY", "VI": "ÂM THANH & HỖ TRỢ" },
 	"lbl_bgm_vol": { "EN": "Music Volume", "VI": "Nhạc Nền" },
 	"lbl_sfx_vol": { "EN": "SFX Volume", "VI": "Âm Thanh SFX" },
-	"lbl_shake_strength": { "EN": "Screen Shake", "VI": "Rung Màn Hình" },
-	"lbl_reduce_flash": { "EN": "Reduce Flashing", "VI": "Giảm Chớp Sáng" },
+	"lbl_shake_strength": { "EN": "Screen Shake", "VI": "Độ Rung" },
+	"lbl_reduce_flash": { "EN": "Reduce Flash", "VI": "Giảm Chớp" },
+	"lbl_reduce_motion": { "EN": "Reduce Motion", "VI": "Giảm Chuyển Cam" },
+	"htp_title": {
+		"EN": "HOW TO PLAY SHIFTWARD — LEGENDS OF THE FAULTLINE",
+		"VI": "HƯỚNG DẪN CHƠI SHIFTWARD — HUYỀN THOẠI ĐỨT GÃY",
+	},
+	"htp_p1_title": { "EN": "1. DEPLOY [HIGH] & [PATH]", "VI": "1. TRIỂN KHAI [CAO] & [ĐƯỜNG]" },
+	"htp_p1_body": {
+		"EN": "Deploy [PATH] Vanguards (KAZURA, ROSALYN) to block 2 foes on the road, or [HIGH] Legends on Foundation Slabs. Drop duplicates to Awaken Lv2 -> Lv3 SSR Prism.",
+		"VI": "Đặt Tiên Phong [ĐƯỜNG] (KAZURA, ROSALYN) để ghìm 2 quái trực tiếp trên lối đi, hoặc Xạ Thủ/Pháp Sư [CAO] trên Bệ Đá. Thả thẻ trùng để Thức Tỉnh Lv2 -> Lv3 SSR Prism.",
+	},
+	"htp_p2_title": { "EN": "2. TECTONIC SHIFT & DRAG", "VI": "2. TRƯỢT BÀN ĐÁ & KÉO QUÁI" },
+	"htp_p2_body": {
+		"EN": "Drop a card onto its matching Shift rail (Row <> or 2x2 Pivot; VESPERA fits ANY) mid-wave. Sliding slabs drag pinned foes alongside your Vanguards into Overclock killzones.",
+		"VI": "Kéo thẻ vào Ray Trượt tương ứng (Ray Hàng <> hoặc Xoay 2x2; riêng VESPERA trượt tự do) ngay giữa trận. Khi hàng đá trượt, Tiên Phong kéo theo nhóm quái đang ghìm vào vùng Quá Tải.",
+	},
+	"htp_p3_title": { "EN": "3. OVERCLOCK x3–6 & 24K HEIRLOOM", "VI": "3. QUÁ TẢI x3–6 & DI SẢN 24K" },
+	"htp_p3_body": {
+		"EN": "Shift 3 different Elements into a Line or L-Triad (AETHER VESPERA = Wildcard) for Overclock ×3.0–6.0 and Ultimate Cut-In. Clear Wave 5 to engrave a 24K Gold Heirloom.",
+		"VI": "Trượt ghép cụm 3 Huyền Thoại khác Hệ (AETHER VESPERA là hệ vạn năng) để kích Quá Tải ×3.0–6.0 và Cut-In Tuyệt Kỹ. Thắng Đợt 5 để khắc vĩnh viễn Thẻ Di Sản Vàng 24K.",
+	},
+	"htp_back": { "EN": "GOT IT — BACK", "VI": "ĐÃ HIỂU — QUAY LẠI" },
+	"insp_compare_2d3d": { "EN": "2D|3D COMPARE", "VI": "SO SÁNH 2D|3D" },
+	"insp_mode_prefix": { "EN": "MODE: ", "VI": "XEM: " },
 	"opt_off": { "EN": "OFF", "VI": "Tắt" },
 	"opt_half": { "EN": "50%", "VI": "50%" },
 	"opt_full": { "EN": "100%", "VI": "100%" },

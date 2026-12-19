@@ -1,10 +1,10 @@
 class_name OverlaysUI
 extends Control
-## Unified Bilingual Responsive Screen Stack & Collector Overlays for SHIFTWARD v0.4 — Legends of the Faultline.
+## Unified Bilingual Responsive Screen Stack & Collector Overlays for SHIFTWARD — Legends of the Faultline.
 ## Includes:
 ## - Live 426x240 Highland Meadow Title Screen with featured live 3D Holo SSR Vespera preview & VI/EN toggle
-## - Holo Booster Pack Opening Overlay (tear open 3 packs -> scanline reveal Finish Tier & Tectonic Seal -> claim)
-## - Collection Binder (001/012..012/012) + 300x450 360° Holo 3D POM + GGX Collector Inspector (5 Finishes + Card Flip!)
+## - Holo Booster Pack Opening Overlay (flip-reveal 3 packs -> scanline reveal Finish Tier & Tectonic Seal -> claim)
+## - Collection Binder (001/006..006/006) + 304x431 360° Holo 3D Collector Inspector (5 Finishes + Card Flip)
 ## - Pause / Accessibility Settings Modal + Visual How-To-Play Guide + Relic Vault
 ## - Victory Scorecard with Permanent 24K Gold Heirloom Engraving (`user://shiftward_binder.json`)
 
@@ -29,7 +29,10 @@ signal xray_toggle_requested()
 signal bgm_volume_changed(value: float)
 signal sfx_volume_changed(value: float)
 signal shake_strength_cycle_requested()
+signal shake_strength_changed(value: float)
 signal reduce_flash_toggle_requested()
+signal reduce_motion_toggle_requested()
+signal booster_revealed(pack_index: int, finish_tier: int, global_center: Vector2)
 
 enum ScreenId { NONE = 0, TITLE = 1, PAUSE = 2, HOW_TO_PLAY = 3, DRAFT = 4, RELIC = 5, END = 6, BINDER = 7, INSPECTOR = 8 }
 
@@ -60,8 +63,6 @@ var _return_screen_after_help: int = ScreenId.TITLE
 var _return_screen_after_binder: int = ScreenId.TITLE
 var _backdrop: ColorRect
 var _root_container: Control
-var _last_telemetry_json: String = ""
-var _binder_preview_all: bool = false
 var _last_binder_ref: BinderStore = null
 var _last_legend_defs: Dictionary = {}
 var _last_card_defs: Dictionary = {}
@@ -70,13 +71,13 @@ var _last_end_screen_args: Dictionary = {}
 
 # Live setting labels & values mirrored into Title / Pause menus
 var setting_slowmo_label: String = "Làm Chậm: 0.25x"
-var setting_shake_label: String = "Rung Màn Hình: Bật"
-var setting_mute_label: String = "Âm Thanh SFX: Bật"
+var setting_mute_label: String = "Âm Thanh: Bật"
 var setting_xray_label: String = "XEM THỬ LỚP X-RAY (V)"
 var setting_bgm_slider: float = 1.0
 var setting_sfx_slider: float = 1.0
-var setting_shake_strength: float = 1.0
+var setting_shake_strength: float = SettingsStore.DEFAULT_SHAKE_STRENGTH
 var setting_reduce_flash: bool = false
+var setting_reduce_motion: bool = false
 var selected_hazard_level: int = 0
 var active_run_summary: Dictionary = {}
 var current_run_seed: int = 20261218
@@ -86,20 +87,29 @@ var _pause_bgm_slider: HSlider = null
 var _pause_bgm_pct: Label = null
 var _pause_sfx_slider: HSlider = null
 var _pause_sfx_pct: Label = null
-var _pause_shake_btn: Button = null
+var _pause_shake_slider: HSlider = null
+var _pause_shake_pct: Label = null
 var _pause_flash_btn: Button = null
+var _pause_motion_btn: Button = null
+
+
+static func _get_autoload(aname: String) -> Node:
+	var ml := Engine.get_main_loop()
+	if ml is SceneTree:
+		return (ml as SceneTree).root.get_node_or_null("/root/" + aname)
+	return null
 
 
 static func _loc() -> Node:
-	return CardWidget._get_autoload("Loc")
+	return _get_autoload("Loc")
 
 
 static func _data_reg() -> Node:
-	return CardWidget._get_autoload("DataRegistry")
+	return _get_autoload("DataRegistry")
 
 
 static func _audio() -> Node:
-	return CardWidget._get_autoload("AudioManager")
+	return _get_autoload("AudioManager")
 
 
 static func get_glossary() -> Dictionary:
@@ -148,8 +158,10 @@ func _clear_root() -> void:
 	_pause_bgm_pct = null
 	_pause_sfx_slider = null
 	_pause_sfx_pct = null
-	_pause_shake_btn = null
+	_pause_shake_slider = null
+	_pause_shake_pct = null
 	_pause_flash_btn = null
+	_pause_motion_btn = null
 	for ch in _root_container.get_children():
 		ch.queue_free()
 
@@ -187,17 +199,12 @@ func _make_styled_slider(min_v: float, max_v: float, step_v: float, init_v: floa
 	return s
 
 
-func _shake_strength_text() -> String:
-	var opt := Loc.t("opt_full")
-	if setting_shake_strength <= 0.05:
-		opt = Loc.t("opt_off")
-	elif setting_shake_strength <= 0.75:
-		opt = Loc.t("opt_half")
-	return "%s: %s" % [Loc.t("lbl_shake_strength"), opt]
-
-
 func _reduce_flash_text() -> String:
 	return "%s: %s" % [Loc.t("lbl_reduce_flash"), Loc.t("opt_on") if setting_reduce_flash else Loc.t("opt_off")]
+
+
+func _reduce_motion_text() -> String:
+	return "%s: %s" % [Loc.t("lbl_reduce_motion"), Loc.t("opt_on") if setting_reduce_motion else Loc.t("opt_off")]
 
 
 func sync_pause_settings_controls() -> void:
@@ -213,10 +220,15 @@ func sync_pause_settings_controls() -> void:
 		_pause_sfx_slider.set_value_no_signal(setting_sfx_slider)
 	if _pause_sfx_pct != null:
 		_pause_sfx_pct.text = "%d%%" % int(round(setting_sfx_slider * 100.0))
-	if _pause_shake_btn != null:
-		_pause_shake_btn.text = _shake_strength_text()
+	var clamped_shake := clampf(setting_shake_strength, 0.0, 1.0)
+	if _pause_shake_slider != null:
+		_pause_shake_slider.set_value_no_signal(clamped_shake)
+	if _pause_shake_pct != null:
+		_pause_shake_pct.text = "%d%%" % int(round(clamped_shake * 100.0))
 	if _pause_flash_btn != null:
 		_pause_flash_btn.text = _reduce_flash_text()
+	if _pause_motion_btn != null:
+		_pause_motion_btn.text = _reduce_motion_text()
 
 
 func refresh_locale() -> void:
@@ -340,6 +352,8 @@ func show_title_screen() -> void:
 		vesp.custom_minimum_size = Vector2(186, 264)
 		vesp.size = Vector2(186, 264)
 		vesp.showcase_mode = true
+		vesp.reduce_flashing = setting_reduce_flash
+		vesp.reduce_camera_motion = setting_reduce_motion
 		vesp.setup(9906, dr.cards["L06"], { "id": "L06", "finish_tier": 3, "seal_id": "RESONANT", "serial_tag": "006/006" }, dr.legends.get("L06", {}))
 		feat_row.add_child(vesp)
 		left_vb.add_child(feat_row)
@@ -572,7 +586,8 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 	hbox.add_theme_constant_override("separation", 20)
 	vb.add_child(hbox)
 
-	var reveal_callables: Array[Callable] = []
+	var revealed_flags: Array[bool] = []
+	var reveal_only_callables: Array[Callable] = []
 	var first_focus: Button = null
 
 	for i in range(booster_pack.size()):
@@ -601,6 +616,8 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 		cw.size = Vector2(166, 236)
 		cw.showcase_mode = true
 		cw.show_card_back = true # Sealed foil pack until player clicks to tear open!
+		cw.reduce_flashing = setting_reduce_flash
+		cw.reduce_camera_motion = setting_reduce_motion
 		cw.setup(8000 + i, cdef, entry, ldef)
 
 		var cw_center := CenterContainer.new()
@@ -622,38 +639,70 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 			first_focus = action_btn
 		cvb.add_child(action_btn)
 
+		revealed_flags.append(false)
+		var flipping: Array[bool] = [false]
 		var cap_i := i
-		var reveal_fn := func():
-			if cw.show_card_back:
-				cw.show_card_back = false
-				cw.reveal_wave = 0.0
-				cw.pivot_offset = cw.size * 0.5
-				cw.scale = Vector2(0.84, 0.84)
-				var tw := cw.create_tween()
-				tw.tween_property(cw, "scale", Vector2(1.05, 1.05), 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-				tw.tween_property(cw, "scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-				var fin_txt := Loc.t("finish_%d" % clampi(fin, 0, 4))
-				var seal_txt := (" • " + Loc.seal_label(seal)) if seal != "" else ""
-				meta_lbl.text = "%s%s" % [fin_txt, seal_txt]
-				meta_lbl.add_theme_color_override("font_color", Color("#FFE28A") if fin >= 3 else ShiftwardTheme.COL_GOLD_BRIGHT)
-				action_btn.text = Loc.t("btn_claim_card")
-				var st := ShiftwardTheme.make_cta_button_styles(ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT)
-				for k in st.keys():
-					action_btn.add_theme_stylebox_override(k, st[k])
-				action_btn.add_theme_color_override("font_color", ShiftwardTheme.COL_OBSIDIAN_INK)
-				action_btn.add_theme_color_override("font_hover_color", ShiftwardTheme.COL_OBSIDIAN_INK)
-				action_btn.add_theme_color_override("font_focus_color", ShiftwardTheme.COL_OBSIDIAN_INK)
-				action_btn.add_theme_color_override("font_pressed_color", ShiftwardTheme.COL_OBSIDIAN_INK)
-				var am := _audio()
-				if am != null:
-					am.play_sfx("booster_rip", "SFX_Combo", 0.0, 1.0)
-					if fin >= 3:
-						am.play_sfx("ssr_reveal", "SFX_Combo", 1.0, 1.0)
+
+		var apply_revealed_ui := func() -> void:
+			cw.show_card_back = false
+			cw.reveal_wave = -1.0 if setting_reduce_flash else 0.0
+			var fin_txt := Loc.t("finish_%d" % clampi(fin, 0, 4))
+			var seal_txt := (" • " + Loc.seal_label(seal)) if seal != "" else ""
+			meta_lbl.text = "%s%s" % [fin_txt, seal_txt]
+			meta_lbl.add_theme_color_override("font_color", Color("#FFE28A") if fin >= 3 else ShiftwardTheme.COL_GOLD_BRIGHT)
+			action_btn.text = Loc.t("btn_claim_card")
+			var st := ShiftwardTheme.make_cta_button_styles(ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT)
+			for k in st.keys():
+				action_btn.add_theme_stylebox_override(k, st[k])
+			action_btn.add_theme_color_override("font_color", ShiftwardTheme.COL_OBSIDIAN_INK)
+			action_btn.add_theme_color_override("font_hover_color", ShiftwardTheme.COL_OBSIDIAN_INK)
+			action_btn.add_theme_color_override("font_focus_color", ShiftwardTheme.COL_OBSIDIAN_INK)
+			action_btn.add_theme_color_override("font_pressed_color", ShiftwardTheme.COL_OBSIDIAN_INK)
+			var am := _audio()
+			if am != null:
+				am.play_sfx("booster_rip", "SFX_Combo", 0.0, 1.0)
+				if fin >= 3:
+					am.play_sfx("ssr_reveal", "SFX_Combo", 1.0, 1.0)
+			booster_revealed.emit(cap_i, fin, cw.get_global_rect().get_center())
+
+		var reveal_only_fn := func() -> void:
+			if revealed_flags[cap_i] or flipping[0] or not cw.show_card_back:
+				return
+			revealed_flags[cap_i] = true
+			flipping[0] = true
+			cw.pivot_offset = cw.size * 0.5
+			if setting_reduce_motion:
+				apply_revealed_ui.call()
+				cw.scale = Vector2.ONE
+				cw.modulate.a = 0.7
+				var tw_r := cw.create_tween()
+				tw_r.set_ignore_time_scale(true)
+				tw_r.tween_property(cw, "modulate:a", 1.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+				tw_r.tween_callback(func(): flipping[0] = false)
 			else:
+				var tw := cw.create_tween()
+				tw.set_ignore_time_scale(true)
+				tw.tween_property(cw, "scale", Vector2(0.04, 1.03), 0.08).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+				tw.tween_callback(apply_revealed_ui)
+				tw.tween_property(cw, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				tw.tween_callback(func(): flipping[0] = false)
+
+		var interact_fn := func() -> void:
+			if flipping[0]:
+				return
+			if not revealed_flags[cap_i] and cw.show_card_back:
+				reveal_only_fn.call()
+			elif revealed_flags[cap_i]:
 				booster_picked.emit(cap_i)
 
-		action_btn.pressed.connect(reveal_fn)
-		reveal_callables.append(reveal_fn)
+		action_btn.pressed.connect(interact_fn)
+		cw.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventMouseButton:
+				var mb := ev as InputEventMouseButton
+				if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+					interact_fn.call()
+		)
+		reveal_only_callables.append(reveal_only_fn)
 
 	var bot_row := HBoxContainer.new()
 	bot_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -661,9 +710,11 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 	vb.add_child(bot_row)
 
 	var rev_all := _make_cta(Loc.t("btn_reveal_all"), Color("#151A26"), ShiftwardTheme.COL_BRASS, ShiftwardTheme.COL_GOLD_BRIGHT, Vector2(220, 36))
+	rev_all.name = "RevealAllButton"
 	rev_all.pressed.connect(func():
-		for fn in reveal_callables:
-			fn.call()
+		for idx in range(reveal_only_callables.size()):
+			if not revealed_flags[idx]:
+				reveal_only_callables[idx].call()
 	)
 	bot_row.add_child(rev_all)
 
@@ -693,7 +744,7 @@ func show_draft_offer(wave_cleared: int, card_ids: Array[String], card_defs: Dic
 
 
 # ==============================================================================
-# 3. COLLECTION BINDER (001/012..012/012) & 360° HOLO COLLECTOR INSPECTOR
+# 3. COLLECTION BINDER (001/006..006/006) & 360° HOLO COLLECTOR INSPECTOR
 # ==============================================================================
 
 func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictionary, return_screen: int = -1) -> void:
@@ -866,7 +917,7 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 	for lid in all_ids:
 		var ldef: Dictionary = legend_defs.get(lid, {})
 		var cdef: Dictionary = card_defs.get(lid, {})
-		var owned := binder.is_owned(lid) or _binder_preview_all
+		var owned := binder.is_owned(lid)
 		var heirloom := binder.get_heirloom_for(lid)
 		var best_fin := 4 if not heirloom.is_empty() else binder.get_best_finish(lid)
 
@@ -886,6 +937,8 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 		cw.size = Vector2(130, 184)
 		cw.showcase_mode = true
 		cw.show_card_back = not owned
+		cw.reduce_flashing = setting_reduce_flash
+		cw.reduce_camera_motion = setting_reduce_motion
 		var inst := heirloom.duplicate(true) if not heirloom.is_empty() else {
 			"id": lid,
 			"finish_tier": best_fin if owned else 0,
@@ -954,6 +1007,8 @@ func show_collector_inspector(legend_id: String, binder: BinderStore, legend_def
 	big_card.custom_minimum_size = Vector2(304, 431)
 	big_card.size = Vector2(304, 431)
 	big_card.showcase_mode = true
+	big_card.reduce_flashing = setting_reduce_flash
+	big_card.reduce_camera_motion = setting_reduce_motion
 	var start_fin := 4 if not heirloom.is_empty() else maxi(binder.get_best_finish(legend_id), 3 if String(ldef.get("rarity", "")) == "SSR" else 1)
 	var start_inst := heirloom.duplicate(true) if not heirloom.is_empty() else {
 		"id": legend_id, "finish_tier": start_fin, "seal_id": "",
@@ -973,13 +1028,14 @@ func show_collector_inspector(legend_id: String, binder: BinderStore, legend_def
 	ctrl_row.add_child(flip_btn)
 
 	var clay_lbl := Loc.t("mode_clay_sculpt")
-	var mode_names := ["3D HOLO", "SO SÁNH 2D|3D", clay_lbl] if Loc.lang == "VI" else ["3D HOLO", "2D | 3D SPLIT", clay_lbl]
-	var mode_btn := _make_cta("XEM: " + mode_names[0] if Loc.lang == "VI" else "MODE: " + mode_names[0], Color("#151A26"), ShiftwardTheme.COL_BRASS_DIM, Color("#EFE6D5"), Vector2(148, 32), false, true)
+	var mode_names := ["3D HOLO", Loc.t("insp_compare_2d3d"), clay_lbl]
+	var mode_prefix := Loc.t("insp_mode_prefix")
+	var mode_btn := _make_cta(mode_prefix + mode_names[0], Color("#151A26"), ShiftwardTheme.COL_BRASS_DIM, Color("#EFE6D5"), Vector2(148, 32), false, true)
 	mode_btn.add_theme_font_size_override("font_size", 11)
 	mode_btn.pressed.connect(func():
 		var next_m := (big_card.debug_mode + 1) % 3
 		big_card.set_debug_mode_live(next_m)
-		mode_btn.text = ("XEM: " if Loc.lang == "VI" else "MODE: ") + mode_names[next_m]
+		mode_btn.text = mode_prefix + mode_names[next_m]
 	)
 	ctrl_row.add_child(mode_btn)
 	left_col.add_child(ctrl_row)
@@ -1242,25 +1298,55 @@ func show_pause_menu() -> void:
 	sfx_row.add_child(_pause_sfx_pct)
 	svb.add_child(sfx_row)
 
-	_pause_shake_btn = _make_cta(_shake_strength_text(), Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#EFE6D5"), Vector2(380, 32), false, true)
-	_pause_shake_btn.name = "ShakeStrengthButton"
-	_pause_shake_btn.add_theme_font_size_override("font_size", 11)
-	_pause_shake_btn.pressed.connect(func():
-		shake_strength_cycle_requested.emit()
-		if _pause_shake_btn != null:
-			_pause_shake_btn.text = _shake_strength_text()
+	var shake_row := HBoxContainer.new()
+	shake_row.add_theme_constant_override("separation", 8)
+	var shake_lbl := Label.new()
+	shake_lbl.text = Loc.t("lbl_shake_strength")
+	shake_lbl.custom_minimum_size = Vector2(118, 0)
+	shake_lbl.add_theme_color_override("font_color", Color("#E2E8F0"))
+	shake_lbl.add_theme_font_size_override("font_size", 11)
+	_pause_shake_slider = _make_styled_slider(0.0, 1.0, 0.05, setting_shake_strength, ShiftwardTheme.COL_TEAL)
+	_pause_shake_slider.name = "ShakeStrengthSlider"
+	_pause_shake_pct = Label.new()
+	_pause_shake_pct.custom_minimum_size = Vector2(40, 0)
+	_pause_shake_pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_pause_shake_pct.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER_LIGHT)
+	_pause_shake_pct.add_theme_font_size_override("font_size", 11)
+	_pause_shake_slider.value_changed.connect(func(v: float):
+		setting_shake_strength = v
+		if _pause_shake_pct != null:
+			_pause_shake_pct.text = "%d%%" % int(round(v * 100.0))
+		shake_strength_changed.emit(v)
 	)
-	svb.add_child(_pause_shake_btn)
+	shake_row.add_child(shake_lbl)
+	shake_row.add_child(_pause_shake_slider)
+	shake_row.add_child(_pause_shake_pct)
+	svb.add_child(shake_row)
 
-	_pause_flash_btn = _make_cta(_reduce_flash_text(), Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#EFE6D5"), Vector2(380, 32), false, true)
+	var access_row := HBoxContainer.new()
+	access_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	access_row.add_theme_constant_override("separation", 8)
+	_pause_flash_btn = _make_cta(_reduce_flash_text(), Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#EFE6D5"), Vector2(186, 32), false, true)
 	_pause_flash_btn.name = "ReduceFlashButton"
+	_pause_flash_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_pause_flash_btn.add_theme_font_size_override("font_size", 11)
 	_pause_flash_btn.pressed.connect(func():
 		reduce_flash_toggle_requested.emit()
 		if _pause_flash_btn != null:
 			_pause_flash_btn.text = _reduce_flash_text()
 	)
-	svb.add_child(_pause_flash_btn)
+	_pause_motion_btn = _make_cta(_reduce_motion_text(), Color("#141923"), ShiftwardTheme.COL_BRASS_DIM, Color("#EFE6D5"), Vector2(186, 32), false, true)
+	_pause_motion_btn.name = "ReduceMotionButton"
+	_pause_motion_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pause_motion_btn.add_theme_font_size_override("font_size", 11)
+	_pause_motion_btn.pressed.connect(func():
+		reduce_motion_toggle_requested.emit()
+		if _pause_motion_btn != null:
+			_pause_motion_btn.text = _reduce_motion_text()
+	)
+	access_row.add_child(_pause_flash_btn)
+	access_row.add_child(_pause_motion_btn)
+	svb.add_child(access_row)
 	vb.add_child(set_panel)
 
 	var row := HBoxContainer.new()
@@ -1288,11 +1374,11 @@ func show_pause_menu() -> void:
 
 	sync_pause_settings_controls()
 
-	# Strict modal focus trap (loops top <-> bottom and Tab/Shift+Tab inside pause_modal!)
+	# Strict 13-node modal focus trap (loops top <-> bottom and Tab/Shift+Tab inside pause_modal!)
 	var focus_order: Array[Control] = [
 		resume_btn, binder_btn, help_btn, lang_btn, b_slow, b_sfx,
-		_pause_bgm_slider, _pause_sfx_slider, _pause_shake_btn, _pause_flash_btn,
-		rst_btn, ttl_btn,
+		_pause_bgm_slider, _pause_sfx_slider, _pause_shake_slider,
+		_pause_flash_btn, _pause_motion_btn, rst_btn, ttl_btn,
 	]
 	for i in range(focus_order.size()):
 		var cur := focus_order[i]
@@ -1332,23 +1418,26 @@ func show_pause_menu() -> void:
 	_pause_bgm_slider.focus_neighbor_top = _pause_bgm_slider.get_path_to(lang_btn)
 	_pause_bgm_slider.focus_neighbor_bottom = _pause_bgm_slider.get_path_to(_pause_sfx_slider)
 	_pause_sfx_slider.focus_neighbor_top = _pause_sfx_slider.get_path_to(_pause_bgm_slider)
-	_pause_sfx_slider.focus_neighbor_bottom = _pause_sfx_slider.get_path_to(_pause_shake_btn)
+	_pause_sfx_slider.focus_neighbor_bottom = _pause_sfx_slider.get_path_to(_pause_shake_slider)
 
-	_pause_shake_btn.focus_neighbor_top = _pause_shake_btn.get_path_to(_pause_sfx_slider)
-	_pause_shake_btn.focus_neighbor_bottom = _pause_shake_btn.get_path_to(_pause_flash_btn)
-	_pause_shake_btn.focus_neighbor_left = _pause_shake_btn.get_path_to(_pause_shake_btn)
-	_pause_shake_btn.focus_neighbor_right = _pause_shake_btn.get_path_to(_pause_shake_btn)
+	_pause_shake_slider.focus_neighbor_top = _pause_shake_slider.get_path_to(_pause_sfx_slider)
+	_pause_shake_slider.focus_neighbor_bottom = _pause_shake_slider.get_path_to(_pause_flash_btn)
 
-	_pause_flash_btn.focus_neighbor_top = _pause_flash_btn.get_path_to(_pause_shake_btn)
+	_pause_flash_btn.focus_neighbor_top = _pause_flash_btn.get_path_to(_pause_shake_slider)
 	_pause_flash_btn.focus_neighbor_bottom = _pause_flash_btn.get_path_to(rst_btn)
-	_pause_flash_btn.focus_neighbor_left = _pause_flash_btn.get_path_to(_pause_flash_btn)
-	_pause_flash_btn.focus_neighbor_right = _pause_flash_btn.get_path_to(_pause_flash_btn)
+	_pause_flash_btn.focus_neighbor_left = _pause_flash_btn.get_path_to(_pause_motion_btn)
+	_pause_flash_btn.focus_neighbor_right = _pause_flash_btn.get_path_to(_pause_motion_btn)
+
+	_pause_motion_btn.focus_neighbor_top = _pause_motion_btn.get_path_to(_pause_shake_slider)
+	_pause_motion_btn.focus_neighbor_bottom = _pause_motion_btn.get_path_to(rst_btn)
+	_pause_motion_btn.focus_neighbor_left = _pause_motion_btn.get_path_to(_pause_flash_btn)
+	_pause_motion_btn.focus_neighbor_right = _pause_motion_btn.get_path_to(_pause_flash_btn)
 
 	rst_btn.focus_neighbor_top = rst_btn.get_path_to(_pause_flash_btn)
 	rst_btn.focus_neighbor_bottom = rst_btn.get_path_to(resume_btn)
 	rst_btn.focus_neighbor_left = rst_btn.get_path_to(ttl_btn)
 	rst_btn.focus_neighbor_right = rst_btn.get_path_to(ttl_btn)
-	ttl_btn.focus_neighbor_top = ttl_btn.get_path_to(_pause_flash_btn)
+	ttl_btn.focus_neighbor_top = ttl_btn.get_path_to(_pause_motion_btn)
 	ttl_btn.focus_neighbor_bottom = ttl_btn.get_path_to(resume_btn)
 	ttl_btn.focus_neighbor_left = ttl_btn.get_path_to(rst_btn)
 	ttl_btn.focus_neighbor_right = ttl_btn.get_path_to(rst_btn)
@@ -1368,7 +1457,7 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 	vb.add_theme_constant_override("separation", 10)
 
 	var title := Label.new()
-	title.text = "HƯỚNG DẪN CHƠI SHIFTWARD — HUYỀN THOẠI ĐỨT GÃY" if Loc.lang == "VI" else "HOW TO PLAY SHIFTWARD — LEGENDS OF THE FAULTLINE"
+	title.text = Loc.t("htp_title")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER)
 	title.add_theme_font_size_override("font_size", 20)
@@ -1380,25 +1469,24 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 	cols.add_theme_constant_override("separation", 16)
 	vb.add_child(cols)
 
-	var is_vi := (Loc.lang == "VI")
 	var pillars := [
 		{
-			"title": "1. TRIỂN KHAI [CAO] & [ĐƯỜNG]" if is_vi else "1. DEPLOY [HIGH] & [PATH]",
+			"title": Loc.t("htp_p1_title"),
 			"col": ShiftwardTheme.COL_AMBER,
 			"lid": "L01",
-			"body": "Đặt Tiên Phong [ĐƯỜNG] (KAZURA, ROSALYN) để ghìm 2 quái trực tiếp trên lối đi, hoặc Xạ Thủ/Pháp Sư [CAO] trên Bệ Đá! Thả thẻ trùng để Thức Tỉnh Lv2 -> Lv3 SSR Prism!" if is_vi else "Deploy [PATH] Vanguards (KAZURA, ROSALYN) to block 2 foes on the road, or [HIGH] Legends on Foundation Slabs! Drop duplicates to Awaken Lv2 -> Lv3 SSR Prism!",
+			"body": Loc.t("htp_p1_body"),
 		},
 		{
-			"title": "2. TRƯỢT BÀN ĐÁ & KÉO QUÁI" if is_vi else "2. TECTONIC SHIFT & DRAG",
+			"title": Loc.t("htp_p2_title"),
 			"col": ShiftwardTheme.COL_TEAL,
 			"lid": "L04",
-			"body": "Kéo thẻ vào Ray Trượt tương ứng (Ray Hàng <> hoặc Xoay 2x2; riêng VESPERA trượt TỰ DO!) ngay giữa trận! Khi hàng đá trượt, Tiên Phong KÉO LUÔN CẢ BẦY QUÁI đang ghìm vào vùng Quá Tải!" if is_vi else "Drop a card onto its matching Shift rail (Row <> or 2x2 Pivot; VESPERA fits ANY!) mid-wave! Sliding slabs DRAG pinned foes alongside your Vanguards straight into Overclock killzones!",
+			"body": Loc.t("htp_p2_body"),
 		},
 		{
-			"title": "3. QUÁ TẢI x3-6 & DI SẢN 24K" if is_vi else "3. OVERCLOCK x3-6 & 24K HEIRLOOM",
+			"title": Loc.t("htp_p3_title"),
 			"col": ShiftwardTheme.COL_AETHER,
 			"lid": "L06",
-			"body": "Trượt ghép cụm 3 Huyền Thoại khác Hệ (AETHER VESPERA là hệ vạn năng!) để kích Quá Tải x3.0-6.0 + Cut-In Tuyệt Kỹ! Thắng Đợt 5 để khắc vĩnh viễn Thẻ Di Sản Vàng 24K!" if is_vi else "Shift 3 different Elements into a Line or L-Triad (AETHER VESPERA = Wildcard!) for Overclock x3.0-6.0 + Ultimate Cut-In! Clear Wave 5 to engrave a 24K Gold Heirloom!",
+			"body": Loc.t("htp_p3_body"),
 		},
 	]
 
@@ -1458,7 +1546,7 @@ func show_how_to_play(return_to: int = ScreenId.TITLE) -> void:
 
 	var back_row := HBoxContainer.new()
 	back_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	var back_btn := _make_cta("ĐÃ HIỂU — QUAY LẠI" if is_vi else "GOT IT — BACK", ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, ShiftwardTheme.COL_OBSIDIAN_INK, Vector2(220, 40))
+	var back_btn := _make_cta(Loc.t("htp_back"), ShiftwardTheme.COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, ShiftwardTheme.COL_OBSIDIAN_INK, Vector2(220, 40))
 	back_btn.pressed.connect(func():
 		if _return_screen_after_help == ScreenId.PAUSE:
 			show_pause_menu()
@@ -1576,7 +1664,6 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 	visible = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_backdrop.color = Color(0.03, 0.04, 0.07, 0.90)
-	_last_telemetry_json = JSON.stringify(telemetry, "  ")
 
 	var modal_h := 560.0 if (victory and not mvp_candidates.is_empty()) else 410.0
 	var vb := _create_centered_modal(Vector2(860, modal_h), Color("#FFE28A") if victory else ShiftwardTheme.COL_DANGER, 18)
@@ -1622,6 +1709,8 @@ func show_end_screen(victory: bool, telemetry: Dictionary, mvp_candidates: Array
 				cw.custom_minimum_size = Vector2(114, 162)
 				cw.size = Vector2(114, 162)
 				cw.showcase_mode = true
+				cw.reduce_flashing = setting_reduce_flash
+				cw.reduce_camera_motion = setting_reduce_motion
 				cw.setup(6600, cdef, { "id": lid, "finish_tier": 4, "seal_id": String(cand.get("seal_id", "RESONANT")), "serial_tag": String(ldef.get("serial", "001/006")), "battle_mark": Loc.t("heirloom_badge_short") }, ldef)
 				mbox.add_child(cw)
 

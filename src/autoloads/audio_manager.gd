@@ -1,5 +1,5 @@
 extends Node
-## AudioManager Autoload for SHIFTWARD Prototype v0.1.
+## AudioManager Autoload for SHIFTWARD.
 ## Implements procedural tactile SFX playback with:
 ## - Dedicated buses: Master, BGM_Duck -> Master, BGM_Bus -> BGM_Duck (with LowPassFilter), SFX_Bus -> Master, SFX_Tactile/SFX_Combat/SFX_Combo -> SFX_Bus
 ## - Perceptual squared-gain 0..1 volume sliders via set_bus_volume_slider(bus_name, slider01)
@@ -7,7 +7,7 @@ extends Node
 ## - Voice limiting (max 4 combat voices per 50ms window) + ±1.5 dB SFX_Combat volume jitter
 ## - +1 semitone escalating Overclock combo chimes
 ## - Tactical Slow-Mo low-pass filter sweep (20kHz -> 900Hz)
-## - 100% copyright-clean procedural WAV assets (Zero-AI-Disclosure Steam compliant)
+## - Procedural WAV SFX and bar-synced Highland BGM assets
 
 const SFX_PATHS: Dictionary = {
 	"slab_slide_heavy": "res://assets/audio/sfx/slab_slide_heavy.wav",
@@ -68,7 +68,6 @@ var _slowmo_current_cutoff: float = 20000.0
 
 var muted: bool = false
 var bgm_enabled: bool = true
-var master_volume_db: float = -2.0
 var sfx_slider: float = 1.0
 var bgm_slider: float = 1.0
 var music_intensity: float = 0.0
@@ -173,7 +172,7 @@ func set_bus_volume_slider(bus_name: String, slider01: float) -> void:
 	var g := clampf(slider01, 0.0, 1.0)
 	if bus_name == "BGM_Bus":
 		bgm_slider = g
-	elif bus_name in ["SFX_Bus", "SFX_Tactile", "SFX_Combat", "SFX_Combo"]:
+	elif bus_name == "SFX_Bus":
 		sfx_slider = g
 	var bus_idx := AudioServer.get_bus_index(bus_name)
 	if bus_idx == -1:

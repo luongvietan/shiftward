@@ -588,10 +588,11 @@ func _initialize() -> void:
 
 				var bgm_sl := ui.overlays.find_child("BgmVolumeSlider", true, false) as HSlider
 				var sfx_sl := ui.overlays.find_child("SfxVolumeSlider", true, false) as HSlider
-				var shk_btn := ui.overlays.find_child("ShakeStrengthButton", true, false) as Button
+				var shk_sl := ui.overlays.find_child("ShakeStrengthSlider", true, false) as HSlider
 				var fls_btn := ui.overlays.find_child("ReduceFlashButton", true, false) as Button
+				var mot_btn := ui.overlays.find_child("ReduceMotionButton", true, false) as Button
 				var res_btn := ui.overlays.find_child("ResumeButton", true, false) as Button
-				if bgm_sl == null or sfx_sl == null or shk_btn == null or fls_btn == null:
+				if bgm_sl == null or sfx_sl == null or shk_sl == null or fls_btn == null or mot_btn == null:
 					failed += 1
 					push_error("[FAIL] Pause modal (%s) missing settings controls at %s!" % [lang, str(sz)])
 				else:
@@ -607,19 +608,19 @@ func _initialize() -> void:
 					elif not pp_rect.grow(2.0).encloses(seed_lbl.get_global_rect()):
 						failed += 1
 						push_error("[FAIL] PauseSeedLabel overflows Pause modal at %s (%s)!" % [str(sz), lang])
-					for ctrl in [res_btn, bgm_sl, sfx_sl, shk_btn, fls_btn]:
+					for ctrl in [res_btn, bgm_sl, sfx_sl, shk_sl, fls_btn, mot_btn]:
 						if not ctrl.is_visible_in_tree():
 							failed += 1
 							push_error("[FAIL] Pause control %s hidden at %s (%s)!" % [ctrl.name, str(sz), lang])
 						elif not pp_rect.grow(2.0).encloses(ctrl.get_global_rect()):
 							failed += 1
 							push_error("[FAIL] Pause control %s overflows modal at %s (%s): %s vs %s" % [ctrl.name, str(sz), lang, str(ctrl.get_global_rect()), str(pp_rect)])
-					for b_chk in [shk_btn, fls_btn]:
+					for b_chk in [fls_btn, mot_btn]:
 						var berr := _check_button_text_fits(b_chk, "%s[%s/%s]" % [b_chk.name, str(sz), lang])
 						if berr != "":
 							failed += 1
 							push_error("[FAIL] " + berr)
-					# Verify ALL 12 nodes of the modal focus_next / focus_previous ring stay closed inside overlays!
+					# Verify ALL 13 nodes of the modal focus_next / focus_previous ring stay closed inside overlays!
 					if res_btn.focus_neighbor_top.is_empty() or res_btn.focus_neighbor_bottom.is_empty():
 						failed += 1
 						push_error("[FAIL] ResumeButton missing focus trap neighbors at %s (%s)!" % [str(sz), lang])
@@ -631,25 +632,25 @@ func _initialize() -> void:
 					var fwd_seen: Array[Control] = []
 					var cur_fwd: Control = res_btn
 					var fwd_ok := true
-					for _fi in range(12):
+					for _fi in range(13):
 						if cur_fwd == null or not ui.overlays.is_ancestor_of(cur_fwd) or fwd_seen.has(cur_fwd):
 							fwd_ok = false
 							break
 						fwd_seen.append(cur_fwd)
 						cur_fwd = cur_fwd.get_node_or_null(cur_fwd.focus_next) as Control
-					if not fwd_ok or cur_fwd != res_btn or fwd_seen.size() != 12:
+					if not fwd_ok or cur_fwd != res_btn or fwd_seen.size() != 13:
 						failed += 1
 						push_error("[FAIL] Pause modal focus_next ring broken at %s (%s): visited=%d closed=%s!" % [str(sz), lang, fwd_seen.size(), str(cur_fwd == res_btn)])
 					var bwd_seen: Array[Control] = []
 					var cur_bwd: Control = res_btn
 					var bwd_ok := true
-					for _bi in range(12):
+					for _bi in range(13):
 						if cur_bwd == null or not ui.overlays.is_ancestor_of(cur_bwd) or bwd_seen.has(cur_bwd):
 							bwd_ok = false
 							break
 						bwd_seen.append(cur_bwd)
 						cur_bwd = cur_bwd.get_node_or_null(cur_bwd.focus_previous) as Control
-					if not bwd_ok or cur_bwd != res_btn or bwd_seen.size() != 12:
+					if not bwd_ok or cur_bwd != res_btn or bwd_seen.size() != 13:
 						failed += 1
 						push_error("[FAIL] Pause modal focus_previous ring broken at %s (%s): visited=%d closed=%s!" % [str(sz), lang, bwd_seen.size(), str(cur_bwd == res_btn)])
 
@@ -658,11 +659,21 @@ func _initialize() -> void:
 						var flash_before: bool = ui.juice.reduce_flashing
 						fls_btn.pressed.emit()
 						await process_frame
-						if ui.juice.reduce_flashing == flash_before or ui.board_diorama.reduce_flashing != ui.juice.reduce_flashing:
+						if ui.juice.reduce_flashing == flash_before or ui.board_diorama.reduce_flashing != ui.juice.reduce_flashing or ui.cutin_banner.reduce_flashing != ui.juice.reduce_flashing:
 							failed += 1
-							push_error("[FAIL] ReduceFlashButton did not sync both juice & board_diorama at %s!" % str(sz))
+							push_error("[FAIL] ReduceFlashButton did not sync juice, board_diorama & cutin_banner at %s!" % str(sz))
 						# Restore reduce_flashing
 						fls_btn.pressed.emit()
+						await process_frame
+
+						var motion_before: bool = ui.juice.reduce_camera_motion
+						mot_btn.pressed.emit()
+						await process_frame
+						if ui.juice.reduce_camera_motion == motion_before or ui.board_diorama.reduce_camera_motion != ui.juice.reduce_camera_motion or ui.cutin_banner.reduce_camera_motion != ui.juice.reduce_camera_motion:
+							failed += 1
+							push_error("[FAIL] ReduceMotionButton did not sync juice, board_diorama & cutin_banner at %s!" % str(sz))
+						# Restore reduce_camera_motion
+						mot_btn.pressed.emit()
 						await process_frame
 
 						# Verify BoardDiorama.spawn_fire_light() centralizes 0.48x reduce_flashing attenuation
@@ -681,15 +692,21 @@ func _initialize() -> void:
 							push_error("[FAIL] BoardDiorama.spawn_fire_light reduce_flashing mismatch at %s (norm=%.3f dim=%.3f)!" % [str(sz), fl_norm, fl_dim])
 
 						var s0: float = ui.juice.shake_strength
-						shk_btn.pressed.emit()
+						shk_sl.value = 0.50
 						var s1: float = ui.juice.shake_strength
-						shk_btn.pressed.emit()
+						var en1: bool = ui.juice.shake_enabled
+						ui.juice.trauma = 0.6
+						shk_sl.value = 0.0
 						var s2: float = ui.juice.shake_strength
-						shk_btn.pressed.emit()
+						var en2: bool = ui.juice.shake_enabled
+						var tr2: float = ui.juice.trauma
+						shk_sl.value = 1.0
 						var s3: float = ui.juice.shake_strength
-						if not (is_equal_approx(s0, 1.0) and is_equal_approx(s1, 0.5) and is_equal_approx(s2, 0.0) and is_equal_approx(s3, 1.0)):
+						var en3: bool = ui.juice.shake_enabled
+						shk_sl.value = SettingsStore.DEFAULT_SHAKE_STRENGTH
+						if not (is_equal_approx(s0, SettingsStore.DEFAULT_SHAKE_STRENGTH) and is_equal_approx(s1, 0.50) and en1 and is_equal_approx(s2, 0.0) and not en2 and is_equal_approx(tr2, 0.0) and is_equal_approx(s3, 1.0) and en3):
 							failed += 1
-							push_error("[FAIL] ShakeStrengthButton did not cycle 1.0->0.5->0.0->1.0 at %s (got %.2f->%.2f->%.2f->%.2f)!" % [str(sz), s0, s1, s2, s3])
+							push_error("[FAIL] ShakeStrengthSlider behavior mismatch at %s (s0=%.2f s1=%.2f/%s s2=%.2f/%s tr=%.2f s3=%.2f/%s)!" % [str(sz), s0, s1, str(en1), s2, str(en2), tr2, s3, str(en3)])
 						bgm_sl.value = 0.5
 						sfx_sl.value = 0.75
 						await process_frame
@@ -714,7 +731,7 @@ func _initialize() -> void:
 							if cmb_idx == -1 or AudioServer.get_bus_send(cmb_idx) != "SFX_Bus" or not is_equal_approx(AudioServer.get_bus_volume_db(cmb_idx), 0.0):
 								failed += 1
 								push_error("[FAIL] SFX_Combo mix offset/send mismatch at %s!" % str(sz))
-						print("  [PASS] %s Pause Settings (SFX_Bus Mix/Firelight/Shake/ReduceFlash + 12-Node FocusTrap) OK!" % str(sz))
+						print("  [PASS] %s Pause Settings (SFX_Bus Mix/Firelight/ShakeSlider/ReduceFlash/ReduceMotion + 13-Node FocusTrap) OK!" % str(sz))
 						# Verify toggle_xray (KEY_V) does NOT toggle X-Ray while Pause Modal is open!
 						var xray_before: bool = ui.board_diorama.xray_slices_enabled
 						var ev_v := InputEventKey.new()
@@ -727,6 +744,43 @@ func _initialize() -> void:
 							failed += 1
 							push_error("[FAIL] KEY_V leaked through Pause Modal and toggled X-Ray at %s!" % str(sz))
 
+		# 4b. How-To-Play & Booster RevealAllButton zero-jargon/zero-tofu check (both VI & EN)
+		for lang_h in LOCALES:
+			if loc_node != null:
+				loc_node.set_language(lang_h)
+			ui.overlays.show_how_to_play(ui.overlays.ScreenId.TITLE)
+			await process_frame
+			for hit in _scan_forbidden_strings(ui.overlays, "HowToPlay[%s/%s]" % [str(sz), lang_h]):
+				failed += 1
+				push_error("[FAIL] " + hit)
+		if sz == SIZES[0]:
+			var test_pack: Array[Dictionary] = [
+				{ "id": "L01", "finish_tier": 1, "seal_id": "BULWARK", "serial_tag": "001/006" },
+				{ "id": "L04", "finish_tier": 3, "seal_id": "RESONANT", "serial_tag": "004/006" },
+				{ "id": "L06", "finish_tier": 2, "seal_id": "SWIFT", "serial_tag": "006/006" },
+			]
+			var picked_count: Array[int] = [0]
+			var pick_cb := func(_idx: int): picked_count[0] += 1
+			ui.overlays.booster_picked.connect(pick_cb)
+			ui.overlays.show_booster_offer(1, test_pack, ui.sim.card_defs, ui.sim.legend_defs)
+			await process_frame
+			var rev_all_btn := ui.overlays.find_child("RevealAllButton", true, false) as Button
+			if rev_all_btn == null:
+				failed += 1
+				push_error("[FAIL] RevealAllButton missing from Booster overlay at %s!" % str(sz))
+			else:
+				rev_all_btn.pressed.emit()
+				await process_frame
+				rev_all_btn.pressed.emit()
+				await process_frame
+				if picked_count[0] != 0:
+					failed += 1
+					push_error("[FAIL] RevealAllButton must NEVER emit booster_picked (got %d)!" % picked_count[0])
+				else:
+					print("  [PASS] %s Booster RevealAllButton idempotent (0 accidental claims) OK!" % str(sz))
+			ui.overlays.booster_picked.disconnect(pick_cb)
+			ui.overlays.hide_overlay()
+
 		# Restore defaults before next viewport size
 		if loc_node != null:
 			loc_node.set_language("VI")
@@ -734,9 +788,15 @@ func _initialize() -> void:
 		if audio_node != null:
 			audio_node.set_bus_volume_slider("BGM_Bus", 1.0)
 			audio_node.set_bus_volume_slider("SFX_Bus", 1.0)
-		ui.juice.shake_strength = 1.0
+		ui.juice.shake_strength = SettingsStore.DEFAULT_SHAKE_STRENGTH
+		ui.juice.shake_enabled = true
 		ui.juice.reduce_flashing = false
+		ui.juice.reduce_camera_motion = false
 		ui.board_diorama.reduce_flashing = false
+		ui.board_diorama.reduce_camera_motion = false
+		ui.cutin_banner.reduce_flashing = false
+		ui.cutin_banner.reduce_camera_motion = false
+		ui._sync_overlay_setting_labels()
 
 		vp.queue_free()
 		await process_frame
