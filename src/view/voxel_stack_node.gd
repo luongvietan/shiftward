@@ -1,6 +1,6 @@
 class_name VoxelStackNode
 extends Node2D
-## Lightweight Pure-2D Articulated Voxel Sprite-Stacking Renderer (Zero 3D Meshes, Zero Control overhead!).
+## Lightweight Pure-2D Articulated Voxel Sprite-Stacking Renderer (Zero 3D Meshes, Zero Control overhead).
 ## Renders horizontal 2D slice strips (<name>_albedo.png & <name>_normal.png) using
 ## voxel_slice_lit.gdshader with live yaw rotation, quadratic-spring wind bending,
 ## dynamic 3D normal lighting, material-separated specular, and 2.15x vertical slice expansion.
@@ -37,7 +37,7 @@ var _c_fire: float = 0.0
 var _c_oc: float = 0.0
 var _c_freeze: float = 0.0
 var _c_flash: float = 0.0
-var _c_wpos: Vector2 = Vector2.ZERO
+var _c_flash_col: Color = Color(1.0, 0.95, 0.82)
 
 
 static func _ensure_manifest() -> void:
@@ -94,7 +94,7 @@ func setup_model(mname: String) -> void:
 	slice_sz = int(meta.get("sz", 14))
 
 	var max_xy := float(maxi(slice_sx, slice_sy))
-	# Generous padding ensures ZERO clipping even at z_stretch = 2.15 + quadratic wind bend!
+	# Generous padding prevents clipping even at z_stretch = 2.15 + quadratic wind bend.
 	quad_w = ceil(max_xy * 1.55 + 18.0)
 	quad_h = ceil(float(slice_sz) * 2.38 + max_xy * 1.15 + 14.0)
 	anchor_local = Vector2(quad_w * 0.5, quad_h - max_xy * 0.52 - 5.0)
@@ -123,7 +123,7 @@ func setup_model(mname: String) -> void:
 
 
 func _draw() -> void:
-	# UV spans [0,1]x[0,1] cleanly across the drawn quad using a 1x1 UV-mapped primitive!
+	# UV spans [0,1]x[0,1] cleanly across the drawn quad using a 1x1 UV-mapped primitive.
 	var pts := PackedVector2Array([
 		Vector2(-anchor_local.x, -anchor_local.y),
 		Vector2(quad_w - anchor_local.x, -anchor_local.y),
@@ -140,6 +140,10 @@ func _draw() -> void:
 	draw_polygon(pts, cols, uvs, get_white_tex())
 
 
+func _exit_tree() -> void:
+	scale = Vector2.ONE
+
+
 func update_state(
 	screen_anchor: Vector2,
 	phys_depth_z: int,
@@ -151,7 +155,8 @@ func update_state(
 	overclock_val: float = 0.0,
 	freeze_val: float = 0.0,
 	hit_flash_val: float = 0.0,
-	squash_scale: Vector2 = Vector2.ONE
+	squash_scale: Vector2 = Vector2.ONE,
+	hit_flash_color: Color = Color(1.0, 0.95, 0.82)
 ) -> void:
 	position = Vector2(round(screen_anchor.x), round(screen_anchor.y))
 	scale = squash_scale
@@ -181,7 +186,7 @@ func update_state(
 		if not _has_state_cache or not is_equal_approx(_c_flash, hit_flash_val):
 			_c_flash = hit_flash_val
 			_mat.set_shader_parameter("hit_flash", hit_flash_val)
-		if not _has_state_cache or not _c_wpos.is_equal_approx(screen_anchor):
-			_c_wpos = screen_anchor
-			_mat.set_shader_parameter("world_pos_px", screen_anchor)
+		if not _has_state_cache or not _c_flash_col.is_equal_approx(hit_flash_color):
+			_c_flash_col = hit_flash_color
+			_mat.set_shader_parameter("hit_flash_color", Vector3(hit_flash_color.r, hit_flash_color.g, hit_flash_color.b))
 		_has_state_cache = true
