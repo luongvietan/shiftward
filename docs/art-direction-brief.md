@@ -70,8 +70,8 @@
 
 - **Asset dimensions/aspect (all multiples of 4 except legacy G-Buffer `512x727` exact contract):**
   - Spell/Rune G-Buffers (`assets/art/cards/gbuffer/C05..C10_{albedo,depth,normal,mask}.png`): `512x727` (exact `CARD_ASPECT` match with `L01..L06`, RGB/L opaque).
-  - Sculpted 9-slice UI panels (`assets/art/ui/ui_panel_obsidian_gold.png`, `assets/art/ui/ui_panel_modal_ornate.png`): `256x256` RGBA, 9-slice patch margins `28px` (panels) / `36px` (modals).
-  - Sculpted 9-slice UI buttons (`assets/art/ui/ui_btn_gold_primary.png`, `assets/art/ui/ui_btn_obsidian_slate.png`): `256x96` RGBA, 9-slice patch margins `24px` horizontal, `18px` vertical.
+  - Sculpted 9-slice UI panels (`assets/art/ui/ui_panel_obsidian_gold.png`, `assets/art/ui/ui_panel_modal_ornate.png`): `256x256` RGBA, 9-slice patch margins `38px` (panels) / `56px` (modals).
+  - Sculpted 9-slice UI buttons (`assets/art/ui/ui_btn_gold_primary.png`, `assets/art/ui/ui_btn_obsidian_slate.png`): `256x96` RGBA, 9-slice patch margins `32px` horizontal, `22px` vertical.
   - Title ornamental crest (`assets/art/ui/ui_title_crest.png`): `320x64` RGBA, centered transparent silhouette.
   - Collector card back (`assets/art/ui/card_back_obsidian_gold.png`): `512x727` RGBA (rounded card corners with true alpha exterior).
   - Relic medallion icons (`assets/art/ui/relics/relic_R01.png`..`relic_R08.png`): `128x128` RGBA, centered with `6px` safe margin, true alpha exterior.

@@ -48,12 +48,12 @@ FRAME_W, FRAME_H = 732, 1039
 # sculpted frame's open window (y = 21.3% .. 71.4% of card height).
 # (zoom, y_center_frac, focal_cx_frac, focal_cy_frac, normal_broad, normal_fine)
 SPELL_FRAMING: dict[str, tuple[float, float, float, float, float, float]] = {
-    "C05": (1.00, 0.49, 0.52, 0.46, 2.7, 1.10),  # Faultline Spark (magma eruption core)
-    "C06": (1.00, 0.46, 0.50, 0.43, 2.6, 1.25),  # Tectonic Surge (armillary + cyan crystal)
-    "C07": (1.00, 0.46, 0.50, 0.45, 2.7, 1.15),  # Overdrive Conduit (twin obelisks + crystal)
-    "C08": (1.05, 0.49, 0.50, 0.47, 2.5, 1.20),  # Draft Blueprint (codex + holo plans)
-    "C09": (1.00, 0.44, 0.50, 0.46, 2.7, 1.15),  # Oil Pour (hanging crucible + burning slab)
-    "C10": (1.00, 0.53, 0.50, 0.48, 2.6, 1.20),  # Haste Masonry (clockwork slab + wind ribbons)
+    "C05": (1.00, 0.49, 0.52, 0.46, 3.6, 1.45),  # Faultline Spark (magma eruption core)
+    "C06": (1.00, 0.46, 0.50, 0.43, 3.4, 1.60),  # Tectonic Surge (armillary + cyan crystal)
+    "C07": (1.00, 0.46, 0.50, 0.45, 3.6, 1.50),  # Overdrive Conduit (twin obelisks + crystal)
+    "C08": (1.05, 0.49, 0.50, 0.47, 3.3, 1.55),  # Draft Blueprint (codex + holo plans)
+    "C09": (1.00, 0.44, 0.50, 0.46, 3.5, 1.50),  # Oil Pour (hanging crucible + burning slab)
+    "C10": (1.00, 0.53, 0.50, 0.48, 3.4, 1.55),  # Haste Masonry (clockwork slab + wind ribbons)
 }
 
 
@@ -451,23 +451,22 @@ def normalize_spell_card(cid: str) -> tuple[Image.Image, Image.Image]:
     depth_smooth = cv2.GaussianBlur(depth_smooth, (0, 0), 1.6)
 
     p2, p98 = np.percentile(depth_smooth, [2.0, 98.0])
-    depth_n = np.clip((depth_smooth - p2) / max(p98 - p2, 1e-4), 0.0, 1.0)
-    depth_u8 = np.clip(np.rint(12.0 + depth_n * 234.0), 12, 246).astype(np.uint8)
+    depth_n_f = np.clip((depth_smooth - p2) / max(p98 - p2, 1e-4), 0.0, 1.0).astype(np.float32)
+    depth_u8 = np.clip(np.rint(12.0 + depth_n_f * 234.0), 12, 246).astype(np.uint8)
 
-    # 3. Calibrated OpenGL (+Y up) Tangent-Space Normal Map
-    d_f = depth_u8.astype(np.float32) / 255.0
-    # Broad depth relief (Sobel 5x5) + fine brushstroke micro-relief (Sobel 3x3)
-    gx_b = cv2.Sobel(d_f, cv2.CV_32F, 1, 0, ksize=5) * (n_broad / 4.0)
-    gy_b = cv2.Sobel(d_f, cv2.CV_32F, 0, 1, ksize=5) * (n_broad / 4.0)
+    # 3. Calibrated OpenGL (+Y up) Tangent-Space Normal Map (float pre-quantization + normalized Sobel!)
+    # OpenCV Sobel kernel weight sums: ksize=5 -> 48.0, ksize=3 -> 8.0.
+    gx_b = (cv2.Sobel(depth_n_f, cv2.CV_32F, 1, 0, ksize=5) / 48.0) * n_broad
+    gy_b = (cv2.Sobel(depth_n_f, cv2.CV_32F, 0, 1, ksize=5) / 48.0) * n_broad
 
-    luma_fine = cv2.bilateralFilter((luma_raw * 255.0).astype(np.uint8), d=5, sigmaColor=20, sigmaSpace=8).astype(np.float32) / 255.0
-    gx_f = cv2.Sobel(luma_fine, cv2.CV_32F, 1, 0, ksize=3) * n_fine
-    gy_f = cv2.Sobel(luma_fine, cv2.CV_32F, 0, 1, ksize=3) * n_fine
+    luma_fine = cv2.bilateralFilter(luma_raw.astype(np.float32), d=5, sigmaColor=0.08, sigmaSpace=8)
+    gx_f = (cv2.Sobel(luma_fine, cv2.CV_32F, 1, 0, ksize=3) / 8.0) * n_fine
+    gy_f = (cv2.Sobel(luma_fine, cv2.CV_32F, 0, 1, ksize=3) / 8.0) * n_fine
 
     # OpenGL +Y up: image +Y is downward -> nx = -dh/dx, ny = +dh/dy_img
     nx = -(gx_b + gx_f)
     ny = +(gy_b + gy_f)
-    nz = np.ones_like(d_f)
+    nz = np.ones_like(depth_n_f)
     inv_len = 1.0 / np.sqrt(nx * nx + ny * ny + nz * nz + 1e-6)
     norm_rgb = np.stack(
         [
@@ -537,9 +536,27 @@ def _mix_rgb(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tupl
     )
 
 
+class _CompositeDraw:
+    """Routes every Pillow draw primitive via a scratch RGBA layer + alpha_composite.
+
+    Pillow's ImageDraw.Draw(rgba_img, "RGBA") overwrites destination alpha instead of
+    Porter-Duff compositing; this wrapper guarantees true source-over blending.
+    """
+
+    def __init__(self, target: Image.Image) -> None:
+        self._target = target
+
+    def __getattr__(self, name: str):
+        def _draw(*args, **kwargs):
+            lay = Image.new("RGBA", self._target.size, (0, 0, 0, 0))
+            getattr(ImageDraw.Draw(lay), name)(*args, **kwargs)
+            self._target.alpha_composite(lay)
+        return _draw
+
+
 def _add_glow(canvas: Image.Image, draw_fn, blur_r: float = 16.0, strength: float = 1.0) -> None:
     layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
+    d = _CompositeDraw(layer)
     draw_fn(d)
     blurred = layer.filter(ImageFilter.GaussianBlur(blur_r))
     if strength != 1.0:
@@ -660,8 +677,8 @@ def _render_medallion_base(
         ]),
         "RGBA",
     )
-    d = ImageDraw.Draw(img)
-    # Fine concentric inner rune circle
+    d = _CompositeDraw(img)
+    # Fine concentric inner rune circle (true alpha_composite so dish stays alpha == 255!)
     d.ellipse((cx - 148, cy - 148, cx + 148, cy + 148), outline=(146, 114, 52, 92), width=3)
     d.ellipse((cx - 156, cy - 156, cx + 156, cy + 156), outline=(88, 66, 28, 70), width=2)
 
@@ -701,7 +718,7 @@ def _draw_r01_grease(canvas: Image.Image) -> None:
         d.ellipse((cx - 18, cy + 122, cx + 18, cy + 162), fill=(*teal_hi, 190)),
     ), blur_r=26, strength=0.85)
 
-    d = ImageDraw.Draw(canvas)
+    d = _CompositeDraw(canvas)
     # Shadow underneath flask
     d.ellipse((cx - 74, cy + 114, cx + 74, cy + 144), fill=(6, 10, 14, 150))
 
@@ -720,9 +737,9 @@ def _draw_r01_grease(canvas: Image.Image) -> None:
     d.rounded_rectangle((cx - 20, cy - 140, cx + 20, cy - 108), radius=8, fill=(138, 92, 48, 255), outline=(42, 26, 12, 255), width=6)
     d.rounded_rectangle((cx - 14, cy - 135, cx + 2, cy - 114), radius=4, fill=(188, 134, 72, 220))
 
-    # Glowing swirling liquid inside lower 68% of bulb (clipped via mask)
+    # Glowing swirling liquid inside lower 68% of bulb (masked alpha_composite keeps upper glass intact!)
     liq = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    ld = ImageDraw.Draw(liq)
+    ld = _CompositeDraw(liq)
     for step in range(44):
         t = step / 43.0
         col = _mix_rgb(teal_dk, teal_hi, t ** 1.15)
@@ -734,9 +751,11 @@ def _draw_r01_grease(canvas: Image.Image) -> None:
     ld.ellipse((cx - 50, cy + 15, cx + 50, cy + 29), fill=(228, 255, 252, 255))
     mask = Image.new("L", canvas.size, 0)
     ImageDraw.Draw(mask).ellipse((cx - 72, cy - 22, cx + 72, cy + 108), fill=255)
-    canvas.paste(liq, (0, 0), mask)
+    liq_arr = np.array(liq, dtype=np.uint8)
+    liq_arr[:, :, 3] = np.minimum(liq_arr[:, :, 3], np.array(mask, dtype=np.uint8))
+    canvas.alpha_composite(Image.fromarray(liq_arr, "RGBA"))
 
-    d = ImageDraw.Draw(canvas)
+    d = _CompositeDraw(canvas)
     # Bubble highlights in liquid
     d.ellipse((cx - 32, cy + 44, cx - 14, cy + 62), fill=(220, 255, 250, 220))
     d.ellipse((cx + 16, cy + 62, cx + 30, cy + 76), fill=(188, 255, 246, 200))
@@ -769,7 +788,7 @@ def _draw_r02_capacitor(canvas: Image.Image) -> None:
     gold_dk = (84, 56, 20)
 
     _add_glow(canvas, lambda d: d.ellipse((cx - 104, cy - 104, cx + 104, cy + 104), fill=(*amb, 175)), blur_r=28, strength=0.95)
-    d = ImageDraw.Draw(canvas)
+    d = _CompositeDraw(canvas)
 
     # Rear half brass meridian ring
     d.arc((cx - 122, cy - 52, cx + 122, cy + 52), start=180, end=360, fill=(*gold_dk, 255), width=18)
@@ -822,7 +841,7 @@ def _draw_r02_capacitor(canvas: Image.Image) -> None:
         [(cx + 92, cy + 8), (cx + 58, cy + 52), (cx + 18, cy + 38), (cx - 24, cy + 78), (cx - 58, cy + 50)],
     ]
     _add_glow(canvas, lambda d: [d.line(a, fill=(*amb, 255), width=12) for a in arcs], blur_r=9, strength=0.95)
-    d = ImageDraw.Draw(canvas)
+    d = _CompositeDraw(canvas)
     for a in arcs:
         d.line(a, fill=(255, 246, 208, 255), width=5)
 
@@ -854,7 +873,7 @@ def _draw_r03_resonance(canvas: Image.Image) -> None:
     _draw_tilted_ring(32, 132, 58, front=False)
 
     # Faceted radiant golden crystal shard
-    d = ImageDraw.Draw(canvas)
+    d = _CompositeDraw(canvas)
     top = (cx, cy - 122)
     bot = (cx, cy + 122)
     ul = (cx - 58, cy - 38)
@@ -898,7 +917,7 @@ def _draw_r04_bastion(canvas: Image.Image) -> None:
 
     _add_glow(canvas, lambda d: d.polygon([(cx, cy - 72), (cx + 68, cy - 6), (cx, cy + 72), (cx - 68, cy - 6)], fill=(*jade, 150)), blur_r=26, strength=0.88)
 
-    d = ImageDraw.Draw(canvas)
+    d = _CompositeDraw(canvas)
     # Outer gold kite/tower shield silhouette
     outer = [
         (cx - 108, cy - 110),
@@ -960,25 +979,26 @@ def _draw_r05_prism(canvas: Image.Image) -> None:
     cyan_ray = (168, 232, 255)
     rose_ray = (252, 178, 232)
 
-    # Splitting diagonal refracted light beams strictly clipped inside the obsidian dish (r < 172)
+    # Splitting diagonal refracted light beams clipped cleanly to inner gold lip (r=176)
     ray_layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
     def _rays(d: ImageDraw.ImageDraw) -> None:
-        d.polygon([(cx - 165, cy + 44), (cx - 22, cy - 18), (cx - 22, cy + 8)], fill=(255, 246, 255, 200))
-        d.polygon([(cx + 16, cy - 20), (cx + 170, cy - 78), (cx + 170, cy - 42)], fill=(*cyan_ray, 210))
-        d.polygon([(cx + 18, cy - 6), (cx + 174, cy - 18), (cx + 174, cy + 16)], fill=(*am_hi, 220))
-        d.polygon([(cx + 16, cy + 8), (cx + 168, cy + 42), (cx + 164, cy + 74)], fill=(*rose_ray, 205))
+        d.polygon([(cx - 178, cy + 48), (cx - 22, cy - 18), (cx - 22, cy + 8)], fill=(255, 246, 255, 205))
+        d.polygon([(cx + 16, cy - 20), (cx + 178, cy - 80), (cx + 178, cy - 42)], fill=(*cyan_ray, 215))
+        d.polygon([(cx + 18, cy - 6), (cx + 180, cy - 18), (cx + 180, cy + 16)], fill=(*am_hi, 225))
+        d.polygon([(cx + 16, cy + 8), (cx + 176, cy + 44), (cx + 172, cy + 78)], fill=(*rose_ray, 210))
 
     _add_glow(ray_layer, _rays, blur_r=14, strength=0.92)
-    _rays(ImageDraw.Draw(ray_layer))
+    _rays(_CompositeDraw(ray_layer))
     dish_clip = Image.new("L", canvas.size, 0)
-    ImageDraw.Draw(dish_clip).ellipse((cx - 172, cy - 172, cx + 172, cy + 172), fill=255)
+    mc = (canvas.size[0] - 1) * 0.5
+    ImageDraw.Draw(dish_clip).ellipse((mc - 176, mc - 176, mc + 176, mc + 176), fill=255)
     ray_arr = np.array(ray_layer, dtype=np.uint8)
     clip_arr = np.array(dish_clip, dtype=np.uint8)
     ray_arr[:, :, 3] = np.minimum(ray_arr[:, :, 3], clip_arr)
     canvas.alpha_composite(Image.fromarray(ray_arr, "RGBA"))
-    d = ImageDraw.Draw(canvas)
+    d = _CompositeDraw(canvas)
 
-    # Outer brass arcane corner tips framing the prism
+    # Outer brass arcane ring framing the prism (alpha-composited!)
     d.ellipse((cx - 118, cy - 118, cx + 118, cy + 118), outline=(196, 150, 62, 140), width=4)
 
     # Multifaceted floating amethyst octahedron prism
@@ -1018,7 +1038,7 @@ def _draw_r06_anvil(canvas: Image.Image) -> None:
         d.ellipse((cx - 102, cy - 52, cx + 102, cy + 88), fill=(*lava, 150)),
     ), blur_r=26, strength=0.85)
 
-    d = ImageDraw.Draw(canvas)
+    d = _CompositeDraw(canvas)
     # Shadow ground oval
     d.ellipse((cx - 110, cy + 84, cx + 110, cy + 116), fill=(6, 6, 10, 175))
 
@@ -1056,20 +1076,37 @@ def _draw_r06_anvil(canvas: Image.Image) -> None:
         [(cx + 4, cy + 48), (cx + 38, cy + 72)],
     ]
     _add_glow(canvas, lambda d: [d.line(c, fill=(*lava, 255), width=13) for c in cracks], blur_r=8, strength=1.0)
-    d = ImageDraw.Draw(canvas)
+    d = _CompositeDraw(canvas)
     for c in cracks:
         d.line(c, fill=lava_dk, width=9)
         d.line(c, fill=lava, width=5)
         d.line(c, fill=lava_hi, width=2)
 
-    # Rising hot ember sparks above anvil
+    # Cleanly spaced tapered diamond/spark embers above anvil (deterministic min separation)
     rng = random.Random(606)
-    for _ in range(14):
-        sx = cx + rng.uniform(-92, 92)
-        sy = cy + rng.uniform(-128, -76)
-        rr = rng.uniform(3.5, 8.5)
-        col = lava_hi if rng.random() > 0.45 else lava
-        d.ellipse((sx - rr, sy - rr, sx + rr, sy + rr), fill=(*col, 240))
+    embers: list[tuple[float, float, float]] = []
+    attempts = 0
+    while len(embers) < 9 and attempts < 200:
+        attempts += 1
+        sx = cx + rng.uniform(-98, 98)
+        sy = cy + rng.uniform(-134, -84)
+        if all(math.hypot(sx - ex, sy - ey) >= 28.0 for ex, ey, _ in embers):
+            embers.append((sx, sy, rng.uniform(7.0, 12.5)))
+
+    _add_glow(canvas, lambda d: [
+        d.polygon([
+            (sx, sy - h * 1.15), (sx + h * 0.45, sy), (sx, sy + h * 0.85), (sx - h * 0.45, sy)
+        ], fill=(*lava, 230))
+        for sx, sy, h in embers
+    ], blur_r=6, strength=0.85)
+    d = _CompositeDraw(canvas)
+    for idx, (sx, sy, h) in enumerate(embers):
+        col = lava_hi if idx % 2 == 0 else lava
+        w = h * 0.42
+        pts = [(sx, sy - h * 1.15), (sx + w, sy), (sx, sy + h * 0.78), (sx - w, sy)]
+        d.polygon(pts, fill=(*col, 255))
+        if idx % 2 == 0:
+            d.ellipse((sx - w * 0.42, sy - w * 0.42, sx + w * 0.42, sy + w * 0.42), fill=(255, 252, 224, 255))
 
 
 def _draw_r07_magnet(canvas: Image.Image) -> None:
@@ -1088,21 +1125,30 @@ def _draw_r07_magnet(canvas: Image.Image) -> None:
     lay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(lay)
 
-    # Horseshoe U-body (drawn upright, then tilted slightly for heroic energy!)
-    # Outer obsidian arch
-    d.pieslice((cx - 108, cy - 58, cx + 108, cy + 146), start=0, end=180, fill=(38, 48, 66, 255), outline=(14, 16, 24, 255), width=8)
-    # Left & right vertical arms
-    d.rectangle((cx - 108, cy - 68, cx - 50, cy + 48), fill=(50, 62, 84, 255), outline=(14, 16, 24, 255), width=7)
-    d.rectangle((cx + 50, cy - 68, cx + 108, cy + 48), fill=(32, 42, 58, 255), outline=(14, 16, 24, 255), width=7)
-    # Subtle brass trim arcs painted cleanly onto the obsidian face
-    d.arc((cx - 98, cy - 48, cx + 98, cy + 136), start=10, end=170, fill=(*gold_dk, 255), width=7)
-    d.arc((cx - 88, cy - 38, cx + 88, cy + 126), start=14, end=166, fill=(*gold, 225), width=5)
-    # Carve inner U-hole transparently
+    # Horseshoe U-body with exact concentric circular geometry around (cx, cy_arch)
+    cy_arch = cy + 36
+    # Outer obsidian arch (r = 108)
+    d.pieslice((cx - 108, cy_arch - 108, cx + 108, cy_arch + 108), start=0, end=180, fill=(38, 48, 66, 255), outline=(14, 16, 24, 255), width=8)
+    # Left & right vertical arms meeting arch cleanly at y = cy_arch
+    d.rectangle((cx - 108, cy - 68, cx - 50, cy_arch), fill=(50, 62, 84, 255), outline=(14, 16, 24, 255), width=7)
+    d.rectangle((cx + 50, cy - 68, cx + 108, cy_arch), fill=(32, 42, 58, 255), outline=(14, 16, 24, 255), width=7)
+    # Cleanly blend outer contour across tangent seam
+    d.pieslice((cx - 104, cy_arch - 104, cx + 104, cy_arch + 104), start=0, end=180, fill=(38, 48, 66, 255))
+    # Exact concentric brass trim arcs tracking the horseshoe U-contour smoothly
+    d.arc((cx - 96, cy_arch - 96, cx + 96, cy_arch + 96), start=0, end=180, fill=(*gold_dk, 255), width=7)
+    d.arc((cx - 88, cy_arch - 88, cx + 88, cy_arch + 88), start=0, end=180, fill=(*gold, 235), width=5)
+    d.line((cx - 96, cy - 56, cx - 96, cy_arch), fill=(*gold_dk, 255), width=7)
+    d.line((cx + 96, cy - 56, cx + 96, cy_arch), fill=(*gold_dk, 255), width=7)
+    d.line((cx - 88, cy - 56, cx - 88, cy_arch), fill=(*gold, 235), width=5)
+    d.line((cx + 88, cy - 56, cx + 88, cy_arch), fill=(*gold, 235), width=5)
+    # Carve inner U-hole transparently (overwrite mode intentionally sets alpha=0)
     hole = ImageDraw.Draw(lay)
-    hole.pieslice((cx - 50, cy - 8, cx + 50, cy + 92), start=0, end=180, fill=(0, 0, 0, 0))
-    hole.rectangle((cx - 50, cy - 72, cx + 50, cy + 44), fill=(0, 0, 0, 0))
-    # Crisp inner U-lip rim
-    d.arc((cx - 52, cy - 10, cx + 52, cy + 94), start=0, end=180, fill=(*gold_hi, 235), width=6)
+    hole.pieslice((cx - 50, cy_arch - 50, cx + 50, cy_arch + 50), start=0, end=180, fill=(0, 0, 0, 0))
+    hole.rectangle((cx - 50, cy - 72, cx + 50, cy_arch), fill=(0, 0, 0, 0))
+    # Crisp concentric inner U-lip rim
+    d.arc((cx - 52, cy_arch - 52, cx + 52, cy_arch + 52), start=0, end=180, fill=(*gold_hi, 235), width=6)
+    d.line((cx - 52, cy - 56, cx - 52, cy_arch), fill=(*gold_hi, 235), width=6)
+    d.line((cx + 52, cy - 56, cx + 52, cy_arch), fill=(*gold_hi, 235), width=6)
 
     # Brushed antique-gold pole caps
     for px0, px1, is_left in [(cx - 110, cx - 48, True), (cx + 48, cx + 110, False)]:
@@ -1144,7 +1190,7 @@ def _draw_r07_magnet(canvas: Image.Image) -> None:
         d.line(arc1, fill=(*sky, 255), width=20),
         d.line(arc2, fill=(*sky_dk, 255), width=14),
     ), blur_r=10, strength=1.0)
-    d = ImageDraw.Draw(canvas)
+    d = _CompositeDraw(canvas)
     d.line(arc1, fill=(134, 220, 255, 255), width=9)
     d.line(arc1, fill=sky_hi, width=5)
     d.line(arc2, fill=(186, 238, 255, 255), width=5)
@@ -1164,33 +1210,33 @@ def _draw_r08_ledger(canvas: Image.Image) -> None:
 
     _add_glow(canvas, lambda d: d.ellipse((cx - 98, cy - 84, cx + 98, cy + 98), fill=(*gold, 118)), blur_r=28, strength=0.80)
 
-    d = ImageDraw.Draw(canvas)
+    d = _CompositeDraw(canvas)
     # Ground shadow
     d.ellipse((cx - 118, cy + 98, cx + 118, cy + 132), fill=(6, 6, 10, 175))
 
-    # Crimson-gold draping bookmark ribbon emerging at bottom edge
+    # Crimson-gold draping bookmark ribbon emerging cleanly from tucked bottom edge
     rib_pts = [(cx - 32, cy + 68), (cx - 10, cy + 68), (cx - 6, cy + 134), (cx - 21, cy + 116), (cx - 38, cy + 136)]
     d.polygon(rib_pts, fill=crimson, outline=(62, 12, 18, 255), width=4)
     d.line([(cx - 26, cy + 72), (cx - 26, cy + 116)], fill=(238, 188, 88, 240), width=4)
 
-    # Thick gilded parchment page block (bottom-right edge of book)
-    pages = [(cx - 78, cy + 72), (cx + 76, cy + 100), (cx + 114, cy + 54), (cx + 114, cy + 28), (cx - 76, cy + 50)]
-    d.polygon(pages, fill=parch, outline=(104, 78, 32, 255), width=5)
-    for off in (8, 16, 24):
-        d.line([(cx - 68, cy + 62 + off * 0.4), (cx + 72, cy + 88 + off * 0.3)], fill=(176, 146, 86, 200), width=2)
-
-    # Main angled obsidian leather cover
-    cover = [(cx - 112, cy - 28), (cx - 24, cy - 116), (cx + 116, cy - 72), (cx + 48, cy + 86), (cx - 98, cy + 66)]
-    # Better clean 3/4 rectangular isometric book geometry
+    # Clean 3/4 rectangular isometric book geometry with gilded pages tucked inside spine/edges
     c_tl = (cx - 86, cy - 92)
     c_tr = (cx + 56, cy - 114)
     c_br = (cx + 102, cy + 44)
     c_bl = (cx - 56, cy + 78)
-    # Spine back edge
     s_tl = (cx - 106, cy - 68)
     s_bl = (cx - 74, cy + 98)
+    # Spine back edge
     d.polygon([s_tl, c_tl, c_bl, s_bl], fill=(18, 22, 32, 255), outline=(10, 12, 16, 255), width=6)
-    d.polygon([s_bl, c_bl, (cx + 82, cy + 70), c_br], fill=(214, 186, 128, 255), outline=(88, 60, 22, 255), width=5)
+    # Gilded page block tucked cleanly between spine bottom & cover bottom-right edge
+    p_br = (cx + 84, cy + 64)
+    d.polygon([s_bl, c_bl, c_br, p_br], fill=parch, outline=(88, 60, 22, 255), width=5)
+    for t_line in (0.34, 0.66):
+        lx0 = s_bl[0] * t_line + c_bl[0] * (1.0 - t_line)
+        ly0 = s_bl[1] * t_line + c_bl[1] * (1.0 - t_line)
+        lx1 = p_br[0] * t_line + c_br[0] * (1.0 - t_line)
+        ly1 = p_br[1] * t_line + c_br[1] * (1.0 - t_line)
+        d.line([(lx0 + 4, ly0), (lx1 - 4, ly1)], fill=(176, 146, 86, 210), width=2)
     d.polygon([c_tl, c_tr, c_br, c_bl], fill=(28, 34, 48, 255), outline=(14, 16, 22, 255), width=7)
 
     # Embossed antique-gold frame inlay & corner brackets on cover
@@ -1241,10 +1287,21 @@ RELIC_SPECS = [
 
 def build_relic_icons(raw_btn_gold_rgb: np.ndarray, raw_panel_rgb: np.ndarray) -> None:
     RELIC_DIR.mkdir(parents=True, exist_ok=True)
+    yy512, xx512 = np.mgrid[0:512, 0:512].astype(np.float32)
+    r512 = np.sqrt((xx512 - 255.5) ** 2 + (yy512 - 255.5) ** 2)
+    yy128, xx128 = np.mgrid[0:128, 0:128].astype(np.float32)
+    r128 = np.sqrt((xx128 - 63.5) ** 2 + (yy128 - 63.5) ** 2)
+    trans_counts: dict[str, int] = {}
+
     for rid, accent_hex, draw_fn in RELIC_SPECS:
         canvas = _render_medallion_base(512, accent_hex, raw_btn_gold_rgb, raw_panel_rgb)
         draw_fn(canvas)
         hi_arr = np.array(canvas, dtype=np.uint8)
+        dish_non_opaque_512 = int((hi_arr[:, :, 3][r512 < 170.0] != 255).sum())
+        if dish_non_opaque_512 != 0:
+            raise AssertionError(
+                f"relic_{rid} has {dish_non_opaque_512} non-opaque interior pixels inside r<170 at 512px!"
+            )
         icon_128 = resize_rgba_premultiplied(hi_arr, 128, 128)
         # Enforce clean 3px transparent outer margin + Voronoi bleed
         icon_128[:3, :, 3] = 0
@@ -1252,9 +1309,18 @@ def build_relic_icons(raw_btn_gold_rgb: np.ndarray, raw_panel_rgb: np.ndarray) -
         icon_128[:, :3, 3] = 0
         icon_128[:, -3:, 3] = 0
         icon_128[:, :, :3] = voronoi_rgb_bleed(icon_128[:, :, :3], icon_128[:, :, 3], seed_thresh=180)
+        dish_non_opaque_128 = int((icon_128[:, :, 3][r128 < 42.0] != 255).sum())
+        if dish_non_opaque_128 != 0:
+            raise AssertionError(
+                f"relic_{rid} has {dish_non_opaque_128} non-opaque interior pixels inside r<42 at 128px!"
+            )
+        trans_counts[rid] = int((icon_128[:, :, 3] == 0).sum())
         out = RELIC_DIR / f"relic_{rid}.png"
         Image.fromarray(icon_128, "RGBA").save(out, "PNG", optimize=True)
-        print(f"  [RELIC] {out.name} (128x128 RGBA from 512x512 4x SS)")
+        print(f"  [RELIC] {out.name} (128x128 RGBA, transparent_px={trans_counts[rid]}, r<42 opaque=OK)")
+
+    if len(set(trans_counts.values())) != 1:
+        raise AssertionError(f"Relic transparent_pixels mismatch across R01..R08: {trans_counts}")
 
 
 def main() -> int:
