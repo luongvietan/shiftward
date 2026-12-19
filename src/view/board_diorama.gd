@@ -2173,8 +2173,8 @@ func _draw_single_slab(x: int, y: int, idx: int, in_shift_preview: bool) -> void
 
 	if hover_cell == idx and not active_card_is_shift_mode:
 		if active_card_dragging:
-			var bcol := COL_AMBER if build_preview_ok else COL_DANGER
-			top_col = top_col.lerp(bcol, 0.38 * _hover_cell_alpha)
+			var bcol := Color("#5EF2C4") if build_preview_ok else Color("#EF4444")
+			top_col = top_col.lerp(bcol, (0.20 if build_preview_ok else 0.24) * _hover_cell_alpha)
 			edge_col = edge_col.lerp(bcol, _hover_cell_alpha)
 		else:
 			top_col = top_col.lightened(0.14 * _hover_cell_alpha)
@@ -2789,6 +2789,9 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 					canvas.draw_polyline(d_node, COL_OC_GOLD, 1.3)
 					canvas.draw_rect(Rect2(floorf(cp.x) - 1.0, floorf(cp.y) - 1.0, 2.0, 2.0), Color.WHITE)
 
+	# 6b. Isle of Arrows-inspired Glowing Isometric Tile Placement Wireframe!
+	_draw_tile_placement_wireframe(canvas)
+
 	# 7. Tactile Rail & Pivot Handles (hidden during pure Title Screen diorama showcase!)
 	if title_showcase_mode:
 		return
@@ -2872,6 +2875,73 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 		var raw_rp := get_rail_handle_pos(tutorial_highlight_rail_row, tutorial_highlight_rail_dir)
 		var rp := Vector2(floorf(raw_rp.x), floorf(raw_rp.y))
 		canvas.draw_arc(rp, 8.0 + tp * 3.5, 0.0, TAU, 16, COL_TEAL.lerp(COL_OC_GOLD, tp), 1.4)
+
+
+func _draw_tile_placement_wireframe(canvas: CanvasItem) -> void:
+	if not active_card_dragging or active_card_is_shift_mode or sim == null:
+		return
+	if hover_cell < 0 or hover_cell >= Board6x6.CELL_COUNT:
+		return
+	var tc := Board6x6.from_idx(hover_cell)
+	var kind := sim.board.kinds[hover_cell]
+	var is_raised := (kind == Board6x6.SlabKind.FOUNDATION or kind == Board6x6.SlabKind.ANCHOR_PILLAR)
+	var elev := FOUNDATION_LIFT if is_raised else 0.0
+	var c := grid_to_iso(float(tc.x) + 0.5, float(tc.y) + 0.5, elev) + _get_cell_shift_offset(hover_cell)
+	var hw := TILE_W * 0.47
+	var hh := _cur_tile_h * 0.47
+	var pt_n := c + Vector2(0.0, -hh)
+	var pt_e := c + Vector2(hw, 0.0)
+	var pt_s := c + Vector2(0.0, hh)
+	var pt_w := c + Vector2(-hw, 0.0)
+	var alpha := clampf(_hover_cell_alpha, 0.25, 1.0)
+	var diamond := PackedVector2Array([pt_n, pt_e, pt_s, pt_w])
+	var ring := PackedVector2Array([pt_n, pt_e, pt_s, pt_w, pt_n])
+
+	if build_preview_ok:
+		var pulse := 0.85 if reduce_flashing else (0.78 + 0.22 * sin(_time * 8.0))
+		var col_em := Color("#5EF2C4")
+		var col_gold := Color("#FFE28A")
+		# Soft 18% translucent inner glow over exact slab top surface
+		canvas.draw_colored_polygon(diamond, Color(col_em.r, col_em.g, col_em.b, 0.18 * alpha))
+		# Outer emerald glow halo + razor-crisp emerald-gold perimeter wireframe
+		canvas.draw_polyline(ring, Color(col_em.r, col_em.g, col_em.b, 0.40 * alpha * pulse), 2.8)
+		canvas.draw_polyline(ring, Color(col_em.r, col_em.g, col_em.b, 0.96 * alpha), 1.2)
+		var inner_hw := hw * 0.82
+		var inner_hh := hh * 0.82
+		var inner_ring := PackedVector2Array([
+			c + Vector2(0.0, -inner_hh),
+			c + Vector2(inner_hw, 0.0),
+			c + Vector2(0.0, inner_hh),
+			c + Vector2(-inner_hw, 0.0),
+			c + Vector2(0.0, -inner_hh),
+		])
+		canvas.draw_polyline(inner_ring, Color(col_gold.r, col_gold.g, col_gold.b, 0.65 * alpha), 1.0)
+		# 4 crisp raised vertical corner bracket ticks (3px height) for unmistakable 3D placement volume
+		var tick_h := Vector2(0.0, -3.5)
+		var corners: Array[Vector2] = [pt_n, pt_e, pt_s, pt_w]
+		for ci in range(4):
+			var corner: Vector2 = corners[ci]
+			var prev_c: Vector2 = corners[(ci + 3) % 4]
+			var next_c: Vector2 = corners[(ci + 1) % 4]
+			var top_c := corner + tick_h
+			var cap_col := Color(col_gold.r, col_gold.g, col_gold.b, 0.96 * alpha)
+			canvas.draw_line(corner, top_c, cap_col, 1.3)
+			canvas.draw_line(top_c, top_c.lerp(prev_c + tick_h, 0.24), Color(col_em.r, col_em.g, col_em.b, 0.90 * alpha), 1.0)
+			canvas.draw_line(top_c, top_c.lerp(next_c + tick_h, 0.24), Color(col_em.r, col_em.g, col_em.b, 0.90 * alpha), 1.0)
+			canvas.draw_rect(Rect2(floorf(top_c.x), floorf(top_c.y), 1.5, 1.5), Color(1.0, 0.98, 0.86, 0.95 * alpha))
+	else:
+		var col_err := Color("#EF4444")
+		var col_err_hi := Color("#FCA5A5")
+		canvas.draw_colored_polygon(diamond, Color(col_err.r, col_err.g, col_err.b, 0.16 * alpha))
+		canvas.draw_polyline(ring, Color(col_err.r, col_err.g, col_err.b, 0.36 * alpha), 2.6)
+		canvas.draw_polyline(ring, Color(col_err.r, col_err.g, col_err.b, 0.96 * alpha), 1.3)
+		# Crisp centered diagonal × cross on the slab top surface
+		var xr := hw * 0.32
+		var yr := hh * 0.32
+		canvas.draw_line(c + Vector2(-xr, -yr), c + Vector2(xr, yr), Color(0.05, 0.02, 0.03, 0.72 * alpha), 3.0)
+		canvas.draw_line(c + Vector2(xr, -yr), c + Vector2(-xr, yr), Color(0.05, 0.02, 0.03, 0.72 * alpha), 3.0)
+		canvas.draw_line(c + Vector2(-xr, -yr), c + Vector2(xr, yr), Color(col_err_hi.r, col_err_hi.g, col_err_hi.b, 0.96 * alpha), 1.5)
+		canvas.draw_line(c + Vector2(xr, -yr), c + Vector2(-xr, yr), Color(col_err_hi.r, col_err_hi.g, col_err_hi.b, 0.96 * alpha), 1.5)
 
 
 func _make_diamond_pts(center: Vector2, rad: float) -> PackedVector2Array:

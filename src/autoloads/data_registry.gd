@@ -10,6 +10,7 @@ var enemies: Dictionary = {}
 var relics: Dictionary = {}
 var waves: Array = []
 var starter_deck: Array = []
+var barks: Dictionary = {}
 
 
 func _ready() -> void:
@@ -29,6 +30,7 @@ func get_bundle() -> Dictionary:
 		"relics": relics,
 		"waves": waves,
 		"starter_deck": starter_deck,
+		"barks": barks,
 	}
 
 
@@ -43,6 +45,7 @@ func reload_all() -> Dictionary:
 	relics = bundle["relics"]
 	waves = bundle["waves"]
 	starter_deck = bundle["starter_deck"]
+	barks = bundle["barks"]
 	return bundle
 
 
@@ -52,6 +55,7 @@ static func load_bundle_static() -> Dictionary:
 	var e_json := _read_json("res://data/enemies.json")
 	var w_json := _read_json("res://data/waves.json")
 	var r_json := _read_json("res://data/relics.json")
+	var b_json := _read_json("res://data/legend_barks.json")
 
 	var l_map := {}
 	var t_map := {}
@@ -89,6 +93,7 @@ static func load_bundle_static() -> Dictionary:
 		"relics": r_map,
 		"waves": w_json.get("waves", []),
 		"starter_deck": c_json.get("starter_deck", []),
+		"barks": b_json.get("barks", {}),
 	}
 
 

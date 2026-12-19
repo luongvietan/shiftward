@@ -13,7 +13,7 @@
       "build_tower_id": "L01",
       "shift_vector": "ROW_SLIDE",
       "shift_bonus": { "type": "LINE_BURN_DMG", "value": 14, "burn": 3 },
-      "build_desc": "[PATH] Blocks 2 foes, cleaves +4 Burn & scorches [Heated] rows.",
+      "build_desc": "Vanguard: Blocks 2 foes, cleaves +4 Burn & scorches Heated rows.",
       "shift_desc": "Slide Row (+14 DMG & +3 Burn along slid row)."
     },
     {
@@ -28,8 +28,8 @@
       "build_tower_id": "L02",
       "shift_vector": "ROW_SLIDE",
       "shift_bonus": { "type": "LINE_SHOCK", "duration": 2.8 },
-      "build_desc": "[HIGH] Abyssal chain lightning (+3 bounces, bonus vs Slowed).",
-      "shift_desc": "Slide Row (Apply [Shock] 2.8s along row)."
+      "build_desc": "High Ground: Abyssal chain lightning (+3 bounces, bonus vs Slowed).",
+      "shift_desc": "Slide Row (Apply Shock 2.8s along row)."
     },
     {
       "id": "L03",
@@ -43,7 +43,7 @@
       "build_tower_id": "L03",
       "shift_vector": "ROW_SLIDE",
       "shift_bonus": { "type": "LINE_CORRODE", "shred": 8 },
-      "build_desc": "[HIGH] Rapid jade-rail shots shredding -4.5 Armor (down to -35!).",
+      "build_desc": "High Ground: Rapid jade-rail shots shredding -4.5 Armor (down to -35!).",
       "shift_desc": "Slide Row (-8 Armor to foes along row)."
     },
     {
@@ -58,8 +58,8 @@
       "build_tower_id": "L04",
       "shift_vector": "PIVOT_2X2",
       "shift_bonus": { "type": "PIVOT_SLOW", "duration": 2.8 },
-      "build_desc": "[HIGH] Azure sword AOE volley (35% Slow). Ult: 1.5s Hard Freeze.",
-      "shift_desc": "Pivot 2x2 90° (Chill nearby foes 2.8s)."
+      "build_desc": "High Ground: Azure sword AOE volley (35% Slow). Ult: 1.5s Hard Freeze.",
+      "shift_desc": "Pivot 2×2 90° (Chill nearby foes 2.8s)."
     },
     {
       "id": "L05",
@@ -73,8 +73,8 @@
       "build_tower_id": "L05",
       "shift_vector": "PIVOT_2X2",
       "shift_bonus": { "type": "FREE_HEAT_HEAL_VANGUARD" },
-      "build_desc": "[PATH] Blocks 2 foes, reflects 14 Mirror Thorns & drags on Shift!",
-      "shift_desc": "Pivot 2x2 90° (Zero Heat + Heal Vanguards 35%)."
+      "build_desc": "Vanguard: Blocks 2 foes, reflects 14 Mirror Thorns & drags on Shift!",
+      "shift_desc": "Pivot 2×2 90° (Zero Heat + Heal Vanguards 35%)."
     },
     {
       "id": "L06",
@@ -88,8 +88,8 @@
       "build_tower_id": "L06",
       "shift_vector": "ANY",
       "shift_bonus": { "type": "FREE_HEAT" },
-      "build_desc": "[HIGH] Wildcard Triad Element! x1.35 Conduit & +1s Overclock.",
-      "shift_desc": "Row OR 2x2 Shift (Zero [Heated] penalty)."
+      "build_desc": "High Ground: Wildcard Triad Element! ×1.35 Conduit & +1s Overclock.",
+      "shift_desc": "Row OR 2×2 Shift (Zero Heated penalty)."
     },
     {
       "id": "C05",
@@ -101,8 +101,8 @@
       "spell_effect": { "type": "ROW_BLAST", "damage": 30, "draw_if_overclock": 1 },
       "shift_vector": "ROW_SLIDE",
       "shift_bonus": { "type": "FREE_HEAT" },
-      "build_desc": "Blast a row for 30 DMG. Draw 1 if [Overclock] active.",
-      "shift_desc": "Slide Row (Adds zero [Heated] penalty)."
+      "build_desc": "Blast a row for 30 DMG. Draw 1 if Overclock is active.",
+      "shift_desc": "Slide Row (Adds zero Heated penalty)."
     },
     {
       "id": "C06",
@@ -114,8 +114,8 @@
       "spell_effect": { "type": "GAIN_SHIFT", "amount": 1, "gain_energy": 1 },
       "shift_vector": "PIVOT_2X2",
       "shift_bonus": { "type": "FREE_HEAT" },
-      "build_desc": "Gain +1 [Shift] Charge and +1 Energy this wave.",
-      "shift_desc": "Pivot 2x2 90° (Zero [Heated] penalty)."
+      "build_desc": "Gain +1 Shift Charge and +1 Energy this wave.",
+      "shift_desc": "Pivot 2×2 90° (Zero Heated penalty)."
     },
     {
       "id": "C07",
@@ -127,8 +127,8 @@
       "spell_effect": { "type": "EXTEND_OVERCLOCK", "seconds": 2.5, "pulse_dmg": 24 },
       "shift_vector": "ROW_SLIDE",
       "shift_bonus": { "type": "LINE_SHOCK", "duration": 3.0 },
-      "build_desc": "Extend active [Overclock] +2.5s & pulse 24 DMG.",
-      "shift_desc": "Slide Row (Apply [Shock] 3s on row)."
+      "build_desc": "Extend active Overclock +2.5s & pulse 24 DMG.",
+      "shift_desc": "Slide Row (Apply Shock 3s on row)."
     },
     {
       "id": "C08",
@@ -141,7 +141,7 @@
       "shift_vector": "PIVOT_2X2",
       "shift_bonus": { "type": "PIVOT_SLOW", "duration": 2.0 },
       "build_desc": "Draw 2 cards and gain +1 Energy.",
-      "shift_desc": "Pivot 2x2 90° (Chill nearby foes)."
+      "shift_desc": "Pivot 2×2 90° (Chill nearby foes)."
     },
     {
       "id": "C09",
@@ -154,7 +154,7 @@
       "target_slab": "PATH",
       "shift_vector": "ROW_SLIDE",
       "shift_bonus": { "type": "LINE_DMG", "value": 12 },
-      "build_desc": "Coat a Path tile in [Oil] (-20% Spd, +35% Pyro DMG).",
+      "build_desc": "Coat a Path tile in Oil (-20% Spd, +35% Pyro DMG).",
       "shift_desc": "Slide Row (+12 DMG along row)."
     },
     {
@@ -168,8 +168,8 @@
       "target_slab": "FOUNDATION",
       "shift_vector": "PIVOT_2X2",
       "shift_bonus": { "type": "FREE_HEAT" },
-      "build_desc": "Rune a Foundation tile with [Haste] (+28% Attack Speed).",
-      "shift_desc": "Pivot 2x2 90° (Zero [Heated] penalty)."
+      "build_desc": "Rune a Foundation tile with Haste (+28% Attack Speed).",
+      "shift_desc": "Pivot 2×2 90° (Zero Heated penalty)."
     }
   ]
 }

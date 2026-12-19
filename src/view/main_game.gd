@@ -83,6 +83,8 @@ var _lbl_wave_roster: RichTextLabel
 var _lbl_next_wave: Label
 var _synergy_panel: PanelContainer
 var _triad_pips_row: HBoxContainer
+var _triad_ready_badge: PanelContainer
+var _triad_ready_star: _TriadStarIcon
 var _lbl_triad_status: Label
 var _relic_icons_row: GridContainer
 var _lbl_relic_empty: Label
@@ -91,7 +93,22 @@ var _btn_field_guide: Button
 var _inspector_popover: PanelContainer
 var _lbl_inspector: RichTextLabel
 var _inspector_kind: String = ""
+var _bark_toast_panel: PanelContainer
+var _bark_accent_bar: ColorRect
+var _bark_name_lbl: Label
+var _bark_quote_lbl: Label
+var _bark_seen_deploys: Dictionary = {}
+var _bark_cooldown_timer: float = 0.0
+var _bark_active: Dictionary = {}
+var _bark_age: float = 0.0
+const BARK_DURATION: float = 2.5
+const BARK_DEPLOY_COOLDOWN: float = 4.0
 var _combat_log_drawer: VBoxContainer
+var _cam_control_pill: PanelContainer
+var _btn_cam_zoom_out: Button
+var _btn_cam_zoom_reset: Button
+var _btn_cam_zoom_in: Button
+var _btn_cam_pitch: Button
 var _log_expanded_panel: PanelContainer
 var _log_expanded_hdr_lbl: Label
 var _log_ticker_panel: PanelContainer
@@ -113,6 +130,7 @@ var _btn_undo: Button
 var _btn_mulligan: Button
 var _btn_start_wave: Button
 var _wave_pb: ProgressBar
+var _hand_card_tray: _HandCardTray
 var _hand_layer: Control
 var _card_widgets: Array[CardWidget] = []
 var _hand_layout_snapped: bool = false
@@ -134,7 +152,7 @@ var _last_shift_zone_sound: bool = false
 var _shift_dir_flip: int = 1
 var _active_card_origin_screen: Vector2 = Vector2(640.0, 580.0)
 var _active_pointer_screen: Vector2 = Vector2(640.0, 320.0)
-var _combat_log_lines: Array[String] = []
+var _combat_log_lines: Array[Dictionary] = []
 var _run_seed: int = 20261218
 var _selected_hazard_level: int = 0
 var _end_screen_shown: bool = false
@@ -172,6 +190,110 @@ var _capture_timer: float = 0.0
 var _capture_stage: int = 0
 var _capture_out_dir: String = ""
 var _synthetic_mouse_pos: Vector2 = Vector2(640, 320)
+
+
+class _TriadStarIcon extends Control:
+	var star_color: Color = Color("#FFE28A")
+	var glow_color: Color = Color("#FF9E2C")
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(11, 11)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		focus_mode = Control.FOCUS_NONE
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var outer_r := 5.1
+		var inner_r := 2.2
+		var glow_pts := PackedVector2Array()
+		var pts := PackedVector2Array()
+		for i in range(10):
+			var ang := -PI * 0.5 + float(i) * PI * 0.2
+			var r := (outer_r + 1.0) if (i % 2 == 0) else (inner_r + 0.6)
+			glow_pts.append(c + Vector2(cos(ang) * r, sin(ang) * r))
+			var r2 := outer_r if (i % 2 == 0) else inner_r
+			pts.append(c + Vector2(cos(ang) * r2, sin(ang) * r2))
+		draw_colored_polygon(glow_pts, Color(glow_color.r, glow_color.g, glow_color.b, 0.36))
+		draw_colored_polygon(pts, star_color)
+		draw_rect(Rect2(c.x - 1.0, c.y - 1.0, 2.0, 2.0), Color("#FFF8DC"))
+
+
+class _HandCardTray extends Control:
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		focus_mode = Control.FOCUS_NONE
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		if w <= 24.0 or h <= 24.0:
+			return
+		var ch := 10.0
+		var pad_x := 2.0
+		var top_y := 3.0
+		var bot_y := h + 4.0
+		var poly := PackedVector2Array([
+			Vector2(pad_x + ch, top_y),
+			Vector2(w - pad_x - ch, top_y),
+			Vector2(w - pad_x, top_y + ch),
+			Vector2(w - pad_x, bot_y),
+			Vector2(pad_x, bot_y),
+			Vector2(pad_x, top_y + ch),
+		])
+		# Soft sunken exterior drop shadow so the collector tray seats into BottomDock
+		var shadow_poly := PackedVector2Array([
+			Vector2(pad_x + ch - 2.0, top_y - 2.0),
+			Vector2(w - pad_x - ch + 2.0, top_y - 2.0),
+			Vector2(w - pad_x + 2.0, top_y + ch - 1.0),
+			Vector2(w - pad_x + 2.0, bot_y),
+			Vector2(pad_x - 2.0, bot_y),
+			Vector2(pad_x - 2.0, top_y + ch - 1.0),
+		])
+		draw_colored_polygon(shadow_poly, Color(0.015, 0.02, 0.035, 0.56))
+		# Deep recessed obsidian tabletop interior
+		draw_colored_polygon(poly, Color(0.035, 0.048, 0.075, 0.72))
+		# Soft inner top & side recessed shadow bevels
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(pad_x + ch, top_y),
+			Vector2(w - pad_x - ch, top_y),
+			Vector2(w - pad_x - ch - 4.0, top_y + 10.0),
+			Vector2(pad_x + ch + 4.0, top_y + 10.0),
+		]), Color(0.01, 0.015, 0.028, 0.50))
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(pad_x, top_y + ch),
+			Vector2(pad_x + 8.0, top_y + ch + 4.0),
+			Vector2(pad_x + 8.0, bot_y),
+			Vector2(pad_x, bot_y),
+		]), Color(0.01, 0.015, 0.028, 0.34))
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(w - pad_x, top_y + ch),
+			Vector2(w - pad_x - 8.0, top_y + ch + 4.0),
+			Vector2(w - pad_x - 8.0, bot_y),
+			Vector2(w - pad_x, bot_y),
+		]), Color(0.01, 0.015, 0.028, 0.34))
+		# Subtle inner satin gold sheen line across center recess
+		draw_line(Vector2(pad_x + 26.0, top_y + 1.5), Vector2(w - pad_x - 26.0, top_y + 1.5), Color(0.91, 0.79, 0.48, 0.28), 1.0)
+		# Chamfered antique-brass top & side bevel rim (#8A6A2E)
+		var rim_col := Color("#8A6A2E")
+		var rim_pts := PackedVector2Array([
+			Vector2(pad_x, bot_y),
+			Vector2(pad_x, top_y + ch),
+			Vector2(pad_x + ch, top_y),
+			Vector2(w - pad_x - ch, top_y),
+			Vector2(w - pad_x, top_y + ch),
+			Vector2(w - pad_x, bot_y),
+		])
+		draw_polyline(rim_pts, rim_col, 1.3)
+		# Crisp 1px inner antique-gold highlight on top chamfered lip
+		var hi_col := Color(0.91, 0.79, 0.48, 0.36)
+		draw_polyline(PackedVector2Array([
+			Vector2(pad_x + 2.0, top_y + ch + 8.0),
+			Vector2(pad_x + 2.0, top_y + ch + 0.6),
+			Vector2(pad_x + ch + 0.6, top_y + 2.0),
+			Vector2(w - pad_x - ch - 0.6, top_y + 2.0),
+			Vector2(w - pad_x - 2.0, top_y + ch + 0.6),
+			Vector2(w - pad_x - 2.0, top_y + ch + 8.0),
+		]), hi_col, 1.0)
 
 
 class _ChevronIcon extends Control:
@@ -248,6 +370,48 @@ class _ScreenTacticalOverlay extends Node2D:
 
 		if hide_for_title:
 			return
+
+		# 2b. Animated Pulsing Antique-Gold Tutorial Pointer Chevron above glowing target slab!
+		if owner_ctrl._tut_step == 0 and dio.tutorial_highlight_cell != -1:
+			var t_cp: Vector2 = owner_ctrl.world_to_screen(dio.cell_center_iso(dio.tutorial_highlight_cell, true))
+			var calm_chev := dio.reduce_flashing or dio.reduce_camera_motion
+			var bob := 0.0 if calm_chev else sin(float(Time.get_ticks_msec()) * 0.0052) * 5.0
+			var tip := t_cp + Vector2(0.0, -24.0 + bob)
+			# Dark obsidian backing chevron for crisp contrast against meadow/stone
+			draw_colored_polygon(PackedVector2Array([
+				tip + Vector2(0.0, 2.5),
+				tip + Vector2(-13.5, -11.5),
+				tip + Vector2(-7.0, -11.5),
+				tip + Vector2(0.0, -4.5),
+				tip + Vector2(7.0, -11.5),
+				tip + Vector2(13.5, -11.5),
+			]), Color(0.03, 0.04, 0.07, 0.90))
+			# Satin antique-gold outer chevron
+			draw_colored_polygon(PackedVector2Array([
+				tip,
+				tip + Vector2(-11.0, -10.5),
+				tip + Vector2(-6.5, -10.5),
+				tip + Vector2(0.0, -4.0),
+				tip + Vector2(6.5, -10.5),
+				tip + Vector2(11.0, -10.5),
+			]), ShiftwardTheme.COL_BRASS)
+			# Bright 24K center crest highlight
+			draw_colored_polygon(PackedVector2Array([
+				tip + Vector2(0.0, -1.8),
+				tip + Vector2(-8.0, -9.8),
+				tip + Vector2(-5.4, -9.8),
+				tip + Vector2(0.0, -4.4),
+				tip + Vector2(5.4, -9.8),
+				tip + Vector2(8.0, -9.8),
+			]), Color("#FFE28A"))
+			# Subtle floating gold crown diamond above chevron
+			var dc := tip + Vector2(0.0, -16.0)
+			draw_colored_polygon(PackedVector2Array([
+				dc + Vector2(0.0, -4.2),
+				dc + Vector2(3.6, 0.0),
+				dc + Vector2(0.0, 4.2),
+				dc + Vector2(-3.6, 0.0),
+			]), Color("#FFE28A", 0.92))
 
 		var loc_p := get_node_or_null("/root/Loc") if is_inside_tree() else null
 		var banner_pos: Dictionary = owner_ctrl.get_top_banner_positions()
@@ -886,17 +1050,36 @@ func _build_left_hud_cluster() -> void:
 	_triad_pips_row.add_theme_constant_override("separation", 3)
 	syn_top.add_child(_triad_pips_row)
 
+	_triad_ready_badge = PanelContainer.new()
+	_triad_ready_badge.name = "TriadReadyBadge"
+	_triad_ready_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_triad_ready_badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	syn_top.add_child(_triad_ready_badge)
+
+	var tr_hb := HBoxContainer.new()
+	tr_hb.add_theme_constant_override("separation", 2)
+	tr_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	tr_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_triad_ready_badge.add_child(tr_hb)
+
+	_triad_ready_star = _TriadStarIcon.new()
+	_triad_ready_star.name = "TriadReadyStar"
+	_triad_ready_star.visible = false
+	tr_hb.add_child(_triad_ready_star)
+
 	_lbl_triad_status = Label.new()
 	_lbl_triad_status.name = "TriadStatusLabel"
-	_lbl_triad_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_lbl_triad_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_lbl_triad_status.custom_minimum_size = Vector2(0, 18)
-	_lbl_triad_status.clip_text = true
-	_lbl_triad_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_lbl_triad_status.custom_minimum_size = Vector2(0, 14)
 	_lbl_triad_status.add_theme_color_override("font_color", Color("#94E8DF"))
 	_lbl_triad_status.add_theme_font_size_override("font_size", 10)
 	_lbl_triad_status.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
-	syn_top.add_child(_lbl_triad_status)
+	tr_hb.add_child(_lbl_triad_status)
+
+	var syn_spacer := Control.new()
+	syn_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	syn_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	syn_top.add_child(syn_spacer)
 
 	_btn_field_guide = _make_hud_btn(Loc.t("btn_guide_short"), 46, ShiftwardTheme.COL_BRASS)
 	_btn_field_guide.name = "FieldGuideButton"
@@ -995,6 +1178,64 @@ func _build_right_contextual_ui() -> void:
 	_lbl_inspector.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_inspector_popover.add_child(_lbl_inspector)
 
+	# 1b. Non-intrusive Tactical Comms Bark Toast (upper-right safe margin below TopBar, clear of Boss HP & board!)
+	_bark_toast_panel = PanelContainer.new()
+	_bark_toast_panel.name = "LegendBarkToast"
+	_bark_toast_panel.visible = false
+	_bark_toast_panel.z_index = 12
+	_bark_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bark_toast_panel.anchor_left = 1.0
+	_bark_toast_panel.anchor_right = 1.0
+	_bark_toast_panel.anchor_top = 0.0
+	_bark_toast_panel.anchor_bottom = 0.0
+	_bark_toast_panel.offset_right = -14.0
+	_bark_toast_panel.offset_left = -304.0
+	_bark_toast_panel.offset_top = 56.0
+	_bark_toast_panel.offset_bottom = 104.0
+	_bark_toast_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_bark_toast_panel.grow_vertical = Control.GROW_DIRECTION_END
+	_bark_toast_panel.custom_minimum_size = Vector2(276, 42)
+	_bark_toast_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.98, 0.96, 1.0, 0.95), 9.0, 6.0))
+	_hud_root.add_child(_bark_toast_panel)
+
+	var bark_hb := HBoxContainer.new()
+	bark_hb.add_theme_constant_override("separation", 8)
+	bark_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bark_toast_panel.add_child(bark_hb)
+
+	_bark_accent_bar = ColorRect.new()
+	_bark_accent_bar.name = "LegendBarkAccentBar"
+	_bark_accent_bar.custom_minimum_size = Vector2(3, 30)
+	_bark_accent_bar.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_bark_accent_bar.color = ShiftwardTheme.COL_GOLD_BRIGHT
+	_bark_accent_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bark_hb.add_child(_bark_accent_bar)
+
+	var bark_vb := VBoxContainer.new()
+	bark_vb.add_theme_constant_override("separation", 1)
+	bark_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bark_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bark_hb.add_child(bark_vb)
+
+	_bark_name_lbl = Label.new()
+	_bark_name_lbl.name = "LegendBarkNameLabel"
+	_bark_name_lbl.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
+	_bark_name_lbl.add_theme_font_size_override("font_size", 10)
+	_bark_name_lbl.add_theme_color_override("font_color", ShiftwardTheme.COL_GOLD_BRIGHT)
+	_bark_name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bark_vb.add_child(_bark_name_lbl)
+
+	_bark_quote_lbl = Label.new()
+	_bark_quote_lbl.name = "LegendBarkQuoteLabel"
+	_bark_quote_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bark_quote_lbl.max_lines_visible = 2
+	_bark_quote_lbl.custom_minimum_size = Vector2(246, 14)
+	_bark_quote_lbl.add_theme_font_override("font", ShiftwardTheme.get_font_regular())
+	_bark_quote_lbl.add_theme_font_size_override("font_size", 10)
+	_bark_quote_lbl.add_theme_color_override("font_color", Color("#EADFC9"))
+	_bark_quote_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bark_vb.add_child(_bark_quote_lbl)
+
 	# 2. Compact Tactical Action Pill for the currently selected placed Legend (bottom-left above dock)
 	_legend_action_pill = PanelContainer.new()
 	_legend_action_pill.name = "LegendActionPill"
@@ -1083,6 +1324,35 @@ func _build_right_contextual_ui() -> void:
 	_lbl_log.add_theme_font_size_override("normal_font_size", 10)
 	_lbl_log.add_theme_font_size_override("bold_font_size", 10)
 	log_vb.add_child(_lbl_log)
+
+	# Miniature Obsidian-and-Brass Camera Controls Pill tucked cleanly above the combat ticker
+	_cam_control_pill = PanelContainer.new()
+	_cam_control_pill.name = "CameraControlPill"
+	_cam_control_pill.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_cam_control_pill.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.95, 0.96, 1.0, 0.93), 6.0, 3.0))
+	_combat_log_drawer.add_child(_cam_control_pill)
+
+	var cam_hb := HBoxContainer.new()
+	cam_hb.add_theme_constant_override("separation", 3)
+	cam_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	_cam_control_pill.add_child(cam_hb)
+
+	_btn_cam_zoom_out = _make_cam_chip_btn("CamZoomOutBtn", "−", 22.0)
+	_btn_cam_zoom_out.pressed.connect(func(): _adjust_camera_zoom(-0.10))
+	cam_hb.add_child(_btn_cam_zoom_out)
+
+	_btn_cam_zoom_reset = _make_cam_chip_btn("CamZoomResetBtn", "1.0×", 34.0)
+	_btn_cam_zoom_reset.pressed.connect(func(): _set_camera_zoom(1.0))
+	cam_hb.add_child(_btn_cam_zoom_reset)
+
+	_btn_cam_zoom_in = _make_cam_chip_btn("CamZoomInBtn", "+", 22.0)
+	_btn_cam_zoom_in.pressed.connect(func(): _adjust_camera_zoom(0.10))
+	cam_hb.add_child(_btn_cam_zoom_in)
+
+	_btn_cam_pitch = _make_cam_chip_btn("CamPitchBtn", "30°", 30.0)
+	_btn_cam_pitch.pressed.connect(_on_cycle_camera_pitch_pressed)
+	cam_hb.add_child(_btn_cam_pitch)
+	_sync_camera_controls_ui()
 
 	_log_ticker_panel = PanelContainer.new()
 	_log_ticker_panel.name = "CombatLogTicker"
@@ -1183,13 +1453,28 @@ func _build_bottom_dock() -> void:
 	_btn_mulligan.pressed.connect(_on_mulligan_pressed)
 	prep_btn_row.add_child(_btn_mulligan)
 
+	var hand_slot := Control.new()
+	hand_slot.name = "HandShelfSlot"
+	hand_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hand_slot.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hand_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(hand_slot)
+
+	_hand_card_tray = _HandCardTray.new()
+	_hand_card_tray.name = "HandCardTray"
+	_hand_card_tray.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hand_card_tray.offset_left = 4.0
+	_hand_card_tray.offset_right = -4.0
+	_hand_card_tray.offset_top = 4.0
+	_hand_card_tray.offset_bottom = 2.0
+	hand_slot.add_child(_hand_card_tray)
+
 	_hand_layer = Control.new()
 	_hand_layer.name = "CardHandLayer"
-	_hand_layer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_hand_layer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_hand_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hand_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hand_layer.resized.connect(func(): _update_hand_layout(0.0, true))
-	row.add_child(_hand_layer)
+	hand_slot.add_child(_hand_layer)
 
 	var act_vb := VBoxContainer.new()
 	act_vb.custom_minimum_size = Vector2(198, 148)
@@ -1662,7 +1947,7 @@ func _notify_milestones(newly_unlocked: Array[String]) -> void:
 		var mname := Loc.t(mid + "_name")
 		var msg := Loc.tf("milestone_unlocked_toast", [mname])
 		enqueue_toast(msg, Color("#FFE28A"), MILESTONE_TOAST_DURATION)
-		_push_log("[color=#FFE28A][b]%s[/b][/color]" % msg)
+		_push_log_key("milestone_unlocked_toast", [{ "key": mid + "_name" }], "#FFE28A", true)
 
 
 func _grab_initial_gameplay_focus() -> void:
@@ -1737,8 +2022,12 @@ func _on_continue_saved_run() -> void:
 	_sim_accum = 0.0
 	_camera_zoom = 1.0
 	_camera_zoom_target = 1.0
+	_sync_camera_controls_ui()
 	_parallax_cur = Vector2.ZERO
 	_parallax_target = Vector2.ZERO
+	_bark_seen_deploys.clear()
+	_bark_cooldown_timer = 0.0
+	clear_legend_bark()
 	_tut_step = 2
 	_tut_slowmo_nudge = false
 	_btn_skip_tut.visible = false
@@ -1761,7 +2050,7 @@ func _on_continue_saved_run() -> void:
 		_set_hud_modal_locked(false)
 		_grab_initial_gameplay_focus()
 	AudioManager.play_sfx("wave_start_drum", "SFX_Tactile", -1.5, 1.05)
-	_push_log(Loc.tf("log_wave_prep_ready", [sim.wave_index]))
+	_push_log_key("log_wave_prep_ready", [sim.wave_index])
 
 
 func _on_menu_button_pressed() -> void:
@@ -1901,8 +2190,12 @@ func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 	_sim_accum = 0.0
 	_camera_zoom = 1.0
 	_camera_zoom_target = 1.0
+	_sync_camera_controls_ui()
 	_parallax_cur = Vector2.ZERO
 	_parallax_target = Vector2.ZERO
+	_bark_seen_deploys.clear()
+	_bark_cooldown_timer = 0.0
+	clear_legend_bark()
 	_combat_log_lines.clear()
 	_wave_roster_pinned = false
 	_wave_chip_hovered = false
@@ -1914,7 +2207,7 @@ func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 	_tut_slowmo_nudge = false
 	_btn_skip_tut.visible = _tut_enabled
 
-	_push_log(Loc.t("log_bastion_ready"))
+	_push_log_key("log_bastion_ready")
 	_rebuild_hand_widgets()
 	_update_hand_layout(0.0, true)
 	_sync_tutorial_highlights()
@@ -2073,7 +2366,7 @@ func _process(delta: float) -> void:
 			if bool(e["alive"]) and float(e["fx"]) >= 1.35:
 				_tut_slowmo_nudge = true
 				_sync_tutorial_highlights()
-				_push_log(Loc.t("log_tut_shift"))
+				_push_log_key("log_tut_shift")
 				break
 
 	if _capture_mode != "video":
@@ -2086,6 +2379,7 @@ func _process(delta: float) -> void:
 		board_diorama.tick_visuals(dio_dt)
 	_screen_overlay.queue_redraw()
 	_sync_milestone_toast(cam_dt)
+	_sync_legend_bark_toast(cam_dt)
 	sync_juice_exclusion_rects()
 	_update_hand_layout(cam_dt)
 	_refresh_all_hud()
@@ -2114,7 +2408,8 @@ func _consume_sim_events() -> void:
 				AudioManager.play_sfx("tower_drop_slam", "SFX_Tactile", 0.0)
 				var d_id := String(ev["def_id"])
 				var d_name := String(sim.tower_defs.get(d_id, {}).get("name", d_id))
-				_push_log(Loc.tf("log_deployed", [d_name, Board6x6.from_idx(c_idx).x, Board6x6.from_idx(c_idx).y]))
+				_push_log_key("log_deployed", [d_name, Board6x6.from_idx(c_idx).x, Board6x6.from_idx(c_idx).y])
+				trigger_legend_bark(d_id, "deploy")
 				if _tut_step == 0:
 					_tut_step = 1
 					_sync_tutorial_highlights()
@@ -2133,7 +2428,7 @@ func _consume_sim_events() -> void:
 					{ "trauma": 0.42, "hit_stop": 0.055, "skip_if_active": false, "particles": 14 }
 				)
 				AudioManager.play_sfx("awaken_fanfare", "SFX_Combo", 0.0)
-				_push_log(Loc.tf("log_awakened", [int(ev["level"])]))
+				_push_log_key("log_awakened", [int(ev["level"])])
 				_evaluate_live_milestones()
 				need_hand_rebuild = true
 			"rune_applied":
@@ -2158,7 +2453,7 @@ func _consume_sim_events() -> void:
 					{ "trauma": 0.40, "hit_stop": 0.05, "skip_if_active": true, "particles": 12 }
 				)
 				AudioManager.play_sfx("fire_pyro", "SFX_Tactile", 1.5, 0.78)
-				_push_log(Loc.tf("log_spell_row_blast", [int(ev["hits"])]))
+				_push_log_key("log_spell_row_blast", [int(ev["hits"])])
 				need_hand_rebuild = true
 			"spell_surge", "spell_draw", "spell_overdrive", "spell_detonate", "spell_cool_axes":
 				board_diorama.notify_spell_fx(etype, ev)
@@ -2181,13 +2476,17 @@ func _consume_sim_events() -> void:
 					juice.feedback(JuiceController.FeedbackTier.SMALL, spell_pos, spell_col)
 				AudioManager.play_sfx("overclock_chime", "SFX_Tactile", -2.0, 1.15)
 				if etype == "spell_overdrive":
-					_push_log(Loc.tf("log_spell_overdrive", [int(ev.get("extended", 0))]))
+					_push_log_key("log_spell_overdrive", [int(ev.get("extended", 0))])
 				elif etype == "spell_detonate":
-					_push_log(Loc.tf("log_spell_detonate", [int(ev.get("hits", 0))]))
+					_push_log_key("log_spell_detonate", [int(ev.get("hits", 0))])
 				elif etype == "spell_cool_axes":
-					_push_log(Loc.t("log_spell_cool_axes_e" if bool(ev.get("bonus_energy", false)) else "log_spell_cool_axes"))
+					_push_log_key("log_spell_cool_axes_e" if bool(ev.get("bonus_energy", false)) else "log_spell_cool_axes")
 				else:
-					_push_log(Loc.tf("log_spell_cast", [etype.replace("spell_", "").to_upper()]))
+					var sp_cid := "C06" if etype == "spell_surge" else ("C08" if etype == "spell_draw" else "")
+					if sp_cid != "" and sim.card_defs.has(sp_cid):
+						_push_log_key("log_spell_cast", [{ "card_id": sp_cid }])
+					else:
+						_push_log_key("log_spell_cast", [etype.replace("spell_", "").to_upper()])
 				need_hand_rebuild = true
 			"slab_shifted":
 				var remap: Dictionary = ev["cell_remap"]
@@ -2202,7 +2501,7 @@ func _consume_sim_events() -> void:
 					COL_TEAL,
 					{ "trauma": 0.30, "skip_hit_stop": true, "particles": 8 }
 				)
-				_push_log(Loc.tf("log_shifted", [Loc.t("vec_pivot") if is_pivot else Loc.t("vec_row")]))
+				_push_log_key("log_shifted", [{ "key": "vec_pivot" if is_pivot else "vec_row" }])
 				if _tut_step == 1:
 					_tut_step = 2
 					_tut_slowmo_nudge = false
@@ -2212,6 +2511,7 @@ func _consume_sim_events() -> void:
 			"overclock_cutin":
 				if cutin_banner != null:
 					cutin_banner.trigger_cutin(ev)
+				trigger_legend_bark(String(ev.get("legend_id", "")), "overclock")
 				juice.begin_cutin_freeze(OverclockCutIn.TOTAL_DURATION, JuiceController.DEFAULT_CUTIN_SLOW)
 			"vanguard_dragged_foes":
 				var cnt := int(ev.get("count", 1))
@@ -2223,7 +2523,7 @@ func _consume_sim_events() -> void:
 					{ "trauma": 0.34, "hit_stop": 0.045, "skip_if_active": true, "particles": 10 }
 				)
 				juice.spawn_big_callout(Vector2(get_viewport_rect().size.x * 0.5, 220.0), Loc.tf("call_vanguard_drag", [cnt]), COL_TEAL, 1.2, 28.0, 1.0, true)
-				_push_log(Loc.tf("log_vanguard_drag", [cnt]))
+				_push_log_key("log_vanguard_drag", [cnt])
 				_evaluate_live_milestones()
 			"legend_retreated":
 				var c_idx := int(ev["cell_idx"])
@@ -2232,7 +2532,7 @@ func _consume_sim_events() -> void:
 					_select_tower(-1)
 				juice.spawn_popup(sp + Vector2(0, -34), Loc.t("call_retreated_discard"), Color("#FCA5A5"), 1.05, 30.0, 1.0)
 				var r_id := String(ev["def_id"])
-				_push_log(Loc.tf("log_retreated", [String(sim.tower_defs.get(r_id, {}).get("name", r_id))]))
+				_push_log_key("log_retreated", [String(sim.tower_defs.get(r_id, {}).get("name", r_id))])
 				need_hand_rebuild = true
 			"legend_recalled":
 				if _selected_tower_id == int(ev.get("tower_id", -1)):
@@ -2278,7 +2578,7 @@ func _consume_sim_events() -> void:
 				juice.feedback(JuiceController.FeedbackTier.LARGE, oc_screen_pos, Color(1.0, 0.85, 0.30), { "skip_if_active": true })
 				juice.record_overclock_streak(oc_screen_pos + Vector2(0, -64), mult)
 				AudioManager.play_overclock_chime(maxi(0, oc_cells.size() - 3))
-				_push_log(Loc.tf("log_overclock", [mult]))
+				_push_log_key("log_overclock", [mult])
 				_evaluate_live_milestones()
 			"enemy_damaged":
 				var dmg := int(round(float(ev["damage"])))
@@ -2385,7 +2685,13 @@ func _consume_sim_events() -> void:
 				AudioManager.play_sfx("boss_horn", "SFX_Combo", 0.5)
 				var warn_msg := Loc.tf("boss_telegraph_warn", [r])
 				juice.spawn_big_callout(Vector2(get_viewport_rect().size.x * 0.5, 134.0), warn_msg, COL_DANGER, 1.18, 20.0, 1.65)
-				_push_log("[color=#E63946][b][!] %s[/b][/color]" % warn_msg)
+				_push_log_key("boss_telegraph_warn", [r], "#E63946", true)
+				if sim != null and not sim.towers.is_empty():
+					var t_keys := sim.towers.keys()
+					var rand_tid: Variant = t_keys[randi() % t_keys.size()]
+					var bark_lid := String(sim.towers[rand_tid].get("def_id", ""))
+					if bark_lid != "":
+						trigger_legend_bark(bark_lid, "boss_slam")
 			"boss_row_locked":
 				var r := int(ev["row"])
 				var rp := board_diorama.grid_to_iso(3.0, float(r) + 0.5, 2.0)
@@ -2399,7 +2705,7 @@ func _consume_sim_events() -> void:
 				)
 				AudioManager.play_sfx("slab_lock_clunk", "SFX_Tactile", 2.0, 0.65)
 				enqueue_toast(Loc.tf("toast_row_locked", [r]), COL_DANGER, SYSTEM_TOAST_DURATION)
-				_push_log(Loc.tf("log_boss_locked", [r]))
+				_push_log_key("log_boss_locked", [r])
 			"core_damaged":
 				var gate_pos := world_to_screen(board_diorama.cell_center_iso(Board6x6.to_idx(5, 2), false))
 				var core_r := get_core_plaque_rect()
@@ -2413,7 +2719,7 @@ func _consume_sim_events() -> void:
 				)
 				AudioManager.play_sfx("core_hit_gong", "SFX_Tactile", 1.0)
 				juice.spawn_popup(core_alert_pos, Loc.tf("call_core_hp_loss", [int(ev["damage"])]), COL_DANGER, 1.25, 24.0, 1.0, true, false)
-				_push_log(Loc.tf("log_core_hit", [int(ev["damage"]), int(ev["core_hp"]), sim.max_core_hp]))
+				_push_log_key("log_core_hit", [int(ev["damage"]), int(ev["core_hp"]), sim.max_core_hp])
 			"enemy_phase_dash":
 				board_diorama.notify_phase_dash(float(ev["from_fx"]), float(ev["from_fy"]), float(ev["to_fx"]), float(ev["to_fy"]))
 				AudioManager.play_sfx("phase_blink", "SFX_Combat", -3.0)
@@ -2433,10 +2739,10 @@ func _consume_sim_events() -> void:
 				juice.feedback(JuiceController.FeedbackTier.SMALL, board_center, ShiftwardTheme.COL_AMBER_LIGHT)
 				if rid_t == "R05":
 					AudioManager.play_sfx("overclock_chime", "SFX_Tactile", -1.0, 1.25)
-					_push_log(Loc.t("log_r05_proc" if bool(ev.get("drew", true)) else "log_r05_proc_energy_only"))
+					_push_log_key("log_r05_proc" if bool(ev.get("drew", true)) else "log_r05_proc_energy_only")
 					need_hand_rebuild = true
 				elif rid_t == "R07":
-					_push_log(Loc.tf("log_r07_proc", [int(ev.get("hits", 1))]))
+					_push_log_key("log_r07_proc", [int(ev.get("hits", 1))])
 			"wave_cleared":
 				juice.cancel_hit_stop()
 				AudioManager.play_sfx("victory_chord", "SFX_Combo", -1.0, 1.04)
@@ -2452,7 +2758,7 @@ func _consume_sim_events() -> void:
 			"wave_prep_ready":
 				_cancel_card_selection()
 				AudioManager.play_sfx("card_draw", "SFX_Tactile", -1.0)
-				_push_log(Loc.tf("log_wave_prep_ready", [int(ev["wave"])]))
+				_push_log_key("log_wave_prep_ready", [int(ev["wave"])])
 				_save_run_autosave()
 				need_hand_rebuild = true
 			"run_victory":
@@ -2621,26 +2927,26 @@ func _input(event: InputEvent) -> void:
 			_on_legend_recall_pressed()
 		else:
 			_shift_dir_flip = -_shift_dir_flip
-			_push_log(Loc.tf("log_quick_flip", [Loc.t("dir_right_lbl") if _shift_dir_flip > 0 else Loc.t("dir_left_lbl")]))
+			_push_log_key("log_quick_flip", [{ "key": "dir_right_lbl" if _shift_dir_flip > 0 else "dir_left_lbl" }])
 		get_viewport().set_input_as_handled()
 		return
 
 	if event is InputEventKey and event.pressed and not event.echo:
 		var kc := (event as InputEventKey).keycode
 		if kc == KEY_EQUAL or kc == KEY_KP_ADD:
-			_camera_zoom_target = clampf(_camera_zoom_target + 0.10, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
+			_adjust_camera_zoom(0.10)
 			get_viewport().set_input_as_handled()
 			return
 		if kc == KEY_MINUS or kc == KEY_KP_SUBTRACT:
-			_camera_zoom_target = clampf(_camera_zoom_target - 0.10, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
+			_adjust_camera_zoom(-0.10)
 			get_viewport().set_input_as_handled()
 			return
 		if kc == KEY_0 or kc == KEY_KP_0:
-			_camera_zoom_target = 1.0
+			_set_camera_zoom(1.0)
 			get_viewport().set_input_as_handled()
 			return
 		if kc == KEY_C and board_diorama != null:
-			board_diorama.cycle_camera_pitch()
+			_on_cycle_camera_pitch_pressed()
 			get_viewport().set_input_as_handled()
 			return
 
@@ -2651,11 +2957,11 @@ func _input(event: InputEvent) -> void:
 		var in_board_playfield := not _is_point_over_hud_chrome(event.position)
 		if event.pressed and in_board_playfield and not _wave_roster_pinned and not _log_expanded:
 			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-				_camera_zoom_target = clampf(_camera_zoom_target + 0.08, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
+				_adjust_camera_zoom(0.08)
 				get_viewport().set_input_as_handled()
 				return
 			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-				_camera_zoom_target = clampf(_camera_zoom_target - 0.08, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
+				_adjust_camera_zoom(-0.08)
 				get_viewport().set_input_as_handled()
 				return
 		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
@@ -2698,6 +3004,7 @@ func _is_point_over_hud_chrome(screen_pos: Vector2) -> bool:
 		_synergy_panel,
 		_wave_roster_popover,
 		_legend_action_pill,
+		_cam_control_pill,
 		_log_ticker_panel,
 		_log_expanded_panel,
 	]
@@ -3214,11 +3521,34 @@ func _refresh_synergy_panel() -> void:
 
 	var triad_ready := (elems.size() >= 3 or (elems.size() >= 2 and has_wild))
 	if triad_ready:
-		_lbl_triad_status.text = Loc.t("triad_chip_ready")
-		_lbl_triad_status.add_theme_color_override("font_color", ShiftwardTheme.COL_AMBER_LIGHT)
+		var eff_triad := maxi(3, elems.size())
+		_lbl_triad_status.text = Loc.tf("triad_chip_ready_fmt", [eff_triad])
+		_lbl_triad_status.add_theme_color_override("font_color", Color("#FFF2C2"))
+		if _triad_ready_star != null:
+			_triad_ready_star.visible = true
+		if _triad_ready_badge != null:
+			var rsb := StyleBoxFlat.new()
+			rsb.bg_color = Color(0.24, 0.16, 0.04, 0.94)
+			rsb.border_color = Color("#E8C97A")
+			rsb.set_border_width_all(1)
+			rsb.set_corner_radius_all(3)
+			rsb.content_margin_left = 4.0
+			rsb.content_margin_right = 4.0
+			rsb.content_margin_top = 1.0
+			rsb.content_margin_bottom = 1.0
+			rsb.shadow_color = Color(1.0, 0.72, 0.22, 0.35)
+			rsb.shadow_size = 3
+			_triad_ready_badge.add_theme_stylebox_override("panel", rsb)
 	else:
 		_lbl_triad_status.text = "%d/3" % mini(3, elems.size())
 		_lbl_triad_status.add_theme_color_override("font_color", Color("#94E8DF"))
+		if _triad_ready_star != null:
+			_triad_ready_star.visible = false
+		if _triad_ready_badge != null:
+			var esb := StyleBoxEmpty.new()
+			esb.content_margin_left = 2.0
+			esb.content_margin_right = 2.0
+			_triad_ready_badge.add_theme_stylebox_override("panel", esb)
 
 	if _relic_icons_row != null:
 		for ch in _relic_icons_row.get_children():
@@ -3264,8 +3594,8 @@ func _fit_inspector_popover_height() -> void:
 	if _inspector_popover == null or _lbl_inspector == null or not _inspector_popover.visible:
 		return
 	var vp_h := get_viewport_rect().size.y
-	# Reserve TopBar/margin (48) + BottomDock (168) + ticker (30) + max expanded log (126) + gap (22)
-	var max_panel_h := clampf(vp_h - 394.0, 140.0, 340.0)
+	# Reserve TopBar/margin (48) + BottomDock (168) + ticker (30) + CameraControlPill (30) + max expanded log (126) + gap (22)
+	var max_panel_h := clampf(vp_h - 424.0, 140.0, 340.0)
 	var max_text_h := maxf(48.0, max_panel_h - 20.0)
 	_lbl_inspector.size = Vector2(224.0, _lbl_inspector.size.y)
 	var content_h := float(_lbl_inspector.get_content_height())
@@ -3302,7 +3632,7 @@ func _inspect_enemy(enemy: Dictionary) -> void:
 	var edef: Dictionary = sim.enemy_defs.get(eid, {})
 	var ename := Loc.enemy_short_name(eid, String(edef.get("name", eid)))
 	var ecol := String(edef.get("color", "#FF8A94"))
-	var boss_tag := ("  [%s]" % Loc.t("insp_boss_tag")) if bool(enemy.get("is_boss", false)) else ""
+	var boss_tag := ("  ·  %s" % Loc.t("insp_boss_tag")) if bool(enemy.get("is_boss", false)) else ""
 	var statuses: Array[String] = []
 	if float(enemy.get("stun_timer", 0.0)) > 0.0:
 		statuses.append(Loc.t("status_stun"))
@@ -3349,7 +3679,7 @@ func _inspect_card(card_uid: int) -> void:
 	if not ldef.is_empty():
 		var slot_s := Loc.t("slot_path") if String(ldef.get("deploy_slot", "HIGH")) == "PATH" else Loc.t("slot_high")
 		var blk_lbl := (" · %s %d" % [Loc.t("summary_blocks"), int(ldef["block"])]) if int(ldef["block"]) > 0 else ""
-		stat_line = "[color=#FFE5A3][%s] %s · %d/%d%s[/color]  (%s)%s\n" % [
+		stat_line = "[color=#FFE5A3]%s · %s · %d/%d%s[/color]  (%s)%s\n" % [
 			slot_s, Loc.element_name(String(ldef["tag"])),
 			int(ldef["atk"]) + int(cinst.get("bonus_atk", 0)),
 			int(ldef["def"]) + int(cinst.get("bonus_def", 0)),
@@ -3409,21 +3739,86 @@ func _inspect_cell(cell_idx: int) -> void:
 		_show_inspector_popover(Loc.tf("insp_cell_body", [kname, c.x, c.y, rname, c.y, hname]) + String(OverlaysUI.get_glossary()["Heated"]), "CELL")
 
 
+func _targeting_loc_key(mode: String) -> String:
+	match mode.to_upper():
+		"STRONGEST": return "tgt_strongest"
+		"WEAKEST": return "tgt_weakest"
+		"CLOSEST": return "tgt_closest"
+		_: return "tgt_first"
+
+
+func _resolve_log_arg(arg: Variant) -> Variant:
+	if arg is Dictionary:
+		var ad := arg as Dictionary
+		if ad.has("card_id") and sim != null and sim.card_defs.has(String(ad["card_id"])):
+			return Loc.card_name(sim.card_defs[String(ad["card_id"])])
+		if ad.has("key"):
+			var k := String(ad["key"])
+			var sub_args: Array = []
+			if ad.has("args") and ad["args"] is Array:
+				for sa in (ad["args"] as Array):
+					sub_args.append(_resolve_log_arg(sa))
+			return Loc.tf(k, sub_args) if not sub_args.is_empty() else Loc.t(k)
+	return arg
+
+
+func _format_log_entry(entry: Dictionary) -> String:
+	var txt := ""
+	var k := String(entry.get("key", ""))
+	if k != "":
+		var raw_args: Array = entry.get("args", [])
+		var resolved: Array = []
+		for a in raw_args:
+			resolved.append(_resolve_log_arg(a))
+		txt = Loc.tf(k, resolved) if not resolved.is_empty() else Loc.t(k)
+	else:
+		txt = String(entry.get("raw", ""))
+	txt = txt.replace(" -> ", " » ").replace("->", "»").replace("[!] ", "").replace("[!]", "")
+	if bool(entry.get("bold", false)):
+		txt = "[b]%s[/b]" % txt
+	var col := String(entry.get("color", ""))
+	if col != "":
+		txt = "[color=%s]%s[/color]" % [col, txt]
+	return txt
+
+
 func _refresh_log_displays() -> void:
+	var rendered: Array[String] = []
+	for entry in _combat_log_lines:
+		rendered.append(_format_log_entry(entry))
 	if _lbl_log != null:
-		_lbl_log.text = "\n".join(_combat_log_lines)
+		_lbl_log.text = "\n".join(rendered)
 	if _log_ticker_lbl != null:
-		if _combat_log_lines.is_empty():
+		if rendered.is_empty():
 			_log_ticker_lbl.text = Loc.t("log_pill_btn")
 		else:
 			if _log_bbcode_re == null:
 				_log_bbcode_re = RegEx.new()
 				_log_bbcode_re.compile("\\[/?[a-zA-Z0-9_=#,. -]+\\]")
-			_log_ticker_lbl.text = _log_bbcode_re.sub(_combat_log_lines[_combat_log_lines.size() - 1], "", true).replace("\n", " ")
+			_log_ticker_lbl.text = _log_bbcode_re.sub(rendered[rendered.size() - 1], "", true).replace("\n", " ")
+
+
+func _push_log_key(key: String, args: Array = [], color: String = "", bold: bool = false) -> void:
+	_combat_log_lines.append({
+		"key": key,
+		"args": args.duplicate(true),
+		"color": color,
+		"bold": bold,
+		"raw": "",
+	})
+	if _combat_log_lines.size() > 5:
+		_combat_log_lines.pop_front()
+	_refresh_log_displays()
 
 
 func _push_log(bbcode_line: String) -> void:
-	_combat_log_lines.append(bbcode_line)
+	_combat_log_lines.append({
+		"key": "",
+		"args": [],
+		"color": "",
+		"bold": false,
+		"raw": bbcode_line,
+	})
 	if _combat_log_lines.size() > 5:
 		_combat_log_lines.pop_front()
 	_refresh_log_displays()
@@ -3434,7 +3829,7 @@ func _toggle_xray_slices() -> void:
 	_sync_overlay_setting_labels()
 	AudioManager.play_sfx("card_morph_shift", "SFX_Tactile", -2.5, 1.35 if board_diorama.xray_slices_enabled else 0.85)
 	if not overlays.visible:
-		_push_log(Loc.tf("log_xray_toggle", [Loc.t("opt_on") if board_diorama.xray_slices_enabled else Loc.t("opt_off")]))
+		_push_log_key("log_xray_toggle", [{ "key": "opt_on" if board_diorama.xray_slices_enabled else "opt_off" }])
 
 
 func _set_speed(mult: float) -> void:
@@ -3577,6 +3972,158 @@ func _toggle_mute() -> void:
 	_save_user_prefs()
 
 
+func _make_cam_chip_btn(node_name: String, txt: String, min_w: float) -> Button:
+	var b := Button.new()
+	b.name = node_name
+	b.text = txt
+	b.custom_minimum_size = Vector2(min_w, 20)
+	b.focus_mode = Control.FOCUS_ALL
+	var chip_styles := ShiftwardTheme.make_compact_metal_chip_styles(false)
+	for sk in chip_styles.keys():
+		var sb := chip_styles[sk] as StyleBoxFlat
+		if sb != null:
+			sb.content_margin_left = 3.0
+			sb.content_margin_right = 3.0
+			sb.content_margin_top = 1.0
+			sb.content_margin_bottom = 1.0
+			sb.shadow_offset = Vector2(0, 1)
+		b.add_theme_stylebox_override(sk, chip_styles[sk])
+	b.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
+	b.add_theme_font_size_override("font_size", 10)
+	b.add_theme_color_override("font_color", Color("#EFE6D5"))
+	b.add_theme_color_override("font_hover_color", ShiftwardTheme.COL_AMBER_LIGHT)
+	b.add_theme_color_override("font_focus_color", ShiftwardTheme.COL_GOLD_BRIGHT)
+	b.add_theme_color_override("font_pressed_color", COL_AMBER)
+	return b
+
+
+func _adjust_camera_zoom(delta_z: float) -> void:
+	_set_camera_zoom(_camera_zoom_target + delta_z)
+
+
+func _set_camera_zoom(target_z: float) -> void:
+	_camera_zoom_target = clampf(target_z, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
+	_sync_camera_controls_ui()
+
+
+func _on_cycle_camera_pitch_pressed() -> void:
+	if board_diorama == null:
+		return
+	board_diorama.cycle_camera_pitch()
+	_sync_camera_controls_ui()
+
+
+func _sync_camera_controls_ui() -> void:
+	var loc_n := get_node_or_null("/root/Loc") if is_inside_tree() else null
+	if _btn_cam_zoom_out != null:
+		_btn_cam_zoom_out.tooltip_text = String(loc_n.t("tip_cam_zoom_out")) if loc_n != null else "Zoom Out (−)"
+	if _btn_cam_zoom_in != null:
+		_btn_cam_zoom_in.tooltip_text = String(loc_n.t("tip_cam_zoom_in")) if loc_n != null else "Zoom In (+)"
+	if _btn_cam_zoom_reset != null:
+		_set_btn_if_changed(_btn_cam_zoom_reset, "%.1f×" % _camera_zoom_target)
+		_btn_cam_zoom_reset.tooltip_text = String(loc_n.t("tip_cam_zoom_reset")) if loc_n != null else "Reset Zoom (0)"
+	if _btn_cam_pitch != null and board_diorama != null:
+		_set_btn_if_changed(_btn_cam_pitch, "%d°" % board_diorama.get_camera_pitch_degrees())
+		_btn_cam_pitch.tooltip_text = String(loc_n.t("tip_cam_pitch")) if loc_n != null else "Cycle Camera Angle (C)"
+
+
+func _get_barks_dict() -> Dictionary:
+	var dr := get_node_or_null("/root/DataRegistry") if is_inside_tree() else null
+	if dr != null and dr.barks is Dictionary and not (dr.barks as Dictionary).is_empty():
+		return dr.barks
+	return {}
+
+
+func trigger_legend_bark(legend_id: String, event_key: String, force: bool = false) -> bool:
+	if _bark_toast_panel == null or legend_id == "" or event_key == "":
+		return false
+	var barks := _get_barks_dict()
+	if not barks.has(legend_id):
+		return false
+	var entry: Dictionary = barks[legend_id]
+	if not entry.has(event_key):
+		return false
+	if event_key == "deploy":
+		var first_seen := not _bark_seen_deploys.has(legend_id)
+		if not force and not first_seen and _bark_cooldown_timer > 0.0:
+			return false
+		_bark_seen_deploys[legend_id] = true
+		_bark_cooldown_timer = BARK_DEPLOY_COOLDOWN
+	elif not force and not _bark_active.is_empty() and _bark_age < 0.45:
+		return false
+	_bark_active = { "legend_id": legend_id, "event_key": event_key }
+	_bark_age = 0.0
+	_render_active_legend_bark()
+	return true
+
+
+func clear_legend_bark() -> void:
+	_bark_active = {}
+	_bark_age = 0.0
+	if _bark_toast_panel != null:
+		_bark_toast_panel.visible = false
+		_bark_toast_panel.modulate.a = 1.0
+
+
+func _render_active_legend_bark() -> void:
+	if _bark_toast_panel == null or _bark_active.is_empty():
+		return
+	var lid := String(_bark_active.get("legend_id", ""))
+	var evk := String(_bark_active.get("event_key", ""))
+	var barks := _get_barks_dict()
+	if not barks.has(lid):
+		clear_legend_bark()
+		return
+	var entry: Dictionary = barks[lid]
+	var lines_v: Variant = entry.get(evk, {})
+	if not (lines_v is Dictionary):
+		clear_legend_bark()
+		return
+	var lines := lines_v as Dictionary
+	var lang_k := Loc.lang if Loc != null else "VI"
+	var quote := String(lines.get(lang_k, lines.get("EN", "")))
+	if quote == "":
+		clear_legend_bark()
+		return
+	var ldef: Dictionary = sim.legend_defs.get(lid, {}) if sim != null else {}
+	var elem_col := Color(String(ldef.get("color", "#FFE28A")))
+	var disp_name := String(ldef.get("name", entry.get("name", lid)))
+	if _bark_accent_bar != null:
+		_bark_accent_bar.color = elem_col
+	if _bark_name_lbl != null:
+		_bark_name_lbl.text = disp_name
+		_bark_name_lbl.add_theme_color_override("font_color", elem_col.lightened(0.22))
+	if _bark_quote_lbl != null:
+		_bark_quote_lbl.text = "“%s”" % quote
+	var min_h := _bark_toast_panel.get_combined_minimum_size().y
+	_bark_toast_panel.offset_left = -304.0
+	_bark_toast_panel.offset_right = -14.0
+	_bark_toast_panel.offset_top = 56.0
+	_bark_toast_panel.offset_bottom = 56.0 + clampf(min_h, 42.0, 58.0)
+	_bark_toast_panel.size = Vector2(290.0, clampf(min_h, 42.0, 58.0))
+	var hide_bark := (overlays != null and overlays.visible) or (_inspector_popover != null and _inspector_popover.visible)
+	_bark_toast_panel.visible = not hide_bark
+	_bark_toast_panel.modulate.a = 1.0 if _bark_age >= 0.16 else clampf(_bark_age / 0.16, 0.05, 1.0)
+
+
+func _sync_legend_bark_toast(real_dt: float) -> void:
+	if _bark_cooldown_timer > 0.0:
+		_bark_cooldown_timer = maxf(0.0, _bark_cooldown_timer - maxf(0.0, real_dt))
+	if _bark_toast_panel == null or _bark_active.is_empty():
+		return
+	if (overlays != null and overlays.visible) or (_inspector_popover != null and _inspector_popover.visible):
+		_bark_toast_panel.visible = false
+		return
+	_bark_age += maxf(0.0, real_dt)
+	if _bark_age >= BARK_DURATION:
+		clear_legend_bark()
+		return
+	var fade_in := clampf(_bark_age / 0.16, 0.0, 1.0)
+	var fade_out := clampf((BARK_DURATION - _bark_age) / 0.35, 0.0, 1.0)
+	_bark_toast_panel.visible = true
+	_bark_toast_panel.modulate.a = minf(fade_in, fade_out)
+
+
 func _sync_static_hud_locale_labels() -> void:
 	if _btn_lang != null:
 		_btn_lang.text = "VI" if Loc.lang == "VI" else "EN"
@@ -3592,6 +4139,7 @@ func _sync_static_hud_locale_labels() -> void:
 		_log_expanded_hdr_lbl.text = Loc.t("combat_log_title")
 	if _wave_chip_btn != null:
 		_wave_chip_btn.tooltip_text = Loc.t("wave_roster_close_tip")
+	_sync_camera_controls_ui()
 
 
 func _sync_overlay_setting_labels() -> void:
@@ -3640,7 +4188,7 @@ func _refresh_legend_action_pill() -> void:
 	var t: Dictionary = sim.towers[_selected_tower_id]
 	var ldef: Dictionary = sim.legend_defs.get(String(t["def_id"]), {})
 	var slot_s := Loc.t("slot_path") if String(ldef.get("deploy_slot", "HIGH")) == "PATH" else Loc.t("slot_high")
-	_lbl_legend_pill_hdr.text = "%s · Lv.%d [%s]" % [String(t["name"]), int(t["level"]), slot_s]
+	_lbl_legend_pill_hdr.text = "%s · Lv.%d · %s" % [String(t["name"]), int(t["level"]), slot_s]
 
 	var mode := String(t.get("targeting_mode", "FIRST"))
 	_btn_legend_targeting.text = Loc.tf("btn_targeting", [Loc.targeting_mode_label(mode)])
@@ -3678,7 +4226,7 @@ func _on_legend_targeting_pressed() -> void:
 	var msg := Loc.tf("toast_targeting_changed", [t_name, Loc.targeting_mode_label(new_mode)])
 	var sp := world_to_screen(board_diorama.cell_center_iso(c_idx, lift))
 	juice.spawn_popup(sp + Vector2(0, -40), msg, COL_TEAL, 0.95, 22.0, 0.9)
-	_push_log("[color=#2EE6D6]%s[/color]" % msg)
+	_push_log_key("toast_targeting_changed", [t_name, { "key": _targeting_loc_key(new_mode) }], "#2EE6D6")
 	_consume_sim_events()
 
 
@@ -3708,7 +4256,9 @@ func _on_legend_recall_pressed() -> void:
 	var dest_str := Loc.t("toast_recalled_hand") if bool(recall_outcome.get("returned_to_hand", false)) else Loc.t("toast_recalled_discard")
 	var msg := Loc.tf("toast_recalled", [t_name, refund_str, dest_str])
 	juice.spawn_popup(sp + Vector2(0, -34), msg, COL_AMBER, 1.05, 26.0, 1.1)
-	_push_log("[color=#FF9E2C]%s[/color]" % msg)
+	var ref_arg := { "key": "toast_recalled_e" if g_ref <= 0 else "toast_recalled_g", "args": [e_ref if g_ref <= 0 else g_ref] }
+	var dest_arg := { "key": "toast_recalled_hand" if bool(recall_outcome.get("returned_to_hand", false)) else "toast_recalled_discard" }
+	_push_log_key("toast_recalled", [t_name, ref_arg, dest_arg], "#FF9E2C")
 	_consume_sim_events()
 
 
@@ -3723,7 +4273,7 @@ func _on_mulligan_pressed() -> void:
 	var drawn := int(mulligan_outcome.get("drawn", 0))
 	var msg := Loc.tf("toast_mulligan", [drawn])
 	juice.spawn_popup(Vector2(210.0, get_viewport_rect().size.y - 210.0), msg, COL_TEAL, 1.05, 24.0, 1.1)
-	_push_log("[color=#2EE6D6]%s[/color]" % msg)
+	_push_log_key("toast_mulligan", [drawn], "#2EE6D6")
 	_consume_sim_events()
 
 
@@ -3755,7 +4305,7 @@ func _on_undo_pressed() -> void:
 		else:
 			_refresh_legend_action_pill()
 		AudioManager.play_sfx("card_draw", "SFX_Tactile", -1.5, 0.85)
-		_push_log(Loc.t("log_undid"))
+		_push_log_key("log_undid")
 		_rebuild_hand_widgets()
 
 
@@ -3768,7 +4318,7 @@ func _on_start_wave_pressed() -> void:
 		_wave_chip_hovered = false
 		_sync_wave_roster_visibility()
 		_consume_sim_events()
-		_push_log(Loc.tf("log_wave_start", [sim.wave_index]))
+		_push_log_key("log_wave_start", [sim.wave_index])
 
 
 func _on_draft_chosen(card_id: String) -> void:
@@ -3836,6 +4386,7 @@ func _on_language_changed(_new_lang: String) -> void:
 	_refresh_legend_action_pill()
 	_sync_overlay_setting_labels()
 	_refresh_all_hud()
+	_render_active_legend_bark()
 	_save_user_prefs()
 	# Rebuild currently visible modal in the new language!
 	match overlays.current_screen:
@@ -3867,7 +4418,7 @@ func _on_continue_endless() -> void:
 	_set_hud_modal_locked(false)
 	_paused = false
 	_end_screen_shown = false
-	_push_log(Loc.tf("log_endless_start", [int(endless_outcome["wave"])]))
+	_push_log_key("log_endless_start", [int(endless_outcome["wave"])])
 	AudioManager.play_sfx("wave_start_drum", "SFX_Tactile", 1.0, 1.15)
 	_save_run_autosave()
 	_consume_sim_events()
@@ -4016,13 +4567,16 @@ func _tick_capture_driver(delta: float) -> void:
 					_capture_timer = 0.0
 			6:
 				if _capture_timer >= 0.45:
+					trigger_legend_bark("L02", "boss_slam", true)
+					_bark_age = 0.40
+					_render_active_legend_bark()
 					_save_viewport_png("shot_06_boss_combat.png")
 					var demo_pack: Array[Dictionary] = [
 						{ "id": "L01", "finish_tier": 1, "seal_id": "BULWARK", "serial_tag": "001/006", "bonus_atk": 16, "bonus_def": 20, "awaken_lv": 1, "battle_mark": "" },
 						{ "id": "L04", "finish_tier": 3, "seal_id": "RESONANT", "serial_tag": "004/006", "bonus_atk": 24, "bonus_def": 18, "awaken_lv": 1, "battle_mark": "" },
-						{ "id": "L05", "finish_tier": 4, "seal_id": "SWIFT", "serial_tag": "005/006 *24K", "bonus_atk": 28, "bonus_def": 24, "awaken_lv": 1, "battle_mark": "WIN#01 · 16.8k DMG", "is_heirloom": true },
+						{ "id": "L05", "finish_tier": 4, "seal_id": "SWIFT", "serial_tag": "005/006 · 24K", "bonus_atk": 28, "bonus_def": 24, "awaken_lv": 1, "battle_mark": "WIN#01 · 16.8k DMG", "is_heirloom": true },
 					]
-					overlays.show_booster_offer(1, demo_pack, sim.card_defs, sim.legend_defs)
+					overlays.show_booster_offer(sim.wave_index, demo_pack, sim.card_defs, sim.legend_defs)
 					# Reveal all 3 packs via RevealAllButton so screenshot showcases Holo flip-reveal!
 					var rev_btn := overlays.find_child("RevealAllButton", true, false) as Button
 					if rev_btn != null:

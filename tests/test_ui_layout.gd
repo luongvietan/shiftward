@@ -450,7 +450,7 @@ func _initialize() -> void:
 					push_error("[FAIL] CombatLogExpanded bad bounds (>126px tall or clipped) at %s (%s): %s" % [str(sz), lang, str(log_exp.get_global_rect())])
 				# Simultaneous Sealed Legend Card Inspector + 5 wrapped log lines non-overlap check!
 				if insp_pop != null and not ui.sim.deck.hand.is_empty():
-					var orig_log_lines: Array[String] = ui._combat_log_lines.duplicate()
+					var orig_log_lines: Array[Dictionary] = ui._combat_log_lines.duplicate(true)
 					var orig_seal: String = String(ui.sim.deck.hand[0].get("seal_id", ""))
 					var orig_fin: int = int(ui.sim.deck.hand[0].get("finish_tier", 0))
 					ui.sim.deck.hand[0]["seal_id"] = "BULWARK"
@@ -497,6 +497,117 @@ func _initialize() -> void:
 				ui.sim.relics.append(rv)
 			ui._hud_synergy_sig = ""
 			ui._refresh_synergy_panel()
+			await process_frame
+
+			# Pass C: CameraControlPill visibility, unclipped, non-overlap & live pitch cycling (30° -> 34° -> 26° -> 30°)
+			var cam_pill := ui.find_child("CameraControlPill", true, false) as PanelContainer
+			var cam_out_btn := ui.find_child("CamZoomOutBtn", true, false) as Button
+			var cam_rst_btn := ui.find_child("CamZoomResetBtn", true, false) as Button
+			var cam_in_btn := ui.find_child("CamZoomInBtn", true, false) as Button
+			var cam_pitch_btn := ui.find_child("CamPitchBtn", true, false) as Button
+			if cam_pill == null or cam_out_btn == null or cam_rst_btn == null or cam_in_btn == null or cam_pitch_btn == null:
+				failed += 1
+				push_error("[FAIL] CameraControlPill buttons missing at %s (%s)!" % [str(sz), lang])
+			elif not cam_pill.is_visible_in_tree() or not screen.encloses(cam_pill.get_global_rect()):
+				failed += 1
+				push_error("[FAIL] CameraControlPill hidden or clipped at %s (%s): %s" % [str(sz), lang, str(cam_pill.get_global_rect())])
+			else:
+				var cpr := cam_pill.get_global_rect()
+				var dock_chk := ui.find_child("BottomDock", true, false) as Control
+				if dock_chk != null and cpr.intersects(dock_chk.get_global_rect()):
+					failed += 1
+					push_error("[FAIL] CameraControlPill overlaps BottomDock at %s (%s): %s vs %s" % [str(sz), lang, str(cpr), str(dock_chk.get_global_rect())])
+				if log_tk != null and cpr.intersects(log_tk.get_global_rect()):
+					failed += 1
+					push_error("[FAIL] CameraControlPill overlaps CombatLogTicker at %s (%s): %s vs %s" % [str(sz), lang, str(cpr), str(log_tk.get_global_rect())])
+				var orig_pitch_m: int = int(ui.board_diorama.camera_pitch_mode)
+				ui.board_diorama.camera_pitch_mode = 1
+				ui.board_diorama.snap_camera_pitch()
+				ui._sync_camera_controls_ui()
+				var p0 := cam_pitch_btn.text
+				cam_pitch_btn.pressed.emit()
+				await process_frame
+				var p1 := cam_pitch_btn.text
+				cam_pitch_btn.pressed.emit()
+				await process_frame
+				var p2 := cam_pitch_btn.text
+				cam_pitch_btn.pressed.emit()
+				await process_frame
+				var p3 := cam_pitch_btn.text
+				if p0 != "30°" or p1 != "34°" or p2 != "26°" or p3 != "30°":
+					failed += 1
+					push_error("[FAIL] CamPitchBtn cycle mismatch at %s (%s): %s -> %s -> %s -> %s" % [str(sz), lang, p0, p1, p2, p3])
+				ui.board_diorama.camera_pitch_mode = orig_pitch_m
+				ui.board_diorama.snap_camera_pitch()
+				ui._sync_camera_controls_ui()
+
+			# Pass C: Balatro-style HandCardTray sits cleanly inside BottomDock without overlapping Energy or StartWave panels!
+			var hand_tray := ui.find_child("HandCardTray", true, false) as Control
+			var hand_slot := ui.find_child("HandShelfSlot", true, false) as Control
+			var start_wave_b := ui.find_child("StartWaveButton", true, false) as Control
+			if hand_tray == null or hand_slot == null or not hand_tray.is_visible_in_tree():
+				failed += 1
+				push_error("[FAIL] HandCardTray missing or hidden at %s (%s)!" % [str(sz), lang])
+			else:
+				var htr := hand_tray.get_global_rect()
+				if start_wave_b != null and htr.intersects(start_wave_b.get_global_rect()):
+					failed += 1
+					push_error("[FAIL] HandCardTray overlaps StartWaveButton at %s (%s): %s vs %s" % [str(sz), lang, str(htr), str(start_wave_b.get_global_rect())])
+				if hand_tray.get_index() >= ui._hand_layer.get_index():
+					failed += 1
+					push_error("[FAIL] HandCardTray must render behind CardHandLayer at %s (%s)!" % [str(sz), lang])
+
+			# Pass C: Triad Ready Badge (★ 3/3 / 4/3) unclipped inside SynergyPanel with clearance before ? (H)!
+			var triad_badge := ui.find_child("TriadReadyBadge", true, false) as PanelContainer
+			var triad_star := ui.find_child("TriadReadyStar", true, false) as Control
+			var triad_lbl := ui.find_child("TriadStatusLabel", true, false) as Label
+			var guide_b := ui.find_child("FieldGuideButton", true, false) as Control
+			var orig_towers_c: Dictionary = ui.sim.towers.duplicate(true)
+			ui.sim.towers[9901] = { "id": 9901, "def_id": "L01", "name": "KAZURA", "tag": "PYRO", "deploy_slot": "PATH", "color": "#FF5A1F", "level": 1, "cell_idx": Board6x6.to_idx(1, 4), "hp": 300.0, "max_hp": 300.0, "block_cap": 2, "blocked_enemy_ids": [], "cooldown": 99.0, "overclock_timer": 0.0, "overclock_mult": 1.0, "total_dmg": 0.0, "range": 1.35, "targeting_mode": "FIRST" }
+			ui.sim.towers[9902] = { "id": 9902, "def_id": "L03", "name": "QINGLING", "tag": "CORRODE", "deploy_slot": "HIGH", "color": "#7AE582", "level": 1, "cell_idx": Board6x6.to_idx(3, 4), "hp": 120.0, "max_hp": 120.0, "block_cap": 0, "blocked_enemy_ids": [], "cooldown": 99.0, "overclock_timer": 0.0, "overclock_mult": 1.0, "total_dmg": 0.0, "range": 2.85, "targeting_mode": "FIRST" }
+			ui._hud_synergy_sig = ""
+			ui._refresh_synergy_panel()
+			await process_frame
+			await process_frame
+			if triad_badge == null or triad_star == null or triad_lbl == null or guide_b == null:
+				failed += 1
+				push_error("[FAIL] Triad ready badge nodes missing at %s (%s)!" % [str(sz), lang])
+			elif not triad_star.visible or not triad_lbl.text.ends_with("/3"):
+				failed += 1
+				push_error("[FAIL] Triad ready badge did not activate (star=%s text='%s') at %s (%s)!" % [str(triad_star.visible), triad_lbl.text, str(sz), lang])
+			elif syn_panel != null and (not syn_panel.get_global_rect().encloses(triad_badge.get_global_rect()) or triad_badge.get_global_rect().end.x > guide_b.get_global_rect().position.x - 4.0):
+				failed += 1
+				push_error("[FAIL] TriadReadyBadge clipped or crowding FieldGuideButton at %s (%s): badge=%s guide=%s" % [str(sz), lang, str(triad_badge.get_global_rect()), str(guide_b.get_global_rect())])
+			ui.sim.towers = orig_towers_c
+			ui._hud_synergy_sig = ""
+			ui._refresh_synergy_panel()
+			await process_frame
+
+			# Pass C: LegendBarkToast inside upper-right safe margin, clear of TopBar & Boss HP bar!
+			var bark_toast := ui.find_child("LegendBarkToast", true, false) as PanelContainer
+			var top_bar_b := ui.find_child("TopBar", true, false) as Control
+			var boss_was_vis: bool = ui._boss_bar_panel.visible
+			ui._boss_bar_panel.visible = true
+			ui.trigger_legend_bark("L02", "boss_slam", true)
+			ui._bark_age = 0.40
+			ui._render_active_legend_bark()
+			await process_frame
+			if bark_toast == null or not bark_toast.is_visible_in_tree():
+				failed += 1
+				push_error("[FAIL] LegendBarkToast missing or hidden when triggered at %s (%s)!" % [str(sz), lang])
+			else:
+				var btr := bark_toast.get_global_rect()
+				if not screen.encloses(btr) or btr.size.x > 292.0 or btr.size.y > 60.0:
+					failed += 1
+					push_error("[FAIL] LegendBarkToast out of bounds at %s (%s): %s" % [str(sz), lang, str(btr)])
+				if top_bar_b != null and btr.intersects(top_bar_b.get_global_rect()):
+					failed += 1
+					push_error("[FAIL] LegendBarkToast overlaps TopBar at %s (%s): %s" % [str(sz), lang, str(btr)])
+				if ui._boss_bar_panel != null and btr.intersects(ui._boss_bar_panel.get_global_rect()):
+					failed += 1
+					push_error("[FAIL] LegendBarkToast overlaps Boss HP bar at %s (%s): %s vs %s" % [str(sz), lang, str(btr), str(ui._boss_bar_panel.get_global_rect())])
+			ui.clear_legend_bark()
+			ui._boss_bar_panel.visible = boss_was_vis
 			await process_frame
 
 			# Forbidden jargon scan on live HUD
@@ -1083,8 +1194,59 @@ func _initialize() -> void:
 					if not picked_indices.is_empty():
 						failed += 1
 						push_error("[FAIL] RevealAllButton must NEVER emit booster_picked (got %s)!" % str(picked_indices))
+					elif rev_all_btn.visible or not rev_all_btn.disabled:
+						failed += 1
+						push_error("[FAIL] RevealAllButton must hide and disable once all 3 packs open (vis=%s dis=%s)!" % [str(rev_all_btn.visible), str(rev_all_btn.disabled)])
 					else:
-						print("  [PASS] %s Booster Flip (gui_input, mid-flip guard, scale==ONE, reduce_motion, RevealAll, OverlayRevealFX) OK!" % str(sz))
+						print("  [PASS] %s Booster Flip (gui_input, mid-flip guard, scale==ONE, reduce_motion, RevealAll hide/disable, OverlayRevealFX) OK!" % str(sz))
+			# Pass 3: Booster horizontal alignment parity (2-line Card 0 vs 1-line Cards 1 & 2) in BOTH VI & EN!
+			var align_pack: Array[Dictionary] = [
+				{ "id": "L01", "finish_tier": 1, "seal_id": "BULWARK", "serial_tag": "001/006", "bonus_atk": 16, "bonus_def": 20, "awaken_lv": 1, "battle_mark": "" },
+				{ "id": "L04", "finish_tier": 3, "seal_id": "RESONANT", "serial_tag": "004/006", "bonus_atk": 24, "bonus_def": 18, "awaken_lv": 1, "battle_mark": "" },
+				{ "id": "L05", "finish_tier": 4, "seal_id": "SWIFT", "serial_tag": "005/006 · 24K", "bonus_atk": 28, "bonus_def": 24, "awaken_lv": 1, "battle_mark": "WIN#01 · 16.8k DMG", "is_heirloom": true },
+			]
+			var boost_align_ok := true
+			for lang_ba in LOCALES:
+				if loc_node != null:
+					loc_node.set_language(lang_ba)
+				ui.overlays.setting_reduce_motion = true
+				ui.overlays.show_booster_offer(5, align_pack, ui.sim.card_defs, ui.sim.legend_defs)
+				await process_frame
+				var ra_b := ui.overlays.find_child("RevealAllButton", true, false) as Button
+				if ra_b != null:
+					ra_b.pressed.emit()
+				await process_frame
+				await process_frame
+				await process_frame
+				var bc0 := ui.overlays.find_child("BoosterCard_0", true, false) as Control
+				var bc1 := ui.overlays.find_child("BoosterCard_1", true, false) as Control
+				var bc2 := ui.overlays.find_child("BoosterCard_2", true, false) as Control
+				var bb0 := ui.overlays.find_child("BoosterActionBtn_0", true, false) as Control
+				var bb1 := ui.overlays.find_child("BoosterActionBtn_1", true, false) as Control
+				var bb2 := ui.overlays.find_child("BoosterActionBtn_2", true, false) as Control
+				if bc0 == null or bc1 == null or bc2 == null or bb0 == null or bb1 == null or bb2 == null:
+					boost_align_ok = false
+					push_error("[FAIL] Booster alignment test missing card/btn nodes (%s)!" % lang_ba)
+				else:
+					var cy0 := bc0.get_global_rect().position.y
+					var cy1 := bc1.get_global_rect().position.y
+					var cy2 := bc2.get_global_rect().position.y
+					var by0 := bb0.get_global_rect().position.y
+					var by1 := bb1.get_global_rect().position.y
+					var by2 := bb2.get_global_rect().position.y
+					if absf(cy0 - cy1) >= 1.0 or absf(cy1 - cy2) >= 1.0 or absf(by0 - by1) >= 1.0 or absf(by1 - by2) >= 1.0:
+						boost_align_ok = false
+						push_error("[FAIL] Booster 3-card Y alignment drift (%s): card_y=[%.1f, %.1f, %.1f] btn_y=[%.1f, %.1f, %.1f]" % [lang_ba, cy0, cy1, cy2, by0, by1, by2])
+					if ra_b != null and (ra_b.visible or not ra_b.disabled):
+						boost_align_ok = false
+						push_error("[FAIL] RevealAllButton remained visible/enabled after opening all 3 packs (%s)!" % lang_ba)
+			ui.overlays.setting_reduce_motion = false
+			if loc_node != null:
+				loc_node.set_language("VI")
+			if not boost_align_ok:
+				failed += 1
+			else:
+				print("  [PASS] Pass 3 Booster 3-Card Y Alignment (<1px delta) & RevealAll Hide (VI/EN) OK!")
 			ui.overlays.booster_picked.disconnect(pick_cb)
 			ui.overlays.booster_revealed.disconnect(rev_cb)
 			ui.overlays.hide_overlay()
@@ -1305,6 +1467,103 @@ func _initialize() -> void:
 			else:
 				print("  [PASS] Pass 2 Fix 1 Boss Slam + Shift preview separation OK (slam_y=%.1f, banner_y=%.1f, sep=%.1fpx >= 28px)" % [slam_y_v, ban_y_v, ban_y_v - slam_y_v])
 
+			# Pass 3: Live Combat Log Locale Switch Test (VI -> EN -> VI, zero stale-language lines!)
+			if loc_node != null:
+				var saved_logs: Array[Dictionary] = ui._combat_log_lines.duplicate(true)
+				loc_node.set_language("VI")
+				ui._combat_log_lines.clear()
+				ui._push_log_key("log_bastion_ready")
+				ui._push_log_key("log_wave_start", [1])
+				ui._push_log_key("log_shifted", [{ "key": "vec_row" }])
+				ui._push_log_key("boss_telegraph_warn", [2], "#E63946", true)
+				ui._push_log_key("log_core_hit", [2, 13, 15])
+				await process_frame
+				var vi_log_txt: String = ui._lbl_log.text
+				var vi_tk_txt: String = ui._log_ticker_lbl.text
+				loc_node.set_language("EN")
+				await process_frame
+				var en_log_txt: String = ui._lbl_log.text
+				var en_tk_txt: String = ui._log_ticker_lbl.text
+				var en_bad_tokens := ["Thành Lũy", "Đợt 1", "Đã trượt", "CẢNH BÁO", "Trúng Lõi", "[!]", "->"]
+				var log_sw_ok := (en_log_txt.find("Bastion ready") != -1 and en_log_txt.find("Core hit!") != -1 and en_tk_txt.find("Core hit!") != -1)
+				for bt in en_bad_tokens:
+					if en_log_txt.find(bt) != -1 or en_tk_txt.find(bt) != -1:
+						log_sw_ok = false
+						push_error("[FAIL] Stale VI or ASCII slop token '%s' in EN combat log/ticker: log='%s' tk='%s'" % [bt, en_log_txt, en_tk_txt])
+				loc_node.set_language("VI")
+				await process_frame
+				var vi2_log_txt: String = ui._lbl_log.text
+				var vi2_tk_txt: String = ui._log_ticker_lbl.text
+				var vi_bad_tokens := ["Bastion ready", "Wave 1 Launched", "Shifted", "WARNING!", "Core hit!", "[!]", "->"]
+				if vi2_log_txt != vi_log_txt or vi2_tk_txt != vi_tk_txt:
+					log_sw_ok = false
+					push_error("[FAIL] Combat log roundtrip VI->EN->VI drifted!")
+				for bt2 in vi_bad_tokens:
+					if vi2_log_txt.find(bt2) != -1 or vi2_tk_txt.find(bt2) != -1:
+						log_sw_ok = false
+						push_error("[FAIL] Stale EN or ASCII slop token '%s' in VI combat log/ticker: log='%s' tk='%s'" % [bt2, vi2_log_txt, vi2_tk_txt])
+				ui._combat_log_lines = saved_logs
+				ui._refresh_log_displays()
+				if not log_sw_ok:
+					failed += 1
+				else:
+					print("  [PASS] Pass 3 Live Combat Log Locale Switch (VI » EN » VI, 0 stale lines) OK!")
+
+			# Pass 3: Hand Card Bilingual Micro-Plaque Fit Test (C05..C10 VI/EN & L01..L06 VI, <= plaque inner width!)
+			var f_b_chk := ShiftwardTheme.get_font_bold()
+			var card_fit_ok := true
+			var max_inner_w := CardWidget.CARD_W * 0.792 - 8.0
+			for lang_cp in LOCALES:
+				if loc_node != null:
+					loc_node.set_language(lang_cp)
+				for cid_chk in ["C05", "C06", "C07", "C08", "C09", "C10", "L01", "L02", "L03", "L04", "L05", "L06"]:
+					if cid_chk.begins_with("L") and lang_cp == "EN":
+						continue
+					var cd_chk: Dictionary = ui.sim.card_defs.get(cid_chk, {})
+					var ld_chk: Dictionary = ui.sim.legend_defs.get(cid_chk, {})
+					var l1 := ""
+					var l2 := ""
+					if cid_chk.begins_with("L"):
+						var role_s := String(loc_node.t("role_vanguard" if String(ld_chk.get("deploy_slot", "HIGH")) == "PATH" else "role_high"))
+						l1 = "%s · %s" % [String(loc_node.element_name(String(ld_chk.get("tag", "")))), role_s]
+						if int(ld_chk.get("block", 0)) > 0:
+							l2 = String(loc_node.tf("card_stat_block_fmt", [int(ld_chk.get("atk", 0)), int(ld_chk.get("def", 0)), int(ld_chk.get("block", 0))]))
+						else:
+							l2 = String(loc_node.tf("card_stat_fmt", [int(ld_chk.get("atk", 0)), int(ld_chk.get("def", 0))]))
+					else:
+						l1 = String(loc_node.card_name(cd_chk)).to_upper()
+						l2 = String(loc_node.card_micro_effect(cd_chk))
+					var f1_w := f_b_chk.get_string_size(l1, HORIZONTAL_ALIGNMENT_LEFT, -1, 6).x
+					var f2_w := f_b_chk.get_string_size(l2, HORIZONTAL_ALIGNMENT_LEFT, -1, 6).x
+					if f1_w > max_inner_w + 1.0 or f2_w > max_inner_w + 1.0:
+						card_fit_ok = false
+						push_error("[FAIL] Hand micro-plaque overflows 134px card (%s/%s): l1='%s'(%.1fpx) l2='%s'(%.1fpx) max=%.1fpx" % [cid_chk, lang_cp, l1, f1_w, l2, f2_w, max_inner_w])
+			if loc_node != null:
+				loc_node.set_language("VI")
+			if not card_fit_ok:
+				failed += 1
+			else:
+				print("  [PASS] Pass 3 Hand Card Bilingual Micro-Plaque Fit (C05..C10 VI/EN & L01..L06 VI <= %.1fpx) OK!" % max_inner_w)
+
+			# Pass 3: Binder Milestones clean pip check (zero "* " or "- " Markdown prefixes!)
+			ui.overlays.show_binder(ui.binder, ui.sim.legend_defs, ui.sim.card_defs, ui.overlays.ScreenId.TITLE)
+			ui.overlays._binder_tab = 1
+			ui.overlays.show_binder(ui.binder, ui.sim.legend_defs, ui.sim.card_defs, ui.overlays.ScreenId.TITLE)
+			await process_frame
+			var ms_clean_ok := true
+			for mid_c in BinderStore.MILESTONE_IDS:
+				var mn := ui.overlays.find_child("MilestoneName_" + mid_c, true, false) as Label
+				var mp := ui.overlays.find_child("MilestonePip_" + mid_c, true, false) as Control
+				if mn == null or mp == null or mn.text.begins_with("* ") or mn.text.begins_with("- "):
+					ms_clean_ok = false
+					push_error("[FAIL] Milestone %s missing pip or contains Markdown bullet: '%s'" % [mid_c, mn.text if mn != null else "null"])
+			ui.overlays._binder_tab = 0
+			ui.overlays.hide_overlay()
+			if not ms_clean_ok:
+				failed += 1
+			else:
+				print("  [PASS] Pass 3 Binder Milestones clean vector pips (0 Markdown bullets) OK!")
+
 			# Clean test boss & restore run cleanly before cleanup
 			ui._start_fresh_run(ui._run_seed + 1, false)
 			await process_frame
@@ -1372,5 +1631,47 @@ func _initialize() -> void:
 				failed += 1
 				push_error("[FAIL] " + gh)
 
+	# 6. Pass 3 Zero Dev-Jargon & Zero ASCII-Slop Audit across Loc, Glossary & Data JSON!
+	var slop_tokens: Array[String] = [
+		"PATH_SLAB", "BFS", "->", "<>", "[!]", "(3,4)",
+		"[HIGH]", "[PATH]", "[CAO]", "[ĐƯỜNG]",
+		"[Heated]", "[Oil]", "[Haste]", "[Overclock]", "[Shift]", "[Shock]", "[Slow]",
+		"[Quá Tải]", "[Nhiệt]", "[Dầu]", "[Gia Tốc]", "[Sốc Điện]",
+	]
+	var slop_hits: Array[String] = []
+	if loc_node != null:
+		_scan_variant_slop(loc_node.STRINGS, "Loc.STRINGS", slop_tokens, slop_hits)
+		_scan_variant_slop(loc_node.REASON_STRINGS, "Loc.REASON_STRINGS", slop_tokens, slop_hits)
+		_scan_variant_slop(loc_node.RELIC_VI, "Loc.RELIC_VI", slop_tokens, slop_hits)
+		_scan_variant_slop(loc_node.LEGEND_VI, "Loc.LEGEND_VI", slop_tokens, slop_hits)
+	var ov_script_s := load("res://src/ui/overlays_ui.gd") as Script
+	if ov_script_s != null:
+		var oc_s := ov_script_s.get_script_constant_map()
+		_scan_variant_slop(oc_s.get("KEYWORD_GLOSSARY_EN", {}), "OverlaysUI.KEYWORD_GLOSSARY_EN", slop_tokens, slop_hits)
+		_scan_variant_slop(oc_s.get("KEYWORD_GLOSSARY_VI", {}), "OverlaysUI.KEYWORD_GLOSSARY_VI", slop_tokens, slop_hits)
+	var dr_node_s: Node = root.get_node_or_null("DataRegistry")
+	if dr_node_s != null:
+		_scan_variant_slop(dr_node_s.get_bundle(), "DataRegistry", slop_tokens, slop_hits)
+	if slop_hits.is_empty():
+		print("  [PASS] Pass 3 Zero Dev-Jargon & Zero ASCII-Slop Audit (Loc + Glossary + DataRegistry): 0 hits!")
+	else:
+		for sh in slop_hits:
+			failed += 1
+			push_error("[FAIL] " + sh)
+
 	print("=== UI LAYOUT & FOCUS AUDIT: %s (%d failures) ===" % ["PASS" if failed == 0 else "FAIL", failed])
 	quit(0 if failed == 0 else 1)
+
+
+func _scan_variant_slop(val: Variant, ctx: String, slop_tokens: Array[String], hits: Array[String]) -> void:
+	if val is String:
+		var sv := val as String
+		for tok in slop_tokens:
+			if sv.find(tok) != -1:
+				hits.append("%s contains '%s' in '%s'" % [ctx, tok, sv.left(90)])
+	elif val is Dictionary:
+		for k in (val as Dictionary).keys():
+			_scan_variant_slop((val as Dictionary)[k], "%s.%s" % [ctx, str(k)], slop_tokens, hits)
+	elif val is Array:
+		for idx in range((val as Array).size()):
+			_scan_variant_slop((val as Array)[idx], "%s[%d]" % [ctx, idx], slop_tokens, hits)

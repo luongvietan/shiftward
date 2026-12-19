@@ -15,7 +15,7 @@
       "slow_pct": 0.0,
       "armor_pierce": 0.0,
       "conduit_desc": "+3 Burn & +15% DMG to adjacent different-tag towers",
-      "desc": "Fires molten bolts (small AOE) applying 3 [Burn]."
+      "desc": "Fires molten bolts (small AOE) applying 3 Burn."
     },
     {
       "id": "T04",
@@ -32,7 +32,7 @@
       "slow_pct": 0.0,
       "armor_pierce": 0.0,
       "conduit_desc": "+1 Chain target & +15% DMG to adjacent different-tag towers",
-      "desc": "Zaps target & chains to 2 nearby foes (55% DMG). Bonus vs [Slow]."
+      "desc": "Zaps target & chains to 2 nearby foes (55% DMG). Bonus vs Slow."
     },
     {
       "id": "T07",

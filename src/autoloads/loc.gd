@@ -17,8 +17,8 @@ const STRINGS: Dictionary = {
 		"VI": "HUYỀN THOẠI ĐỨT GÃY",
 	},
 	"title_pitch": {
-		"EN": "Deploy [HIGH] ranged & [PATH] Vanguard Legends — or slide the 6×6 stone viaduct mid-wave to drag pinned foes into a Faultline Overclock ×3.0–6.0.",
-		"VI": "Triển khai Huyền Thoại [CAO] & Tiên Phong [ĐƯỜNG] — hoặc trượt bàn đá 6×6 ngay giữa trận để kéo nhóm quái vào vùng Quá Tải ×3.0–6.0.",
+		"EN": "Deploy High Ground ranged & Vanguard Legends — or slide the 6×6 stone viaduct mid-wave to drag pinned foes into a Faultline Overclock ×3.0–6.0.",
+		"VI": "Triển khai Huyền Thoại Hàng Cao & Tiên Phong — hoặc trượt bàn đá 6×6 ngay giữa trận để kéo nhóm quái vào vùng Quá Tải ×3.0–6.0.",
 	},
 	"btn_play_campaign": {
 		"EN": "PLAY CAMPAIGN (5 WAVES)",
@@ -80,7 +80,7 @@ const STRINGS: Dictionary = {
 	"top_shake_off": { "EN": "No Shk", "VI": "Tắt Rung" },
 	"top_sfx_on": { "EN": "Audio", "VI": "Âm" },
 	"top_sfx_off": { "EN": "Muted", "VI": "Tắt Âm" },
-	"btn_undo": { "EN": "< Undo Move (Z)", "VI": "< Hoàn Tác (Z)" },
+	"btn_undo": { "EN": "‹ Undo (Z)", "VI": "‹ Hoàn Tác (Z)" },
 	"energy_fmt": { "EN": "Energy: %d / %d", "VI": "Năng Lượng: %d / %d" },
 	"shifts_fmt": { "EN": "Shifts: %d / %d", "VI": "Lượt Trượt: %d / %d" },
 	"piles_fmt": { "EN": "Draw: %d | Disc: %d | Deck: %d", "VI": "Rút: %d | Bỏ: %d | Bộ: %d" },
@@ -89,11 +89,11 @@ const STRINGS: Dictionary = {
 
 	# --- Status Pills & Tutorial Hints ---
 	"hint_1": {
-		"EN": "HINT 1/2: Place Legend on (3,4)",
-		"VI": "GỢI Ý 1/2: Đặt thẻ lên (3,4)",
+		"EN": "HINT 1/2: Drop a Legend onto the glowing gold slab",
+		"VI": "GỢI Ý 1/2: Đặt Huyền Thoại vào ô vàng đang sáng",
 	},
 	"hint_2": {
-		"EN": "HINT 2/2: Drag to Row 4 <> (×3)",
+		"EN": "HINT 2/2: Drag to Row 4 Left Rail (×3)",
 		"VI": "GỢI Ý 2/2: Kéo Ray Trái Hàng 4",
 	},
 	"status_paused": { "EN": "PAUSED (Space)", "VI": "TẠM DỪNG (Space)" },
@@ -110,7 +110,12 @@ const STRINGS: Dictionary = {
 	"wave_chip_endless_fmt": { "EN": "ENDLESS %d", "VI": "VÔ TẬN %d" },
 	"wave_chip_foes_fmt": { "EN": "%d foes", "VI": "%d quái" },
 	"wave_roster_close_tip": { "EN": "Click to inspect wave roster", "VI": "Bấm để xem đội hình quái" },
-	"triad_chip_ready": { "EN": "READY", "VI": "SẴN" },
+	"triad_chip_ready": { "EN": "OK", "VI": "OK" },
+	"triad_chip_ready_fmt": { "EN": "%d/3", "VI": "%d/3" },
+	"tip_cam_zoom_out": { "EN": "Zoom Out (−)", "VI": "Thu Nhỏ (−)" },
+	"tip_cam_zoom_in": { "EN": "Zoom In (+)", "VI": "Phóng To (+)" },
+	"tip_cam_zoom_reset": { "EN": "Reset Zoom (0)", "VI": "Đặt Lại Góc Nhìn (0)" },
+	"tip_cam_pitch": { "EN": "Cycle Camera Angle (C)", "VI": "Đổi Góc Nghiêng Camera (C)" },
 	"relics_chip_empty": { "EN": "Relics: 0 (W2)", "VI": "Di vật: 0 (Đ2)" },
 	"combat_log_title": { "EN": "LOG", "VI": "NHẬT KÝ" },
 	"log_pill_btn": { "EN": "Log", "VI": "Nhật ký" },
@@ -137,8 +142,8 @@ const STRINGS: Dictionary = {
 	"synergy_none_board": { "EN": "Board empty — Deploy a Legend!", "VI": "Bàn trống — Triển khai Huyền Thoại!" },
 	"synergy_wildcard_tag": { "EN": "(Wildcard)", "VI": "(Vạn Năng)" },
 	"rules_bbcode": {
-		"EN": "[color=#2EE6D6][b]LEGENDS DUAL-CAST RULES[/b][/color]\n• [color=#FF9E2C][b][HIGH] / [PATH][/b][/color]: Deploy on Slab or Path (Vanguards block & drag foes on Shift).\n• [color=#FFF2C2][b]AWAKEN[/b][/color]: Drop duplicate Legend -> Lv2 Holo (+35%) -> Lv3 Prism (+85%).\n• [color=#2EE6D6][b]SHIFT[/b][/color]: Drop a card on its matching Shift rail (Row <> or 2x2 Pivot; VESPERA fits ANY).\n• [color=#FF9E2C][b]OVERCLOCK[/b][/color]: Shift into [b]3 diff Elements[/b] (AETHER = Wildcard) -> ×3–6 DMG + Ult.",
-		"VI": "[color=#2EE6D6][b]LUẬT CHƠI DUAL-CAST[/b][/color]\n• [color=#FF9E2C][b][CAO] / [ĐƯỜNG][/b][/color]: Đặt trên Bệ Đá hoặc Lối Đi (Tiên Phong ghìm quái & kéo theo khi trượt).\n• [color=#FFF2C2][b]THỨC TỈNH[/b][/color]: Thả thẻ trùng lên nhau -> Lv2 Holo (+35%) -> Lv3 Prism (+85%).\n• [color=#2EE6D6][b]TRƯỢT BÀN[/b][/color]: Kéo thẻ vào Ray Trượt tương ứng (Ray Hàng <> hoặc Xoay 2x2; riêng VESPERA trượt tự do).\n• [color=#FF9E2C][b]QUÁ TẢI ×3–6[/b][/color]: Trượt ghép [b]3 Hệ khác nhau[/b] (AETHER vạn năng) -> Tung Tuyệt Kỹ.",
+		"EN": "[color=#2EE6D6][b]LEGENDS DUAL-CAST RULES[/b][/color]\n• [color=#FF9E2C][b]HIGH GROUND / VANGUARD[/b][/color]: Deploy on Slab or Path (Vanguards block & drag foes on Shift).\n• [color=#FFF2C2][b]AWAKEN[/b][/color]: Drop duplicate Legend » Lv2 Holo (+35%) » Lv3 Prism (+85%).\n• [color=#2EE6D6][b]SHIFT[/b][/color]: Drop a card on its matching Shift rail (Row ‹› or 2×2 Pivot; VESPERA fits ANY).\n• [color=#FF9E2C][b]OVERCLOCK[/b][/color]: Shift into [b]3 diff Elements[/b] (AETHER = Wildcard) » ×3–6 DMG + Ult.",
+		"VI": "[color=#2EE6D6][b]LUẬT CHƠI DUAL-CAST[/b][/color]\n• [color=#FF9E2C][b]HÀNG CAO / TIÊN PHONG[/b][/color]: Đặt trên Bệ Đá hoặc Lối Đi (Tiên Phong ghìm quái & kéo theo khi trượt).\n• [color=#FFF2C2][b]THỨC TỈNH[/b][/color]: Thả thẻ trùng lên nhau » Lv2 Holo (+35%) » Lv3 Prism (+85%).\n• [color=#2EE6D6][b]TRƯỢT BÀN[/b][/color]: Kéo thẻ vào Ray Trượt tương ứng (Ray Hàng ‹› hoặc Xoay 2×2; riêng VESPERA trượt tự do).\n• [color=#FF9E2C][b]QUÁ TẢI ×3–6[/b][/color]: Trượt ghép [b]3 Hệ khác nhau[/b] (AETHER vạn năng) » Tung Tuyệt Kỹ.",
 	},
 	"controls_bbcode": {
 		"EN": "[color=#94A3B8][b]CONTROLS[/b][/color]\n• [b]V[/b]: X-Ray | [b]B[/b]: Binder | [b]H[/b]: Guide\n• [b]Space[/b]: Pause | [b]1-3[/b]: Spd | [b]Z[/b]: Undo",
@@ -149,7 +154,7 @@ const STRINGS: Dictionary = {
 	# --- Combat Log Lines ---
 	"log_bastion_ready": { "EN": "[color=#FF9E2C]Bastion ready.[/color] Prep Wave 1 — deploy or shift!", "VI": "[color=#FF9E2C]Thành Lũy sẵn sàng.[/color] Chuẩn bị Đợt 1 — đặt hoặc trượt!" },
 	"log_deployed": { "EN": "[color=#FF9E2C]Deployed %s[/color] @ (%d,%d)", "VI": "[color=#FF9E2C]Đã triển khai %s[/color] @ (%d,%d)" },
-	"log_awakened": { "EN": "[color=#FFF2C2]Awakened -> Lv%d![/color]", "VI": "[color=#FFF2C2]Thức Tỉnh -> Lv%d![/color]" },
+	"log_awakened": { "EN": "[color=#FFF2C2]Awakened » Lv%d![/color]", "VI": "[color=#FFF2C2]Thức Tỉnh » Lv%d![/color]" },
 	"log_shifted": { "EN": "[color=#2EE6D6]Shifted %s![/color]", "VI": "[color=#2EE6D6]Đã trượt %s![/color]" },
 	"log_overclock": { "EN": "[color=#FFF2C2][b]OVERCLOCK ×%.1f![/b][/color]", "VI": "[color=#FFF2C2][b]QUÁ TẢI ×%.1f![/b][/color]" },
 	"log_boss_locked": { "EN": "[color=#E63946]ROW %d LOCKED FOR 4s![/color]", "VI": "[color=#E63946]HÀNG %d BỊ KHÓA 4 GIÂY![/color]" },
@@ -157,12 +162,12 @@ const STRINGS: Dictionary = {
 	"log_undid": { "EN": "[color=#94A3B8]Undid last Prep move.[/color]", "VI": "[color=#94A3B8]Đã hoàn tác lượt vừa rồi.[/color]" },
 	"log_quick_flip": { "EN": "Shift quick-flip: %s", "VI": "Hướng xoay nhanh: %s" },
 	"log_xray_toggle": { "EN": "[color=#2EE6D6]X-Ray Layers:[/color] %s", "VI": "[color=#2EE6D6]Lớp X-Ray:[/color] %s" },
-	"log_tut_shift": { "EN": "[color=#2EE6D6]HINT:[/color] Drag a Row <> card (or VESPERA) to [b]Row 4 Left Rail[/b] for Overclock ×3!", "VI": "[color=#2EE6D6]GỢI Ý:[/color] Kéo thẻ Ray Hàng <> (hoặc VESPERA) vào [b]Ray Trái Hàng 4[/b] để Quá Tải ×3!" },
+	"log_tut_shift": { "EN": "[color=#2EE6D6]HINT:[/color] Drag a Row ‹› card (or VESPERA) to [b]Row 4 Left Rail[/b] for Overclock ×3!", "VI": "[color=#2EE6D6]GỢI Ý:[/color] Kéo thẻ Ray Hàng ‹› (hoặc VESPERA) vào [b]Ray Trái Hàng 4[/b] để Quá Tải ×3!" },
 	"log_spell_row_blast": { "EN": "[color=#FF5A1F]Faultline Flare[/color] hit %d foes!", "VI": "[color=#FF5A1F]Tia Lửa Đứt Gãy[/color] trúng %d quái!" },
 	"log_spell_cast": { "EN": "[color=#2EE6D6]Cast:[/color] %s", "VI": "[color=#2EE6D6]Đã tung:[/color] %s" },
 	"log_vanguard_drag": { "EN": "[color=#3CE8B5]Vanguard dragged %d pinned foes![/color]", "VI": "[color=#3CE8B5]Tiên Phong kéo theo %d quái![/color]" },
 	"log_retreated": { "EN": "[color=#FCA5A5]%s retreated to Discard![/color]", "VI": "[color=#FCA5A5]%s rút lui vào Bài Bỏ![/color]" },
-	"log_core_hit": { "EN": "[color=#E63946]Core hit! (-%d HP -> %d/%d)[/color]", "VI": "[color=#E63946]Trúng Lõi! (-%d Máu -> %d/%d)[/color]" },
+	"log_core_hit": { "EN": "[color=#E63946]Core hit! (-%d HP » %d/%d)[/color]", "VI": "[color=#E63946]Trúng Lõi! (-%d Máu » %d/%d)[/color]" },
 	"log_wave_prep_ready": { "EN": "[color=#FF9E2C]Wave %d Prep Ready.[/color]", "VI": "[color=#FF9E2C]Sẵn sàng chuẩn bị Đợt %d.[/color]" },
 	"log_endless_start": { "EN": "[color=#2EE6D6][b]ENDLESS OVERDRIVE — WAVE %d![/b][/color]", "VI": "[color=#2EE6D6][b]VÔ TẬN QUÁ TẢI — ĐỢT %d![/b][/color]" },
 	"log_r05_proc": { "EN": "[color=#C084FC]Prism Catalyst: +1E & Draw 1![/color]", "VI": "[color=#C084FC]Lăng Kính Xúc Tác: +1 NL & Rút 1![/color]" },
@@ -186,7 +191,7 @@ const STRINGS: Dictionary = {
 	"call_shift_ready_heat": { "EN": "SHIFT READY (+1E HEATED)", "VI": "TRƯỢT SẴN SÀNG (+1 NL NHIỆT)" },
 	"call_shift_blocked": { "EN": "× SHIFT BLOCKED: %s", "VI": "× KHÔNG THỂ TRƯỢT: %s" },
 	"call_vanguard_drag": { "EN": "DRAGGED %d FOES!", "VI": "KÉO THEO %d QUÁI!" },
-	"call_retreated_discard": { "EN": "RETREATED -> DISCARD", "VI": "RÚT LUI -> BÀI BỎ" },
+	"call_retreated_discard": { "EN": "RETREATED » DISCARD", "VI": "RÚT LUI » BÀI BỎ" },
 	"call_core_hp_loss": { "EN": "-%d CORE HP", "VI": "-%d MÁU LÕI" },
 	"boss_bar_fmt": { "EN": "BOSS: ANCHOR BRUTE  %d / %d HP  (Locks Row %s @ %s)", "VI": "TRÙM: MỎ NEO  %d / %d MÁU  (Khóa Hàng %s @ %s)" },
 	"boss_slam_pill": { "EN": "ANCHOR BRUTE SLAMMING ROW %d (%.1fs)!", "VI": "TRÙM MỎ NEO SẮP KHÓA HÀNG %d (%.1fs)!" },
@@ -287,7 +292,7 @@ const STRINGS: Dictionary = {
 	"insp_shift_lbl": { "EN": "SHIFT:", "VI": "TRƯỢT:" },
 	"insp_ult_lbl": { "EN": "OVERCLOCK ULTIMATE (%s):", "VI": "TUYỆT KỸ QUÁ TẢI (%s):" },
 	"insp_conduit_lbl": { "EN": "CONDUIT:", "VI": "LIÊN KẾT:" },
-	"insp_heirloom_lbl": { "EN": "* 24K HEIRLOOM:", "VI": "* DI SẢN 24K:" },
+	"insp_heirloom_lbl": { "EN": "24K HEIRLOOM:", "VI": "DI SẢN 24K:" },
 	"insp_cost_fmt": { "EN": "Cost %dE", "VI": "Phí %d NL" },
 	"insp_stats_fmt": { "EN": "• [b]ATK:[/b] %d   |   [b]DEF:[/b] %d   |   [b]BLOCK:[/b] %d   |   [b]RANGE:[/b] %.2f", "VI": "• [b]CÔNG:[/b] %d   |   [b]THỦ:[/b] %d   |   [b]CHẶN:[/b] %d   |   [b]TẦM:[/b] %.2f" },
 	"insp_default_hdr": {
@@ -310,11 +315,11 @@ const STRINGS: Dictionary = {
 		"VI": "[color=#2EE6D6][b]%s (%d, %d)[/b][/color]\n• Ấn Ô Đá: [b]%s[/b]\n• Nhiệt Hàng %d: [b]%s[/b]\n\n",
 	},
 	"insp_tower_body": {
-		"EN": "[color=%s][b]%s (Lv%d)[/b][/color]  [%s]\n%s• Base DMG: [b]%.1f[/b] | Rate: [b]%.2f/s[/b] | Range: [b]%.1f[/b]\n• Active Conduits: [color=#2EE6D6][b]%d[/b][/color] (+%d%% DMG)\n• Lifetime DMG: [b]%d[/b]\n\n[color=#FFD599]%s[/color]\n[color=#7BF5EA]Conduit: %s[/color]",
-		"VI": "[color=%s][b]%s (Lv%d)[/b][/color]  [%s]\n%s• ST Cơ Bản: [b]%.1f[/b] | Tốc: [b]%.2f/s[/b] | Tầm: [b]%.1f[/b]\n• Liên Kết: [color=#2EE6D6][b]%d[/b][/color] (+%d%% ST)\n• Tổng ST: [b]%d[/b]\n\n[color=#FFD599]%s[/color]\n[color=#7BF5EA]Liên Kết: %s[/color]",
+		"EN": "[color=%s][b]%s (Lv%d)[/b][/color]  ·  %s\n%s• Base DMG: [b]%.1f[/b] | Rate: [b]%.2f/s[/b] | Range: [b]%.1f[/b]\n• Active Conduits: [color=#2EE6D6][b]%d[/b][/color] (+%d%% DMG)\n• Lifetime DMG: [b]%d[/b]\n\n[color=#FFD599]%s[/color]\n[color=#7BF5EA]Conduit: %s[/color]",
+		"VI": "[color=%s][b]%s (Lv%d)[/b][/color]  ·  %s\n%s• ST Cơ Bản: [b]%.1f[/b] | Tốc: [b]%.2f/s[/b] | Tầm: [b]%.1f[/b]\n• Liên Kết: [color=#2EE6D6][b]%d[/b][/color] (+%d%% ST)\n• Tổng ST: [b]%d[/b]\n\n[color=#FFD599]%s[/color]\n[color=#7BF5EA]Liên Kết: %s[/color]",
 	},
 	"btn_flip_card": { "EN": "FLIP FRONT / BACK", "VI": "LẬT MẶT TRƯỚC / SAU" },
-	"btn_back_binder": { "EN": "< BACK TO BINDER", "VI": "< QUAY LẠI BỘ SƯU TẬP" },
+	"btn_back_binder": { "EN": "‹ BACK TO BINDER", "VI": "‹ QUAY LẠI BỘ SƯU TẬP" },
 	"finish_0": { "EN": "Lv1 PBR", "VI": "Lv1 PBR" },
 	"finish_1": { "EN": "SAR Etch", "VI": "Vân Lụa SAR" },
 	"finish_2": { "EN": "Cosmos", "VI": "Holo Sao" },
@@ -374,7 +379,7 @@ const STRINGS: Dictionary = {
 	"mode_awaken": { "EN": "AWAKEN", "VI": "THỨC TỈNH" },
 	"mode_shift": { "EN": "SHIFT", "VI": "TRƯỢT" },
 	"vec_row": { "EN": "ROW", "VI": "HÀNG" },
-	"vec_pivot": { "EN": "2x2", "VI": "2x2" },
+	"vec_pivot": { "EN": "2×2", "VI": "2×2" },
 	"vec_any": { "EN": "ANY", "VI": "TỰ DO" },
 	"cutin_sub": { "EN": "FAULTLINE OVERCLOCK ULTIMATE", "VI": "TUYỆT KỸ QUÁ TẢI ĐỨT GÃY" },
 
@@ -396,7 +401,7 @@ const STRINGS: Dictionary = {
 	"toast_recalled_g": { "EN": "+%dG", "VI": "+%dV" },
 	"toast_recalled_hand": { "EN": "Hand", "VI": "Tay bài" },
 	"toast_recalled_discard": { "EN": "Discard", "VI": "Bài bỏ" },
-	"toast_targeting_changed": { "EN": "%s -> Target: %s", "VI": "%s -> Mục tiêu: %s" },
+	"toast_targeting_changed": { "EN": "%s » Target: %s", "VI": "%s » Mục tiêu: %s" },
 
 	# --- Prep Mulligan ---
 	"btn_mulligan": { "EN": "Mulligan 1×", "VI": "Đổi Bài 1×" },
@@ -428,15 +433,15 @@ const STRINGS: Dictionary = {
 		"EN": "HOW TO PLAY SHIFTWARD — LEGENDS OF THE FAULTLINE",
 		"VI": "HƯỚNG DẪN CHƠI SHIFTWARD — HUYỀN THOẠI ĐỨT GÃY",
 	},
-	"htp_p1_title": { "EN": "1. DEPLOY [HIGH] & [PATH]", "VI": "1. TRIỂN KHAI [CAO] & [ĐƯỜNG]" },
+	"htp_p1_title": { "EN": "1. HIGH GROUND & VANGUARD", "VI": "1. HÀNG CAO & TIÊN PHONG" },
 	"htp_p1_body": {
-		"EN": "Deploy [PATH] Vanguards (KAZURA, ROSALYN) to block 2 foes on the road, or [HIGH] Legends on Foundation Slabs. Drop duplicates to Awaken Lv2 -> Lv3 SSR Prism.",
-		"VI": "Đặt Tiên Phong [ĐƯỜNG] (KAZURA, ROSALYN) để ghìm 2 quái trực tiếp trên lối đi, hoặc Xạ Thủ/Pháp Sư [CAO] trên Bệ Đá. Thả thẻ trùng để Thức Tỉnh Lv2 -> Lv3 SSR Prism.",
+		"EN": "Deploy Vanguard Legends (KAZURA, ROSALYN) on the enemy lane to block 2 foes, or High Ground Legends on Foundation Slabs. Drop duplicates to Awaken Lv2 » Lv3 SSR Prism.",
+		"VI": "Đặt Tiên Phong (KAZURA, ROSALYN) trên lối đi để ghìm 2 quái, hoặc Xạ Thủ/Pháp Sư Hàng Cao trên Bệ Đá. Thả thẻ trùng để Thức Tỉnh Lv2 » Lv3 SSR Prism.",
 	},
 	"htp_p2_title": { "EN": "2. TECTONIC SHIFT & DRAG", "VI": "2. TRƯỢT BÀN ĐÁ & KÉO QUÁI" },
 	"htp_p2_body": {
-		"EN": "Drop a card onto its matching Shift rail (Row <> or 2x2 Pivot; VESPERA fits ANY) mid-wave. Sliding slabs drag pinned foes alongside your Vanguards into Overclock killzones.",
-		"VI": "Kéo thẻ vào Ray Trượt tương ứng (Ray Hàng <> hoặc Xoay 2x2; riêng VESPERA trượt tự do) ngay giữa trận. Khi hàng đá trượt, Tiên Phong kéo theo nhóm quái đang ghìm vào vùng Quá Tải.",
+		"EN": "Drop a card onto its matching Shift rail (Row ‹› or 2×2 Pivot; VESPERA fits ANY) mid-wave. Sliding slabs drag pinned foes alongside your Vanguards into Overclock killzones.",
+		"VI": "Kéo thẻ vào Ray Trượt tương ứng (Ray Hàng ‹› hoặc Xoay 2×2; riêng VESPERA trượt tự do) ngay giữa trận. Khi hàng đá trượt, Tiên Phong kéo theo nhóm quái đang ghìm vào vùng Quá Tải.",
 	},
 	"htp_p3_title": { "EN": "3. OVERCLOCK ×3–6 & 24K HEIRLOOM", "VI": "3. QUÁ TẢI ×3–6 & DI SẢN 24K" },
 	"htp_p3_body": {
@@ -452,16 +457,26 @@ const STRINGS: Dictionary = {
 	"opt_on": { "EN": "ON", "VI": "Bật" },
 	"card_buff_pill_fmt": { "EN": "+%d ATK / +%d DEF", "VI": "+%d CÔNG / +%d THỦ" },
 	"heirloom_mark_fmt": { "EN": "WIN#%02d · %s DMG", "VI": "THẮNG#%02d · %s ST" },
-	"awaken_arrow_lbl": { "EN": "AWAKEN -> LV UP!", "VI": "THỨC TỈNH -> LÊN CẤP!" },
+	"awaken_arrow_lbl": { "EN": "AWAKEN » LV UP!", "VI": "THỨC TỈNH » LÊN CẤP!" },
 	"rune_oil_short": { "EN": "OIL", "VI": "DẦU" },
 	"rune_haste_short": { "EN": "HASTE", "VI": "GIA TỐC" },
-	"dir_right_lbl": { "EN": "RIGHT >", "VI": "TRƯỢT PHẢI >" },
-	"dir_left_lbl": { "EN": "< LEFT", "VI": "< TRƯỢT TRÁI" },
-	"boss_tag_suffix": { "EN": " [BOSS]", "VI": " [TRÙM]" },
+	"dir_right_lbl": { "EN": "RIGHT ›", "VI": "TRƯỢT PHẢI ›" },
+	"dir_left_lbl": { "EN": "‹ LEFT", "VI": "‹ TRƯỢT TRÁI" },
+	"boss_tag_suffix": { "EN": " · BOSS", "VI": " · TRÙM" },
 	"mode_clay_sculpt": { "EN": "CLAY SCULPT", "VI": "ĐIÊU KHẮC ĐẤT SÉT" },
 	"insp_energy_unit": { "EN": "%dE", "VI": "%d NL" },
 	"insp_card_mode_spell": { "EN": "SPELL", "VI": "PHÉP THUẬT" },
 	"insp_card_mode_rune": { "EN": "SLAB RUNE", "VI": "ẤN Ô ĐÁ" },
+	"role_high": { "EN": "HIGH GROUND", "VI": "HÀNG CAO" },
+	"role_vanguard": { "EN": "VANGUARD", "VI": "TIÊN PHONG" },
+	"card_stat_fmt": { "EN": "ATK %d · DEF %d", "VI": "CÔNG %d · THỦ %d" },
+	"card_stat_block_fmt": { "EN": "ATK %d · DEF %d · BLK %d", "VI": "CÔNG %d · THỦ %d · CHẶN %d" },
+	"C05_micro": { "EN": "30 Row DMG · +1 Draw", "VI": "30 ST Hàng · +1 Thẻ" },
+	"C06_micro": { "EN": "+1 Shift · +1 Energy", "VI": "+1 Trượt · +1 NL" },
+	"C07_micro": { "EN": "+2.5s Overclock · 24 DMG", "VI": "+2.5s QT · 24 ST" },
+	"C08_micro": { "EN": "Draw 2 · +1 Energy", "VI": "Rút 2 Thẻ · +1 NL" },
+	"C09_micro": { "EN": "Oil: -20% Spd · +35% Pyro", "VI": "Dầu: -20% Tốc · +35% Hỏa" },
+	"C10_micro": { "EN": "Haste: +28% Atk Spd", "VI": "Gia Tốc: +28% Tốc Đánh" },
 }
 
 const SEAL_SHORT: Dictionary = {
@@ -487,9 +502,9 @@ const REASON_STRINGS: Dictionary = {
 	"NOT_ENOUGH_ENERGY":    { "EN": "Not Enough Energy", "VI": "Thiếu Năng Lượng" },
 	"LOW_ENERGY":           { "EN": "Not Enough Energy", "VI": "Thiếu Năng Lượng" },
 	"HEATED_NEED_1_ENERGY": { "EN": "Heated: Need +1E", "VI": "Trục Nóng: Cần +1 NL" },
-	"NEED_FOUNDATION":      { "EN": "Needs [HIGH] Slab", "VI": "Cần Ô Bệ Đá [CAO]" },
-	"NEED_PATH":            { "EN": "Needs [PATH] Slab", "VI": "Cần Ô Lối Đi [ĐƯỜNG]" },
-	"NEED_PATH_SLAB":       { "EN": "Needs [PATH] Slab", "VI": "Cần Ô Lối Đi [ĐƯỜNG]" },
+	"NEED_FOUNDATION":      { "EN": "Needs High Ground Slab", "VI": "Cần Ô Bệ Đá Cao" },
+	"NEED_PATH":            { "EN": "Needs Lane Path Slab", "VI": "Cần Ô Lối Đi" },
+	"NEED_PATH_SLAB":       { "EN": "Needs Lane Path Slab", "VI": "Cần Ô Lối Đi" },
 	"AXIS_OVERHEATED":      { "EN": "Axis Overheated (Locked)", "VI": "Trục Quá Nhiệt (Khóa)" },
 	"OVERHEATED_LOCKED":    { "EN": "Axis Overheated (Locked)", "VI": "Trục Quá Nhiệt (Khóa)" },
 	"ANCHOR_LOCKED":        { "EN": "Anchor Pillar Locked", "VI": "Trụ Neo Cố Định" },
@@ -521,12 +536,12 @@ const RELIC_VI: Dictionary = {
 	"R01": {
 		"name": "Mỡ Địa Chấn",
 		"short": "+1 Trượt",
-		"desc": "Bắt đầu mỗi đợt với +1 Lượt Trượt (2 -> 3).",
+		"desc": "Bắt đầu mỗi đợt với +1 Lượt Trượt (2 » 3).",
 	},
 	"R02": {
 		"name": "Tụ Hổ Phách",
 		"short": "+24 Xung",
-		"desc": "Mỗi lần [Quá Tải] phát xung +24 ST lên quái quanh đó & thưởng +6 Vàng.",
+		"desc": "Mỗi lần Quá Tải phát xung +24 ST lên quái quanh đó & thưởng +6 Vàng.",
 	},
 	"R03": {
 		"name": "Đá Cộng Hưởng",
@@ -536,12 +551,12 @@ const RELIC_VI: Dictionary = {
 	"R04": {
 		"name": "Huy Hiệu Tiên Phong",
 		"short": "+1 Chặn/Hồi",
-		"desc": "Tất cả Tiên Phong [ĐƯỜNG] nhận +1 Chặn & hồi 25% Máu tối đa khi ô đá trượt!",
+		"desc": "Tất cả Tiên Phong nhận +1 Chặn & hồi 25% Máu tối đa khi ô đá trượt!",
 	},
 	"R05": {
 		"name": "Lăng Kính Xúc Tác",
 		"short": "QT +1NL/Rút",
-		"desc": "Lần [Quá Tải] đầu tiên mỗi đợt tặng +1 Năng Lượng & rút 1 thẻ!",
+		"desc": "Lần Quá Tải đầu tiên mỗi đợt tặng +1 Năng Lượng & rút 1 thẻ!",
 	},
 	"R06": {
 		"name": "Đe Hắc Diện",
@@ -563,7 +578,7 @@ const RELIC_VI: Dictionary = {
 const LEGEND_VI: Dictionary = {
 	"L01": {
 		"title": "Huyết Long Kiếm Vũ",
-		"build": "[ĐƯỜNG] Chặn 2 quái, chém lan +4 Thiêu Đốt & đốt hàng [Nhiệt].",
+		"build": "Tiên Phong: Chặn 2 quái, chém lan +4 Thiêu Đốt & đốt hàng Quá Nhiệt.",
 		"shift": "Trượt Hàng (+14 ST & +3 Thiêu Đốt toàn hàng).",
 		"ult": "BÙNG NỔ HỎA LONG",
 		"desc": "Chặn 2 quái trên lối đi & kéo theo khi trượt bàn. Chém lan lửa rồng (+4 Thiêu Đốt). Tuyệt kỹ: Kích nổ toàn bộ Thiêu Đốt trong tầm.",
@@ -571,15 +586,15 @@ const LEGEND_VI: Dictionary = {
 	},
 	"L02": {
 		"title": "Hắc Long Vương Hậu",
-		"build": "[CAO] Sét chuỗi vực thẳm (+3 mục tiêu, mạnh hơn với quái Chậm).",
-		"shift": "Trượt Hàng (Gây [Sốc Điện] 2.8s toàn hàng).",
+		"build": "Hàng Cao: Sét chuỗi vực thẳm (+3 mục tiêu, mạnh hơn với quái Chậm).",
+		"shift": "Trượt Hàng (Gây Sốc Điện 2.8s toàn hàng).",
 		"ult": "HÀNG RÀO LÔI ĐIỆN",
 		"desc": "Sét chuỗi vực thẳm nảy +3 mục tiêu (thêm sát thương lên quái Chậm). Tuyệt kỹ: Nối hàng rào sét giữa Tam Hệ & gây Sốc Điện 2.5s.",
 		"conduit": "+1 Sét Lan & +15% ST cho Huyền Thoại đứng cạnh.",
 	},
 	"L03": {
 		"title": "Ngọc Long Xạ Thủ",
-		"build": "[CAO] Súng song nòng phá -4.5 Giáp mỗi phát (âm tới -35 Giáp!).",
+		"build": "Hàng Cao: Súng song nòng phá -4.5 Giáp mỗi phát (âm tới -35 Giáp!).",
 		"shift": "Trượt Hàng (Phá -8 Giáp quái dọc hàng).",
 		"ult": "ĐẠI HỒNG THỦY AXIT",
 		"desc": "Xạ kích ray ngọc kép bào giáp xuống dưới 0. Tuyệt kỹ: Đại Hồng Thủy Axit bào -12 Giáp diện rộng & nổ Ăn Mòn.",
@@ -587,34 +602,34 @@ const LEGEND_VI: Dictionary = {
 	},
 	"L04": {
 		"title": "Thanh Long Kiếm Sư",
-		"build": "[CAO] Phi kiếm băng diện rộng (Làm Chậm 35%). Tuyệt kỹ Đóng Băng.",
-		"shift": "Xoay 2x2 90° (Làm Chậm quái lân cận 2.8s).",
+		"build": "Hàng Cao: Phi kiếm băng diện rộng (Làm Chậm 35%). Tuyệt kỹ Đóng Băng.",
+		"shift": "Xoay 2×2 90° (Làm Chậm quái lân cận 2.8s).",
 		"ult": "BĂNG PHONG TUYỆT ĐỐI",
 		"desc": "Mưa phi kiếm băng diện rộng gây Làm Chậm 35%. Tuyệt kỹ: Đóng băng toàn bộ kẻ địch trong tầm 1.0s–1.45s.",
 		"conduit": "+15% ST lên mục tiêu bị Làm Chậm & +15% ST cho đồng đội cạnh.",
 	},
 	"L05": {
 		"title": "Chủ Nhân Khóa Gương",
-		"build": "[ĐƯỜNG] Chặn 2 quái, phản 14 ST Gương & kéo quái khi trượt!",
-		"shift": "Xoay 2x2 90° (0 Nhiệt + Hồi 35% Máu Tiên Phong).",
+		"build": "Tiên Phong: Chặn 2 quái, phản 14 ST Gương & kéo quái khi trượt!",
+		"shift": "Xoay 2×2 90° (0 Nhiệt + Hồi 35% Máu Tiên Phong).",
 		"ult": "KHÓA GƯƠNG ĐỊA CHẤN",
 		"desc": "Chặn 2 quái trên lối đi, phản 14 ST Gương & kéo quái theo khi trượt! Tuyệt kỹ: Kéo Gương, Choáng 1.2s & Hồi Máu.",
-		"conduit": "+25% Xuyên Giáp cho đồng đội [CAO] cạnh; phản 14 ST Gương.",
+		"conduit": "+25% Xuyên Giáp cho đồng đội Hàng Cao cạnh; phản 14 ST Gương.",
 	},
 	"L06": {
 		"title": "Nhật Thực Hắc Diện",
-		"build": "[CAO] Hệ Vạn Năng ghép mọi Quá Tải! x1.35 Liên Kết.",
-		"shift": "Trượt Hàng HOẶC Xoay 2x2 (0 Nhiệt).",
+		"build": "Hàng Cao: Hệ Vạn Năng ghép mọi Quá Tải! x1.35 Liên Kết.",
+		"shift": "Trượt Hàng HOẶC Xoay 2×2 (0 Nhiệt).",
 		"ult": "KỲ DỊ NHẬT THỰC",
 		"desc": "Lưỡi hái hư không xuyên thấu. Hệ Vạn Năng cho mọi Quá Tải Tam Hệ. Tuyệt kỹ: Hố Đen kéo lùi quái 1.2 ô & gây Sát Thương Chuẩn.",
 		"conduit": "Hệ Vạn Năng Tam Hệ, khuếch đại x1.35 Liên Kết & +1.0s thời gian Quá Tải.",
 	},
-	"C05": { "name": "Tia Lửa Đứt Gãy", "build": "Nổ toàn hàng 30 ST. Rút 1 thẻ nếu đang [Quá Tải].", "shift": "Trượt Hàng (Không tăng [Nhiệt])." },
-	"C06": { "name": "Sóng Địa Chấn", "build": "Nhận +1 Lượt Trượt và +1 Năng Lượng.", "shift": "Xoay 2x2 90° (Không tăng [Nhiệt])." },
-	"C07": { "name": "Xung Kích Liên Kết", "build": "Kéo dài [Quá Tải] +2.5s & giật 24 ST quanh cụm.", "shift": "Trượt Hàng (Gây [Sốc Điện] 3s)." },
-	"C08": { "name": "Bản Vẽ Chiến Thuật", "build": "Rút 2 thẻ bài và nhận +1 Năng Lượng.", "shift": "Xoay 2x2 90° (Làm Chậm quái gần)." },
-	"C09": { "name": "Trải Dầu Nóng", "build": "Phủ [Dầu] lên ô Đường (-20% Tốc, +35% ST Hỏa).", "shift": "Trượt Hàng (+12 ST toàn hàng)." },
-	"C10": { "name": "Khắc Ấn Gia Tốc", "build": "Khắc [Gia Tốc] lên ô Bệ Đá (+28% Tốc Đánh).", "shift": "Xoay 2x2 90° (Không tăng [Nhiệt])." },
+	"C05": { "name": "Tia Lửa Đứt Gãy", "build": "Nổ toàn hàng 30 ST. Rút 1 thẻ nếu đang Quá Tải.", "shift": "Trượt Hàng (Không tăng Nhiệt)." },
+	"C06": { "name": "Sóng Địa Chấn", "build": "Nhận +1 Lượt Trượt và +1 Năng Lượng.", "shift": "Xoay 2×2 90° (Không tăng Nhiệt)." },
+	"C07": { "name": "Xung Kích Liên Kết", "build": "Kéo dài Quá Tải +2.5s & giật 24 ST quanh cụm.", "shift": "Trượt Hàng (Gây Sốc Điện 3s)." },
+	"C08": { "name": "Bản Vẽ Chiến Thuật", "build": "Rút 2 thẻ bài và nhận +1 Năng Lượng.", "shift": "Xoay 2×2 90° (Làm Chậm quái gần)." },
+	"C09": { "name": "Trải Dầu Nóng", "build": "Phủ Dầu lên ô Đường (-20% Tốc, +35% ST Hỏa).", "shift": "Trượt Hàng (+12 ST toàn hàng)." },
+	"C10": { "name": "Khắc Ấn Gia Tốc", "build": "Khắc Gia Tốc lên ô Bệ Đá (+28% Tốc Đánh).", "shift": "Xoay 2×2 90° (Không tăng Nhiệt)." },
 }
 
 
@@ -695,6 +710,14 @@ func card_shift_desc(cdef: Dictionary) -> String:
 	if lang == "VI" and LEGEND_VI.has(cid) and (LEGEND_VI[cid] as Dictionary).has("shift"):
 		return String(LEGEND_VI[cid]["shift"])
 	return String(cdef.get("shift_desc", ""))
+
+
+func card_micro_effect(cdef: Dictionary) -> String:
+	var cid := String(cdef.get("id", ""))
+	var key := cid + "_micro"
+	if STRINGS.has(key):
+		return t(key)
+	return card_build_desc(cdef)
 
 
 func legend_ult_name(lid: String, fallback: String) -> String:

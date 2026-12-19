@@ -5,14 +5,14 @@
       "name": "Tectonic Grease",
       "color": "#2EE6D6",
       "short": "+1 Shift",
-      "desc": "Start every wave with +1 Shift Charge (2 -> 3)."
+      "desc": "Start every wave with +1 Shift Charge (2 » 3)."
     },
     {
       "id": "R02",
       "name": "Amber Capacitor",
       "color": "#FF9E2C",
       "short": "+24 Pulse",
-      "desc": "Every [Overclock] trigger deals +24 Faultline Pulse DMG to nearby foes & grants +6 Gold."
+      "desc": "Every Overclock trigger deals +24 Faultline Pulse DMG to nearby foes & grants +6 Gold."
     },
     {
       "id": "R03",
@@ -26,14 +26,14 @@
       "name": "Vanguard Bastion Crest",
       "color": "#3CE8B5",
       "short": "+1 Block/Heal",
-      "desc": "All [PATH] Vanguards gain +1 Block capacity & heal 25% Max HP whenever their slab slides."
+      "desc": "All Vanguard Legends gain +1 Block capacity & heal 25% Max HP whenever their slab slides."
     },
     {
       "id": "R05",
       "name": "Prism Catalyst",
       "color": "#C084FC",
       "short": "OC +1E/Draw",
-      "desc": "First Faultline [Overclock] each wave grants +1 Energy & draws 1 card."
+      "desc": "First Faultline Overclock each wave grants +1 Energy & draws 1 card."
     },
     {
       "id": "R06",

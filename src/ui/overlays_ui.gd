@@ -36,20 +36,20 @@ signal booster_revealed(pack_index: int, finish_tier: int, global_center: Vector
 enum ScreenId { NONE = 0, TITLE = 1, PAUSE = 2, HOW_TO_PLAY = 3, DRAFT = 4, RELIC = 5, END = 6, BINDER = 7, INSPECTOR = 8 }
 
 const KEYWORD_GLOSSARY_EN: Dictionary = {
-	"Overclock": "[color=#FF9E2C][b]OVERCLOCK[/b][/color]: Shift into 3 distinct Elements (Line or L; AETHER = Wildcard) -> [b]x3.0-6.0 DMG[/b] + Legend Cut-In Ultimate!",
-	"Conduit": "[color=#2EE6D6][b]CONDUIT[/b][/color]: Adjacent different-element Legends link for [b]+15% DMG[/b] + Element bonus (AETHER amplifies x1.35!).",
-	"PATH": "[color=#3CE8B5][b][PATH] VANGUARD[/b][/color]: Stands directly on PATH_SLAB (0 BFS block!), pins 1-3 foes & drags them along when slab slides!",
+	"Overclock": "[color=#FF9E2C][b]OVERCLOCK[/b][/color]: Shift into 3 distinct Elements (Line or L; AETHER = Wildcard) » [b]×3.0–6.0 DMG[/b] + Legend Cut-In Ultimate!",
+	"Conduit": "[color=#2EE6D6][b]CONDUIT[/b][/color]: Adjacent different-element Legends link for [b]+15% DMG[/b] + Element bonus (AETHER amplifies ×1.35!).",
+	"PATH": "[color=#3CE8B5][b]VANGUARD[/b][/color]: Stands right on the enemy lane without blocking their route, pinning 1–3 foes and dragging them when the slab slides.",
 	"Corrode": "[color=#7AE582][b]CORRODE[/b][/color]: Shreds enemy Armor down to [b]-35 negative Armor[/b] (+52.5% amplified damage!).",
 	"Burn": "[color=#FF5A1F][b]BURN[/b][/color]: Deals 1.5 DMG per stack every 0.5s.",
 	"Slow": "[color=#6EC1FF][b]SLOW[/b][/color]: -30% enemy speed. VOLT deals +20% bonus DMG vs Slowed foes.",
 	"Shock": "[color=#00F0FF][b]SHOCK[/b][/color]: +20% DMG taken from Chain Lightning and Overclock.",
-	"Heated": "[color=#FF7043][b]HEATED AXIS[/b][/color]: Sliding the same row twice costs +1E (2x = Locked). Cools each wave.",
+	"Heated": "[color=#FF7043][b]HEATED AXIS[/b][/color]: Sliding the same row twice costs +1E (2× = Locked). Cools each wave.",
 }
 
 const KEYWORD_GLOSSARY_VI: Dictionary = {
-	"Overclock": "[color=#FF9E2C][b]QUÁ TẢI (OVERCLOCK)[/b][/color]: Trượt ghép 3 Hệ khác nhau (Hàng hoặc chữ L; AETHER vạn năng) -> [b]x3.0-6.0 ST[/b] + Tung Tuyệt Kỹ Cut-In!",
-	"Conduit": "[color=#2EE6D6][b]LIÊN KẾT (CONDUIT)[/b][/color]: Huyền Thoại khác Hệ đứng cạnh nhau nhận [b]+15% ST[/b] + hiệu ứng Hệ (AETHER khuếch đại x1.35!).",
-	"PATH": "[color=#3CE8B5][b]TIÊN PHONG [ĐƯỜNG][/b][/color]: Đứng ngay trên Lối Đi (KHÔNG chặn BFS!), ghìm 1-3 quái & kéo theo khi trượt bàn đá!",
+	"Overclock": "[color=#FF9E2C][b]QUÁ TẢI (OVERCLOCK)[/b][/color]: Trượt ghép 3 Hệ khác nhau (Hàng hoặc chữ L; AETHER vạn năng) » [b]×3.0–6.0 ST[/b] + Tung Tuyệt Kỹ Cut-In!",
+	"Conduit": "[color=#2EE6D6][b]LIÊN KẾT (CONDUIT)[/b][/color]: Huyền Thoại khác Hệ đứng cạnh nhau nhận [b]+15% ST[/b] + hiệu ứng Hệ (AETHER khuếch đại ×1.35!).",
+	"PATH": "[color=#3CE8B5][b]TIÊN PHONG[/b][/color]: Đứng ngay trên lối đi mà không bít đường quái, ghim 1–3 quái và kéo trượt theo bàn đá.",
 	"Corrode": "[color=#7AE582][b]ĂN MÒN (CORRODE)[/b][/color]: Bào giáp địch xuống âm tối đa [b]-35 Giáp[/b] (khuếch đại tới +52.5% sát thương!).",
 	"Burn": "[color=#FF5A1F][b]THIÊU ĐỐT (BURN)[/b][/color]: Gây 1.5 ST mỗi cộng dồn sau mỗi 0.5 giây.",
 	"Slow": "[color=#6EC1FF][b]LÀM CHẬM (SLOW)[/b][/color]: Giảm 30% tốc chạy địch. Hệ Lôi gây thêm +20% ST lên địch bị Làm Chậm.",
@@ -64,6 +64,42 @@ var _backdrop: ColorRect
 var _root_container: Control
 var _reveal_fx: _OverlayRevealFX
 var _last_binder_ref: BinderStore = null
+
+
+class _MilestonePip extends Control:
+	var unlocked: bool = false
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(12, 12)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := 4.8
+		var pts := PackedVector2Array([
+			c + Vector2(0.0, -r),
+			c + Vector2(r, 0.0),
+			c + Vector2(0.0, r),
+			c + Vector2(-r, 0.0),
+		])
+		if unlocked:
+			draw_colored_polygon(pts, Color("#FFE28A"))
+			var inner := PackedVector2Array([
+				c + Vector2(0.0, -r * 0.45),
+				c + Vector2(r * 0.45, 0.0),
+				c + Vector2(0.0, r * 0.45),
+				c + Vector2(-r * 0.45, 0.0),
+			])
+			draw_colored_polygon(inner, Color("#FFF7D6"))
+			var ring := PackedVector2Array(pts)
+			ring.append(pts[0])
+			draw_polyline(ring, Color("#D8A646"), 1.0, true)
+		else:
+			draw_colored_polygon(pts, Color(0.11, 0.14, 0.20, 0.90))
+			var ring := PackedVector2Array(pts)
+			ring.append(pts[0])
+			draw_polyline(ring, Color("#475569"), 1.1, true)
 
 
 class _OverlayRevealFX extends Control:
@@ -690,6 +726,7 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 
 	var revealed_flags: Array[bool] = []
 	var reveal_only_callables: Array[Callable] = []
+	var rev_all_ref: Array[Button] = [null]
 	var first_focus: Button = null
 
 	for i in range(booster_pack.size()):
@@ -702,7 +739,8 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 		var is_h := bool(entry.get("is_heirloom", false))
 
 		var slot_panel := PanelContainer.new()
-		slot_panel.custom_minimum_size = Vector2(248, 366)
+		slot_panel.name = "BoosterSlot_%d" % i
+		slot_panel.custom_minimum_size = Vector2(248, 378)
 		var bcol := Color("#FFE28A") if is_h else (ShiftwardTheme.COL_GOLD_BRIGHT if fin >= 3 else ShiftwardTheme.COL_BRASS_DIM)
 		var sbg := Color("#1F180D") if is_h else (Color("#161926") if fin >= 3 else Color("#121722"))
 		slot_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(sbg, bcol, 8, 12, true))
@@ -729,10 +767,11 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 		cvb.add_child(cw_center)
 
 		var meta_lbl := Label.new()
-		meta_lbl.custom_minimum_size = Vector2(0, 32)
+		meta_lbl.name = "BoosterMetaLabel_%d" % i
+		meta_lbl.custom_minimum_size = Vector2(216, 44)
 		meta_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		meta_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		meta_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+		meta_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		meta_lbl.add_theme_color_override("font_color", Color("#94A3B8"))
 		meta_lbl.add_theme_font_size_override("font_size", 11)
 		meta_lbl.text = Loc.t("pack_sealed_tap")
@@ -775,6 +814,14 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 				return
 			revealed_flags[cap_i] = true
 			flipping[0] = true
+			var all_open := true
+			for rf_v in revealed_flags:
+				if not rf_v:
+					all_open = false
+					break
+			if all_open and rev_all_ref[0] != null:
+				rev_all_ref[0].visible = false
+				rev_all_ref[0].disabled = true
 			cw.pivot_offset = cw.size * 0.5
 			if setting_reduce_motion:
 				apply_revealed_ui.call()
@@ -816,6 +863,7 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 
 	var rev_all := _make_cta(Loc.t("btn_reveal_all"), Color("#151A26"), ShiftwardTheme.COL_BRASS, ShiftwardTheme.COL_GOLD_BRIGHT, Vector2(220, 36))
 	rev_all.name = "RevealAllButton"
+	rev_all_ref[0] = rev_all
 	rev_all.pressed.connect(func():
 		for idx in range(reveal_only_callables.size()):
 			if not revealed_flags[idx]:
@@ -963,9 +1011,15 @@ func show_binder(binder: BinderStore, legend_defs: Dictionary, card_defs: Dictio
 			m_card.add_child(mvb)
 
 			var m_top := HBoxContainer.new()
-			m_top.add_theme_constant_override("separation", 8)
+			m_top.add_theme_constant_override("separation", 7)
+			m_top.alignment = BoxContainer.ALIGNMENT_CENTER
+			var m_pip := _MilestonePip.new()
+			m_pip.name = "MilestonePip_" + mid
+			m_pip.unlocked = is_done
+			m_top.add_child(m_pip)
 			var m_name := Label.new()
-			m_name.text = ("* " if is_done else "- ") + Loc.t(mid + "_name")
+			m_name.name = "MilestoneName_" + mid
+			m_name.text = Loc.t(mid + "_name")
 			m_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			m_name.add_theme_color_override("font_color", Color("#FFE28A") if is_done else Color("#94A3B8"))
 			m_name.add_theme_font_size_override("font_size", 13)
@@ -1220,7 +1274,7 @@ func show_collector_inspector(legend_id: String, binder: BinderStore, legend_def
 	]) if not heirloom.is_empty() else ""
 
 	rtl.text = (
-		"[color=#FF9E2C][b]%s  •  [%s]  •  %s  •  %s[/b][/color]\n"
+		"[color=#FF9E2C][b]%s  •  %s  •  %s  •  %s[/b][/color]\n"
 		+ "%s\n"
 		+ "• [color=#FFD599][b]%s[/b][/color] %s\n"
 		+ "• [color=#2EE6D6][b]%s[/b][/color] %s\n"

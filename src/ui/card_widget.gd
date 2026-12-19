@@ -81,6 +81,7 @@ var _sb_shadow: StyleBoxFlat
 var _sb_border: StyleBoxFlat
 var _sb_dim: StyleBoxFlat
 var _sb_back: StyleBoxFlat
+var _sb_plaque: StyleBoxFlat
 var _last_hud_sig: String = ""
 var _last_shader_static_sig: String = ""
 
@@ -468,10 +469,10 @@ func _process(delta: float) -> void:
 	if _hud_overlay != null:
 		var loc_sig := _get_autoload("Loc")
 		var loc_lang := String(loc_sig.lang) if loc_sig != null else ""
-		var hud_sig := "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%s|%.2f|%.0f|%d" % [
+		var hud_sig := "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%s|%.2f|%.0f|%d" % [
 			card_id, int(show_card_back), int(is_hovered), int(is_selected),
 			int(playable_build), int(playable_shift), awaken_lv,
-			finish_tier, int(showcase_mode),
+			finish_tier, int(showcase_mode), debug_mode,
 			int(card_inst.get("bonus_atk", 0)), int(card_inst.get("bonus_def", 0)),
 			int(tutorial_pulse), seal_id, battle_mark, loc_lang, shift_morph, size.x, int(reduce_flashing)
 		]
@@ -548,6 +549,27 @@ func _draw_rounded_border(c: CanvasItem, rect: Rect2, col: Color, width: float, 
 	c.draw_style_box(_sb_border, rect)
 
 
+func _draw_star4(c: CanvasItem, ctr: Vector2, r_out: float, r_in: float, col: Color) -> void:
+	var pts := PackedVector2Array([
+		ctr + Vector2(0.0, -r_out),
+		ctr + Vector2(r_in, -r_in),
+		ctr + Vector2(r_out, 0.0),
+		ctr + Vector2(r_in, r_in),
+		ctr + Vector2(0.0, r_out),
+		ctr + Vector2(-r_in, r_in),
+		ctr + Vector2(-r_out, 0.0),
+		ctr + Vector2(-r_in, -r_in),
+	])
+	c.draw_colored_polygon(pts, col)
+
+
+func _fit_font_size(font: Font, text: String, max_w: float, base_sz: int, min_sz: int = 6) -> int:
+	var fs := maxi(min_sz, base_sz)
+	while fs > min_sz and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > max_w:
+		fs -= 1
+	return fs
+
+
 func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 	if card_def.is_empty():
 		return
@@ -609,65 +631,143 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 			c.draw_string(_font_bold, gem_c + Vector2(-csz.x * 0.5, csz.y * 0.34), str(eff_cost), HORIZONTAL_ALIGNMENT_LEFT, -1, f_c, Color("#F8FFF8"))
 
 		var loc_c := _get_autoload("Loc")
-		# 3. Dynamic In-Run Tectonic Seal Jewel Chip (tucked cleanly at lower-right corner of art window above stat pill — zero crown clipping!)
+		var loc_lang := String(loc_c.lang) if loc_c != null else "EN"
+		var is_legend_card := card_id.begins_with("L")
+
+		# 3. Obsidian-Gold Hand-Readability Micro-Plaque (strictly inside lower stat box y=0.728..0.892)
+		# - Shown on ALL Spell/Rune cards (C05..C10) in BOTH VI & EN for instant hand-scale legibility.
+		# - Shown on Legend cards (L01..L06) in VI mode so roles/stats read naturally in Vietnamese.
+		# - Keeps EN Legend collector presentation 100% pure & sculpted; never touches art/portraits/mana gem!
+		var show_micro_plaque := (not is_legend_card or loc_lang == "VI") and debug_mode != 2
+		if show_micro_plaque:
+			var px := s.x * 0.104
+			var py := s.y * 0.730
+			var pw := s.x * 0.792
+			var ph := s.y * 0.160
+			var p_rect := Rect2(Vector2(px, py), Vector2(pw, ph))
+			var cr_p := int(round(maxf(2.0, 3.0 * sc)))
+			if _sb_plaque == null:
+				_sb_plaque = StyleBoxFlat.new()
+				_sb_plaque.bg_color = Color(0.05, 0.07, 0.11, 0.94)
+				_sb_plaque.border_color = Color("#9E7834")
+				_sb_plaque.set_border_width_all(1)
+			_sb_plaque.corner_radius_top_left = cr_p
+			_sb_plaque.corner_radius_top_right = cr_p
+			_sb_plaque.corner_radius_bottom_left = cr_p
+			_sb_plaque.corner_radius_bottom_right = cr_p
+			c.draw_style_box(_sb_plaque, p_rect)
+			# Subtle antique-gold internal horizontal divider
+			var div_y := py + ph * 0.51
+			c.draw_line(Vector2(px + 5.0 * sc, div_y), Vector2(px + pw - 5.0 * sc, div_y), Color(0.62, 0.47, 0.20, 0.38), 1.0)
+
+			var line1 := ""
+			var line2 := ""
+			if is_legend_card:
+				var el_tag := String(legend_def.get("tag", card_def.get("tag", "")))
+				var slot_raw := String(legend_def.get("deploy_slot", card_def.get("deploy_slot", "HIGH")))
+				var el_disp := String(loc_c.element_name(el_tag)) if loc_c != null else el_tag
+				var role_disp := String(loc_c.t("role_vanguard" if slot_raw == "PATH" else "role_high")) if loc_c != null else slot_raw
+				line1 = "%s · %s" % [el_disp, role_disp]
+				var atk_v := int(legend_def.get("atk", 0))
+				var def_v := int(legend_def.get("def", 0))
+				var blk_v := int(legend_def.get("block", 0))
+				if blk_v > 0:
+					line2 = String(loc_c.tf("card_stat_block_fmt", [atk_v, def_v, blk_v])) if loc_c != null else ("ATK %d · DEF %d · BLK %d" % [atk_v, def_v, blk_v])
+				else:
+					line2 = String(loc_c.tf("card_stat_fmt", [atk_v, def_v])) if loc_c != null else ("ATK %d · DEF %d" % [atk_v, def_v])
+			else:
+				line1 = (String(loc_c.card_name(card_def)) if loc_c != null else String(card_def.get("name", card_id))).to_upper()
+				line2 = String(loc_c.card_micro_effect(card_def)) if loc_c != null else String(card_def.get("build_desc", ""))
+
+			var avail_w := pw - 8.0 * sc
+			var f1 := _fit_font_size(_font_bold, line1, avail_w, int(round(8.2 * sc)), 6)
+			var f2 := _fit_font_size(_font_bold, line2, avail_w, int(round(7.4 * sc)), 6)
+			var s1 := _font_bold.get_string_size(line1, HORIZONTAL_ALIGNMENT_LEFT, -1, f1)
+			var s2 := _font_bold.get_string_size(line2, HORIZONTAL_ALIGNMENT_LEFT, -1, f2)
+			var l1_pos := Vector2(px + (pw - s1.x) * 0.5, py + ph * 0.35 + f1 * 0.14)
+			var l2_pos := Vector2(px + (pw - s2.x) * 0.5, py + ph * 0.80 + f2 * 0.14)
+			c.draw_string(_font_bold, l1_pos, line1, HORIZONTAL_ALIGNMENT_LEFT, -1, f1, Color("#F5D98E"))
+			c.draw_string(_font_bold, l2_pos, line2, HORIZONTAL_ALIGNMENT_LEFT, -1, f2, Color("#F2F5FA"))
+
+		# 4. Dynamic In-Run Tectonic Seal Lapel Strip (tucked cleanly under top-right rarity header y=0.156, zero face overlap!)
+		var lapel_y := s.y * 0.157
+		var right_edge := s.x - 10.5 * sc
+		var seal_h := 11.8 * sc
 		if seal_id != "":
 			var scol := _seal_color(seal_id)
 			var seal_txt := String(loc_c.seal_short(seal_id)) if loc_c != null else seal_id
-			var f_s := maxi(7, int(round((6.6 if seal_txt.length() >= 8 else 7.4) * sc)))
+			var max_seal_w := s.x * 0.365
+			var pad_x := 3.6 * sc
+			var f_s := _fit_font_size(_font_bold, seal_txt, max_seal_w - pad_x * 2.0, int(round(7.0 * sc)), 5)
 			var ssz := _font_bold.get_string_size(seal_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_s)
-			var pad_x := 4.2 * sc
-			var chip_h := 12.0 * sc
-			var chip_w := minf(s.x - 24.0 * sc, ssz.x + pad_x * 2.0)
-			var sp := Vector2(s.x - chip_w - 13.0 * sc, s.y * 0.575)
-			c.draw_rect(Rect2(sp, Vector2(chip_w, chip_h)), Color(0.04, 0.06, 0.11, 0.92))
-			c.draw_rect(Rect2(sp, Vector2(chip_w, chip_h)), scol, false, maxf(1.0, 1.1 * sc))
-			c.draw_string(_font_bold, sp + Vector2(pad_x, chip_h * 0.76), seal_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_s, scol)
+			var chip_w := minf(max_seal_w, ssz.x + pad_x * 2.0)
+			var sp := Vector2(right_edge - chip_w, lapel_y)
+			c.draw_rect(Rect2(sp, Vector2(chip_w, seal_h)), Color(0.05, 0.07, 0.11, 0.94))
+			c.draw_rect(Rect2(sp, Vector2(chip_w, seal_h)), Color(scol.r, scol.g, scol.b, 0.90), false, maxf(1.0, 1.0 * sc))
+			c.draw_string(_font_bold, sp + Vector2((chip_w - ssz.x) * 0.5, seal_h * 0.77), seal_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_s, scol)
 
-		# 4. Awaken Level Chip (ONLY when merged to Lv2 or Lv3 SSR; stacks cleanly above Seal chip!)
+		# 5. Awaken Level Chip (ONLY when merged to Lv2 or Lv3 SSR; stacks cleanly under Seal lapel!)
 		if awaken_lv >= 2:
-			var lv_txt := "* Lv%d" % awaken_lv
+			var lv_txt := "Lv%d" % awaken_lv
 			var lv_col := COL_GOLD_24K if awaken_lv >= 3 else Color("#E0AAFF")
-			var f_lv := maxi(8, int(round(8.0 * sc)))
+			var f_lv := maxi(6, int(round(7.4 * sc)))
 			var lv_sz := _font_bold.get_string_size(lv_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_lv)
-			var lv_w := lv_sz.x + 10.0 * sc
-			var lv_y := s.y * 0.575 - (14.5 * sc if seal_id != "" else 0.0)
-			var lp := Vector2(s.x - lv_w - 13.0 * sc, lv_y)
-			c.draw_rect(Rect2(lp, Vector2(lv_w, 13.0 * sc)), Color(0.06, 0.04, 0.12, 0.92))
-			c.draw_rect(Rect2(lp, Vector2(lv_w, 13.0 * sc)), lv_col, false, 1.0)
-			c.draw_string(_font_bold, lp + Vector2(5.0 * sc, 10.0 * sc), lv_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_lv, lv_col)
+			var star_r := 3.0 * sc
+			var lv_h := 11.8 * sc
+			var lv_w := lv_sz.x + star_r * 2.0 + 9.0 * sc
+			var lv_y := lapel_y + (seal_h + 2.2 * sc if seal_id != "" else 0.0)
+			var lp := Vector2(right_edge - lv_w, lv_y)
+			c.draw_rect(Rect2(lp, Vector2(lv_w, lv_h)), Color(0.06, 0.04, 0.12, 0.94))
+			c.draw_rect(Rect2(lp, Vector2(lv_w, lv_h)), lv_col, false, 1.0)
+			_draw_star4(c, lp + Vector2(3.5 * sc + star_r * 0.7, lv_h * 0.5), star_r, star_r * 0.38, lv_col)
+			c.draw_string(_font_bold, lp + Vector2(star_r * 2.0 + 5.0 * sc, lv_h * 0.77), lv_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_lv, lv_col)
 
-		# 5. Engraved 24K Heirloom Trophy Ribbon OR Stat Buff Pill (sits cleanly at bottom of art window!)
+		# 6. Engraved 24K Heirloom Trophy Ribbon OR Stat Buff Pill (docked along bottom frame sill y=0.900..0.967!)
 		var bonus_a := int(card_inst.get("bonus_atk", 0))
 		var bonus_d := int(card_inst.get("bonus_def", 0))
+		var sill_y := s.y * 0.900
+		var sill_h := 12.6 * sc
+		var sill_max_w := s.x * 0.84
 		if battle_mark != "":
-			var bm_disp := String(loc_c.format_battle_mark(battle_mark)) if loc_c != null else battle_mark
-			var f_bm := maxi(7, int(round(7.4 * sc)))
-			var bmsz := _font_bold.get_string_size("* " + bm_disp, HORIZONTAL_ALIGNMENT_CENTER, -1, f_bm)
-			var bw_box := minf(s.x - 20.0 * sc, bmsz.x + 12.0 * sc)
-			var bp := Vector2((s.x - bw_box) * 0.5, s.y * 0.656)
-			c.draw_rect(Rect2(bp, Vector2(bw_box, 13.5 * sc)), Color(0.10, 0.08, 0.02, 0.92))
-			c.draw_rect(Rect2(bp, Vector2(bw_box, 13.5 * sc)), COL_GOLD_24K, false, 1.0)
-			c.draw_string(_font_bold, Vector2((s.x - bmsz.x) * 0.5, bp.y + 10.2 * sc), "* " + bm_disp, HORIZONTAL_ALIGNMENT_LEFT, -1, f_bm, COL_GOLD_24K)
+			var raw_bm := battle_mark.trim_prefix("* ")
+			var bm_disp := String(loc_c.format_battle_mark(raw_bm)) if loc_c != null else raw_bm
+			var star_r := 3.1 * sc
+			var f_bm := _fit_font_size(_font_bold, bm_disp, sill_max_w - star_r * 2.0 - 12.0 * sc, int(round(7.2 * sc)), 5)
+			var bmsz := _font_bold.get_string_size(bm_disp, HORIZONTAL_ALIGNMENT_LEFT, -1, f_bm)
+			var bw_box := minf(sill_max_w, bmsz.x + star_r * 2.0 + 13.0 * sc)
+			var bp := Vector2((s.x - bw_box) * 0.5, sill_y)
+			c.draw_rect(Rect2(bp, Vector2(bw_box, sill_h)), Color(0.09, 0.07, 0.02, 0.96))
+			c.draw_rect(Rect2(bp, Vector2(bw_box, sill_h)), COL_GOLD_24K, false, 1.0)
+			_draw_star4(c, bp + Vector2(5.2 * sc + star_r * 0.5, sill_h * 0.5), star_r, star_r * 0.36, COL_GOLD_24K)
+			c.draw_string(_font_bold, bp + Vector2(star_r * 2.0 + 8.0 * sc, sill_h * 0.76), bm_disp, HORIZONTAL_ALIGNMENT_LEFT, -1, f_bm, COL_GOLD_24K)
 		elif bonus_a > 0 or bonus_d > 0:
 			var b_txt := String(loc_c.tf("card_buff_pill_fmt", [bonus_a, bonus_d])) if loc_c != null else ("+%d ATK / +%d DEF" % [bonus_a, bonus_d])
-			var f_bu := maxi(7, int(round(6.8 * sc)))
-			var busz := _font_bold.get_string_size(b_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, f_bu)
-			var bp := Vector2((s.x - busz.x - 10.0 * sc) * 0.5, s.y * 0.658)
-			c.draw_rect(Rect2(bp, Vector2(busz.x + 10.0 * sc, 12.5 * sc)), Color(0.04, 0.08, 0.12, 0.88))
-			c.draw_rect(Rect2(bp, Vector2(busz.x + 10.0 * sc, 12.5 * sc)), COL_TEAL, false, 1.0)
-			c.draw_string(_font_bold, bp + Vector2(5.0 * sc, 9.6 * sc), b_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_bu, COL_TEAL)
+			var f_bu := _fit_font_size(_font_bold, b_txt, sill_max_w - 10.0 * sc, int(round(6.8 * sc)), 5)
+			var busz := _font_bold.get_string_size(b_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_bu)
+			var bw_buf := minf(sill_max_w, busz.x + 10.0 * sc)
+			var bp := Vector2((s.x - bw_buf) * 0.5, sill_y)
+			c.draw_rect(Rect2(bp, Vector2(bw_buf, sill_h)), Color(0.04, 0.08, 0.12, 0.95))
+			c.draw_rect(Rect2(bp, Vector2(bw_buf, sill_h)), Color("#9E7834").lerp(COL_TEAL, 0.55), false, 1.0)
+			c.draw_string(_font_bold, bp + Vector2((bw_buf - busz.x) * 0.5, sill_h * 0.76), b_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_bu, Color("#A7F3EC"))
 
-		# 6. Dual-Cast Shift Drag Mode Indicator (ONLY when dragging toward a Shift rail!)
+		# 7. Dual-Cast Shift Drag Mode Indicator (ONLY when dragging toward a Shift rail — vector double-arrows!)
 		if shift_morph > 0.25:
 			var loc_n := _get_autoload("Loc")
 			var sv := String(card_def.get("shift_vector", "ROW_SLIDE"))
 			var sv_lbl := (String(loc_n.t("vec_pivot")) if sv == "PIVOT_2X2" else (String(loc_n.t("vec_any")) if sv == "ANY" else String(loc_n.t("vec_row")))) if loc_n != null else sv
-			var sh_txt := "<> %s: %s" % [String(loc_n.t("mode_shift")) if loc_n != null else "SHIFT", sv_lbl]
-			var f_sh := maxi(9, int(round(9.5 * sc)))
-			var shsz := _font_bold.get_string_size(sh_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, f_sh)
+			var sh_txt := "%s: %s" % [String(loc_n.t("mode_shift")) if loc_n != null else "SHIFT", sv_lbl]
+			var f_sh := _fit_font_size(_font_bold, sh_txt, s.x - 36.0 * sc, int(round(9.2 * sc)), 7)
+			var shsz := _font_bold.get_string_size(sh_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_sh)
 			var bar_r := Rect2(Vector2(6.0 * sc, s.y * 0.45), Vector2(s.x - 12.0 * sc, 20.0 * sc))
-			c.draw_rect(bar_r, Color(0.04, 0.16, 0.19, 0.92 * shift_morph))
+			c.draw_rect(bar_r, Color(0.04, 0.16, 0.19, 0.94 * shift_morph))
 			c.draw_rect(bar_r, COL_TEAL, false, 1.5)
+			var cy_sh := bar_r.position.y + bar_r.size.y * 0.5
+			var ah := 3.6 * sc
+			var aw := 4.4 * sc
+			var lx := bar_r.position.x + 8.0 * sc
+			var rx := bar_r.end.x - 8.0 * sc
+			c.draw_colored_polygon(PackedVector2Array([Vector2(lx - aw * 0.5, cy_sh), Vector2(lx + aw * 0.5, cy_sh - ah), Vector2(lx + aw * 0.5, cy_sh + ah)]), COL_TEAL)
+			c.draw_colored_polygon(PackedVector2Array([Vector2(rx + aw * 0.5, cy_sh), Vector2(rx - aw * 0.5, cy_sh - ah), Vector2(rx - aw * 0.5, cy_sh + ah)]), COL_TEAL)
 			c.draw_string(_font_bold, Vector2((s.x - shsz.x) * 0.5, bar_r.position.y + 13.8 * sc), sh_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_sh, COL_TEAL)
 
 		# 7. Dim overlay ONLY when unplayable in hand (cached StyleBoxFlat)

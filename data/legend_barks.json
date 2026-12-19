@@ -1,0 +1,94 @@
+{
+  "barks": {
+    "L01": {
+      "name": "KAZURA",
+      "deploy": {
+        "EN": "Hold behind me. Nothing passes this slab.",
+        "VI": "Đứng sau ta. Không kẻ nào bước qua được phiến đá này."
+      },
+      "overclock": {
+        "EN": "Steel white-hot—watch the whole lane burn!",
+        "VI": "Kiếm đã nóng trắng—nhìn cả hàng đá cháy rực đi!"
+      },
+      "boss_slam": {
+        "EN": "Let it swing. My blade keeps the stone pinned.",
+        "VI": "Cứ để nó giáng xuống. Kiếm ta ghìm chặt rồi."
+      }
+    },
+    "L02": {
+      "name": "MORRIGAN",
+      "deploy": {
+        "EN": "Keep your spacing; my arcs choose no favorites.",
+        "VI": "Giữ đội hình; tia sét của ta không chừa ai đâu."
+      },
+      "overclock": {
+        "EN": "Three sigils aligned. Now, witness clean voltage.",
+        "VI": "Ba ấn đã thẳng hàng. Hãy xem dòng điện thanh sạch này."
+      },
+      "boss_slam": {
+        "EN": "Predictable brute. Count the pulse before it drops.",
+        "VI": "Hạng thô lỗ dễ đoán. Đếm nhịp trước khi nó nện xuống."
+      }
+    },
+    "L03": {
+      "name": "QINGLING",
+      "deploy": {
+        "EN": "Heavy plates? Lovely—more room for my shots to bite.",
+        "VI": "Giáp dày à? Tuyệt—đạn ngọc càng dễ gặm sâu."
+      },
+      "overclock": {
+        "EN": "Armor just turned to smoke. Who's next on the rail?",
+        "VI": "Giáp tan thành khói rồi. Còn ai đứng vào nòng nữa nào?"
+      },
+      "boss_slam": {
+        "EN": "Big iron target swinging low. Try not to blink.",
+        "VI": "Khối sắt to xác đang vung tay. Đừng chớp mắt đấy."
+      }
+    },
+    "L04": {
+      "name": "LINGXIA",
+      "deploy": {
+        "EN": "Quiet the breath. Frost listens better in silence.",
+        "VI": "Lặng hơi thở lại. Sương giá nghe rõ nhất trong tĩnh lặng."
+      },
+      "overclock": {
+        "EN": "One hush across the viaduct—and winter keeps them.",
+        "VI": "Một khoảnh lặng trên cầu đá—và mùa đông giữ chặt chúng."
+      },
+      "boss_slam": {
+        "EN": "Even an anchor slows when the river turns to glass.",
+        "VI": "Ngay cả mỏ neo cũng chậm lại khi dòng nước hóa kính."
+      }
+    },
+    "L05": {
+      "name": "ROSALYN",
+      "deploy": {
+        "EN": "Knock twice, dear. Every blow pays toll at my mirror.",
+        "VI": "Gõ cửa đi cưng. Mỗi đòn đánh đều trả giá ở gương ta."
+      },
+      "overclock": {
+        "EN": "Smile! You're hitting your own reflection twice as hard.",
+        "VI": "Cười lên nào! Ngươi đang tự đánh vào bóng mình đau gấp đôi đấy."
+      },
+      "boss_slam": {
+        "EN": "Oh, a tantrum? Let's see how he likes catching air.",
+        "VI": "Ồ, giận dỗi à? Để xem hắn thích vồ hụt gió ra sao."
+      }
+    },
+    "L06": {
+      "name": "VESPERA",
+      "deploy": {
+        "EN": "Place your pieces. Where I stand, shadow binds the rest.",
+        "VI": "Cứ dàn quân đi. Nơi ta đứng, bóng tối khắc gắn liền phần còn lại."
+      },
+      "overclock": {
+        "EN": "Gravity bends once. Their march ends right there.",
+        "VI": "Trọng lực chỉ uốn cong một lần. Đường tiến của chúng dừng tại đây."
+      },
+      "boss_slam": {
+        "EN": "Heavy iron bends too, when the dark pulls back.",
+        "VI": "Sắt nặng cũng phải cong mình khi bóng tối kéo ngược lại."
+      }
+    }
+  }
+}

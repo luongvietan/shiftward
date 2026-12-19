@@ -45,7 +45,7 @@
       "shift_bonus": { "type": "LINE_BURN_DMG", "value": 14, "burn": 3 },
       "overclock_ult": "CINDER_DETONATE",
       "conduit_desc": "+3 Burn stacks & +15% DMG to adjacent Legends; Heated rows scorch foes.",
-      "desc": "Blocks 2 foes on PATH slabs & drags them on Shift. Cleaves wyrmflame (+4 Burn). Ult: Detonates all Burn stacks in range."
+      "desc": "Blocks 2 foes on lane slabs & drags them on Shift. Cleaves wyrmflame (+4 Burn). Ult: Detonates all Burn stacks in range."
     },
     {
       "id": "L02",
@@ -76,7 +76,7 @@
       "shift_bonus": { "type": "LINE_SHOCK", "duration": 2.8 },
       "overclock_ult": "TRIAD_ARC_FENCE",
       "conduit_desc": "+1 Chain Lightning bounce & +15% DMG to adjacent Legends.",
-      "desc": "Abyssal chain lightning (+3 bounces, bonus vs [Slow]). Ult: Arcs electric fence between all Triad Legends + 2.5s Shock."
+      "desc": "Abyssal chain lightning (+3 bounces, bonus vs Slow). Ult: Arcs electric fence between all Triad Legends + 2.5s Shock."
     },
     {
       "id": "L03",
@@ -169,8 +169,8 @@
       "shift_vector": "PIVOT_2X2",
       "shift_bonus": { "type": "FREE_HEAT_HEAL_VANGUARD" },
       "overclock_ult": "SEISMIC_TAUNT",
-      "conduit_desc": "+25% Armor Pierce to adjacent [HIGH] Legends; reflects 14 Mirror Thorns DMG.",
-      "desc": "Blocks 2 foes on PATH slabs, reflects Mirror Thorns DMG & drags pinned foes on Shift. Ult: Mirror Pull + 1.2s Stun + Heal."
+      "conduit_desc": "+25% Armor Pierce to adjacent High Ground Legends; reflects 14 Mirror Thorns DMG.",
+      "desc": "Blocks 2 foes on lane slabs, reflects Mirror Thorns DMG & drags pinned foes on Shift. Ult: Mirror Pull + 1.2s Stun + Heal."
     },
     {
       "id": "L06",
