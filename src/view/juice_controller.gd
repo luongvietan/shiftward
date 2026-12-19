@@ -462,7 +462,8 @@ func _find_non_overlapping_popup_pos(
 	scale_val: float,
 	rise: float,
 	avoid_rects: Array[Rect2],
-	allow_near_dock: bool
+	allow_near_dock: bool,
+	ignore_index: int = -1
 ) -> Vector2:
 	var vp := _get_playfield_vp_size()
 	var est_r := _estimate_popup_rect(desired_pos, text, scale_val)
@@ -510,7 +511,10 @@ func _find_non_overlapping_popup_pos(
 			var ov_b := cand_top_rect.intersection(g_ex)
 			if ov_b.has_area():
 				penalty += ov_b.size.x * ov_b.size.y * 4.0 + 400.0
-		for existing in _popups:
+		for ei in range(_popups.size()):
+			if ei == ignore_index:
+				continue
+			var existing: Dictionary = _popups[ei]
 			if bool(existing.get("is_big", false)):
 				continue
 			var ep: Vector2 = existing["pos"]
@@ -543,9 +547,19 @@ func _find_non_overlapping_popup_pos(
 func nudge_popups_clear_of_rects(rects: Array[Rect2]) -> void:
 	if rects.is_empty() or _popups.is_empty():
 		return
+	var all_avoid: Array[Rect2] = []
+	for r in rects:
+		if r.has_area():
+			all_avoid.append(r)
+	for er in exclusion_rects:
+		if er.has_area():
+			all_avoid.append(er)
+	if all_avoid.is_empty():
+		return
 	var vp := _get_playfield_vp_size()
 	var moved := false
-	for p in _popups:
+	for i in range(_popups.size()):
+		var p: Dictionary = _popups[i]
 		if bool(p.get("is_big", false)):
 			continue
 		var allow_dock := bool(p.get("allow_near_dock", false))
@@ -553,16 +567,33 @@ func nudge_popups_clear_of_rects(rects: Array[Rect2]) -> void:
 		var prog := clampf(float(p["age"]) / maxf(0.01, float(p["life"])), 0.0, 1.0)
 		var rise_y := float(p["rise"]) * (1.0 - pow(1.0 - prog, 2.5))
 		var cur_p := base_p + Vector2(0.0, -rise_y)
-		var est := _estimate_popup_rect(cur_p, String(p["text"]), float(p["scale"]))
-		var max_y := (vp.y - 24.0) if allow_dock else maxf(PLAYFIELD_MIN_Y + est.size.y + 10.0, vp.y - PLAYFIELD_DOCK_RESERVE_H)
-		for ex_r in rects:
-			if not ex_r.has_area():
-				continue
+		var eff_scale := float(p["scale"])
+		if bool(p.get("is_dmg", false)) and float(p.get("punch_age", 9.0)) < DAMAGE_PUNCH_DURATION_SEC:
+			eff_scale *= DAMAGE_PUNCH_PEAK_SCALE
+		var p_text := String(p["text"])
+		var est := _estimate_popup_rect(cur_p, p_text, eff_scale)
+		var hit_any := false
+		var lowest_end_y := cur_p.y
+		for ex_r in all_avoid:
 			if est.intersects(ex_r.grow(4.0)):
-				var target_cur_y := clampf(ex_r.end.y + est.size.y + 10.0, PLAYFIELD_MIN_Y + est.size.y, max_y)
-				p["pos"] = Vector2(base_p.x, target_cur_y + rise_y)
-				moved = true
-				break
+				hit_any = true
+				lowest_end_y = maxf(lowest_end_y, ex_r.end.y)
+		if not hit_any:
+			continue
+		var max_y := (vp.y - 24.0) if allow_dock else maxf(PLAYFIELD_MIN_Y + est.size.y + 10.0, vp.y - PLAYFIELD_DOCK_RESERVE_H)
+		var target_cur_y := clampf(lowest_end_y + est.size.y + 10.0, PLAYFIELD_MIN_Y + est.size.y, max_y)
+		var rem_rise := maxf(0.0, float(p["rise"]) - rise_y)
+		var new_cur_p := _find_non_overlapping_popup_pos(
+			Vector2(cur_p.x, target_cur_y),
+			p_text,
+			eff_scale,
+			rem_rise,
+			all_avoid,
+			allow_dock,
+			i
+		)
+		p["pos"] = new_cur_p + Vector2(0.0, rise_y)
+		moved = true
 	if moved and is_inside_tree():
 		queue_redraw()
 
@@ -680,7 +711,7 @@ func spawn_damage_popup(
 			var c_rect := _estimate_popup_rect(c_cur_pos, String(existing["text"]), float(existing["scale"]))
 			for ex_r in c_avoid:
 				if ex_r.has_area() and c_rect.intersects(ex_r.grow(3.0)):
-					var new_p := _find_non_overlapping_popup_pos(c_cur_pos, String(existing["text"]), float(existing["scale"]), float(existing["rise"]), c_avoid, false)
+					var new_p := _find_non_overlapping_popup_pos(c_cur_pos, String(existing["text"]), float(existing["scale"]), float(existing["rise"]), c_avoid, false, i)
 					existing["pos"] = new_p + Vector2(0.0, c_rise)
 					break
 			return

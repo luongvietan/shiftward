@@ -81,7 +81,10 @@ var _sb_shadow: StyleBoxFlat
 var _sb_border: StyleBoxFlat
 var _sb_dim: StyleBoxFlat
 var _sb_back: StyleBoxFlat
-var _sb_plaque: StyleBoxFlat
+var _sb_top_plaque: StyleBoxFlat
+var _sb_micro_plaque: StyleBoxFlat
+var _sb_top_plaque_cr: int = -1
+var _sb_micro_plaque_cr: int = -1
 var _last_hud_sig: String = ""
 var _last_shader_static_sig: String = ""
 
@@ -653,17 +656,16 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 		var show_vi_spell_top := (not is_legend_card) and loc_lang == "VI" and s.x < 220.0 and debug_mode != 2
 		if show_vi_spell_top:
 			var np_rect := get_vi_spell_nameplate_rect(s)
-			if _sb_plaque == null:
-				_sb_plaque = StyleBoxFlat.new()
-				_sb_plaque.bg_color = Color(0.05, 0.07, 0.11, 0.96)
-				_sb_plaque.border_color = Color("#9E7834")
-				_sb_plaque.set_border_width_all(1)
+			if _sb_top_plaque == null:
+				_sb_top_plaque = StyleBoxFlat.new()
+				_sb_top_plaque.bg_color = Color(0.05, 0.07, 0.11, 0.96)
+				_sb_top_plaque.border_color = Color("#9E7834")
+				_sb_top_plaque.set_border_width_all(1)
 			var cr_np := int(round(maxf(1.0, 2.0 * sc)))
-			_sb_plaque.corner_radius_top_left = cr_np
-			_sb_plaque.corner_radius_top_right = cr_np
-			_sb_plaque.corner_radius_bottom_left = cr_np
-			_sb_plaque.corner_radius_bottom_right = cr_np
-			c.draw_style_box(_sb_plaque, np_rect)
+			if _sb_top_plaque_cr != cr_np:
+				_sb_top_plaque_cr = cr_np
+				_sb_top_plaque.set_corner_radius_all(cr_np)
+			c.draw_style_box(_sb_top_plaque, np_rect)
 			var np_title := (String(loc_c.card_name(card_def)) if loc_c != null else String(card_def.get("name", card_id))).to_upper()
 			var np_fs := _fit_font_size(_font_bold, np_title, np_rect.size.x - 5.0 * sc, int(round(7.6 * sc)), 5)
 			var np_sz := _font_bold.get_string_size(np_title, HORIZONTAL_ALIGNMENT_LEFT, -1, np_fs)
@@ -682,16 +684,15 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 			var ph := s.y * 0.160
 			var p_rect := Rect2(Vector2(px, py), Vector2(pw, ph))
 			var cr_p := int(round(maxf(2.0, 3.0 * sc)))
-			if _sb_plaque == null:
-				_sb_plaque = StyleBoxFlat.new()
-				_sb_plaque.bg_color = Color(0.05, 0.07, 0.11, 0.96)
-				_sb_plaque.border_color = Color("#9E7834")
-				_sb_plaque.set_border_width_all(1)
-			_sb_plaque.corner_radius_top_left = cr_p
-			_sb_plaque.corner_radius_top_right = cr_p
-			_sb_plaque.corner_radius_bottom_left = cr_p
-			_sb_plaque.corner_radius_bottom_right = cr_p
-			c.draw_style_box(_sb_plaque, p_rect)
+			if _sb_micro_plaque == null:
+				_sb_micro_plaque = StyleBoxFlat.new()
+				_sb_micro_plaque.bg_color = Color(0.05, 0.07, 0.11, 0.96)
+				_sb_micro_plaque.border_color = Color("#9E7834")
+				_sb_micro_plaque.set_border_width_all(1)
+			if _sb_micro_plaque_cr != cr_p:
+				_sb_micro_plaque_cr = cr_p
+				_sb_micro_plaque.set_corner_radius_all(cr_p)
+			c.draw_style_box(_sb_micro_plaque, p_rect)
 			# Subtle antique-gold internal horizontal divider
 			var div_y := py + ph * 0.51
 			c.draw_line(Vector2(px + 5.0 * sc, div_y), Vector2(px + pw - 5.0 * sc, div_y), Color(0.62, 0.47, 0.20, 0.38), 1.0)

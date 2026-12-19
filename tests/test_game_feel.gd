@@ -72,6 +72,7 @@ func _initialize() -> void:
 	await _test_section_7_picking_invariance_and_slab_timing(data, main_game_scene)
 	_test_section_8_settings_store()
 	await _test_section_9_pass2_coalesce_and_hit_flash(data)
+	await _test_section_10_pass5_prewarm_and_cutin_nudge(main_game_scene)
 
 	# Always restore global engine state and temp user:// artifacts before exit
 	Engine.time_scale = 1.0
@@ -805,3 +806,59 @@ func _test_section_9_pass2_coalesce_and_hit_flash(data: Dictionary) -> void:
 		_assert(bn._c_flash <= 0.58, "9E: VoxelStackNode defensively clamps hit_flash 1.0 -> %.2f (<= 0.58)" % bn._c_flash)
 
 	_safe_remove_and_free(dio)
+
+
+func _test_section_10_pass5_prewarm_and_cutin_nudge(main_game_scene: PackedScene) -> void:
+	print("-- Section 10: Pass 5 Startup Shader Pre-Warm & Cut-In Popup Stagger --")
+
+	# 10A: MainGame startup shader pre-warm renders 5 tiny 2x2 ColorRects for 2 frames then cleanly queue_frees them
+	var mg := main_game_scene.instantiate()
+	root.add_child(mg)
+	var pw_node := mg.get_node_or_null("ShaderPrewarmContainer") as Control
+	var pw_valid := pw_node != null and pw_node.get_child_count() == 5 and pw_node.mouse_filter == Control.MOUSE_FILTER_IGNORE
+	if pw_valid:
+		for ch in pw_node.get_children():
+			if not (ch is ColorRect):
+				pw_valid = false
+				break
+			var cr := ch as ColorRect
+			if cr.size != Vector2(2.0, 2.0) or cr.mouse_filter != Control.MOUSE_FILTER_IGNORE or cr.material == null:
+				pw_valid = false
+				break
+	_assert(pw_valid, "10A: MainGame creates ShaderPrewarmContainer with 5 tiny 2x2 MOUSE_FILTER_IGNORE ColorRects on _ready()")
+
+	await _wait_frames(4)
+	_assert(
+		bool(mg.call("is_shader_prewarm_done")) and mg.get_node_or_null("ShaderPrewarmContainer") == null,
+		"10A: ShaderPrewarmContainer cleanly queue_frees after 2 frames with zero leaks"
+	)
+	_safe_remove_and_free(mg)
+	await _wait_frames(1)
+
+	# 10B: nudge_popups_clear_of_rects checks ALL exclusion rects (ribbon + portrait) & staggers sibling popups
+	var juice := JuiceController.new()
+	juice.manual_clock = true
+	root.add_child(juice)
+	await _wait_frames(1)
+
+	# Spawn two combat damage popups at nearly identical X inside the Cut-In ribbon zone
+	juice.spawn_damage_popup(901, Vector2(640.0, 220.0), 215, Color("#FFE28A"), true, true)
+	juice.spawn_damage_popup(902, Vector2(656.0, 255.0), 63, Color("#FFE28A"), true, false)
+	_assert(juice._popups.size() == 2, "10B: Two distinct combat damage popups spawned inside Cut-In zone (count=%d)" % juice._popups.size())
+
+	var ribbon_rect := Rect2(0.0, 178.0, 1280.0, 126.0)
+	var portrait_rect := Rect2(520.0, 128.0, 240.0, 260.0)
+	var cutin_rects: Array[Rect2] = [ribbon_rect, portrait_rect]
+	juice.nudge_popups_clear_of_rects(cutin_rects)
+
+	if juice._popups.size() == 2:
+		var p0 := juice._popups[0]
+		var p1 := juice._popups[1]
+		var r0 := juice._estimate_popup_rect(Vector2(p0["pos"]), String(p0["text"]), float(p0["scale"]) * JuiceController.DAMAGE_PUNCH_PEAK_SCALE)
+		var r1 := juice._estimate_popup_rect(Vector2(p1["pos"]), String(p1["text"]), float(p1["scale"]) * JuiceController.DAMAGE_PUNCH_PEAK_SCALE)
+		var clear_ex := not r0.intersects(ribbon_rect) and not r0.intersects(portrait_rect) and not r1.intersects(ribbon_rect) and not r1.intersects(portrait_rect)
+		var clear_sib := not r0.intersects(r1)
+		_assert(clear_ex, "10B: Both nudged popups clear BOTH Cut-In ribbon & portrait rects (r0=%s r1=%s)" % [str(r0), str(r1)])
+		_assert(clear_sib, "10B: Nudged sibling popups stagger with ZERO rect overlap (r0=%s r1=%s)" % [str(r0), str(r1)])
+
+	_safe_remove_and_free(juice)

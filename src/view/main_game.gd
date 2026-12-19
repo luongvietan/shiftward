@@ -8,6 +8,13 @@ extends Control
 ## - Screen Stack (Live Diorama Title -> Gameplay -> Pause / How-To-Play / Draft / Relic / Victory)
 
 const VignetteShader = preload("res://src/shaders/tactical_vignette.gdshader")
+const PREWARM_SHADER_PATHS: Array[String] = [
+	"res://src/shaders/relight_holo_card.gdshader",
+	"res://src/shaders/card_frame_foil.gdshader",
+	"res://src/shaders/tactical_vignette.gdshader",
+	"res://src/shaders/highland_meadow.gdshader",
+	"res://src/shaders/voxel_slice_lit.gdshader",
+]
 
 const COL_AMBER := ShiftwardTheme.COL_AMBER
 const COL_TEAL := ShiftwardTheme.COL_TEAL
@@ -35,6 +42,9 @@ var _milestone_toast_pip: ColorRect
 var _milestone_toast_lbl: Label
 var _vignette_rect: ColorRect
 var _vignette_mat: ShaderMaterial
+var _shader_prewarm_root: Control = null
+var _shader_prewarm_frames_left: int = 0
+var _shader_prewarm_done: bool = false
 
 # Telemetry Toast Queue & Cut-In Defer State (CanvasLayer 12)
 const CUTIN_TOAST_DEFER_SEC: float = 0.15
@@ -522,6 +532,7 @@ func _ready() -> void:
 	settings = SettingsStore.new()
 	_detect_cli_capture_mode()
 	_build_scene_hierarchy()
+	_start_shader_prewarm()
 	if juice != null:
 		juice.shake_strength = SettingsStore.DEFAULT_SHAKE_STRENGTH
 	if Loc != null:
@@ -529,6 +540,71 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless" and _capture_mode == "":
 		_load_user_prefs()
 	_start_fresh_run(_run_seed, _capture_mode != "video")
+
+
+func _start_shader_prewarm() -> void:
+	if _shader_prewarm_root != null and is_instance_valid(_shader_prewarm_root):
+		_shader_prewarm_root.queue_free()
+	_shader_prewarm_root = null
+	_shader_prewarm_done = false
+
+	var container := Control.new()
+	container.name = "ShaderPrewarmContainer"
+	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	container.position = Vector2.ZERO
+	container.size = Vector2(float(PREWARM_SHADER_PATHS.size()) * 2.0, 2.0)
+
+	var dummy_img := Image.create(2, 2, false, Image.FORMAT_RGBA8)
+	dummy_img.fill(Color(0.5, 0.5, 1.0, 1.0))
+	var dummy_tex := ImageTexture.create_from_image(dummy_img)
+
+	for i in range(PREWARM_SHADER_PATHS.size()):
+		var sh_path := PREWARM_SHADER_PATHS[i]
+		var sh := load(sh_path) as Shader
+		if sh == null:
+			continue
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+		if sh_path.ends_with("relight_holo_card.gdshader"):
+			mat.set_shader_parameter("depth_tex", dummy_tex)
+			mat.set_shader_parameter("normal_tex", dummy_tex)
+			mat.set_shader_parameter("mask_tex", dummy_tex)
+			mat.set_shader_parameter("popout_zone_tex", dummy_tex)
+		elif sh_path.ends_with("voxel_slice_lit.gdshader"):
+			mat.set_shader_parameter("albedo_strip", dummy_tex)
+			mat.set_shader_parameter("normal_strip", dummy_tex)
+		var quad := ColorRect.new()
+		quad.name = "WarmQuad_%d" % i
+		quad.position = Vector2(float(i) * 2.0, 0.0)
+		quad.size = Vector2(2.0, 2.0)
+		quad.color = Color(1.0, 1.0, 1.0, 0.01)
+		quad.modulate = Color(1.0, 1.0, 1.0, 0.01)
+		quad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		quad.material = mat
+		container.add_child(quad)
+
+	add_child(container)
+	_shader_prewarm_root = container
+	_shader_prewarm_frames_left = 2
+
+
+func _tick_shader_prewarm() -> void:
+	if _shader_prewarm_root == null:
+		return
+	if not is_instance_valid(_shader_prewarm_root):
+		_shader_prewarm_root = null
+		_shader_prewarm_done = true
+		return
+	if _shader_prewarm_frames_left > 0:
+		_shader_prewarm_frames_left -= 1
+		return
+	_shader_prewarm_root.queue_free()
+	_shader_prewarm_root = null
+	_shader_prewarm_done = true
+
+
+func is_shader_prewarm_done() -> bool:
+	return _shader_prewarm_done and _shader_prewarm_root == null
 
 
 func _load_user_prefs() -> void:
@@ -2175,6 +2251,9 @@ func _sync_accessibility_to_children() -> void:
 
 
 func _exit_tree() -> void:
+	if _shader_prewarm_root != null and is_instance_valid(_shader_prewarm_root):
+		_shader_prewarm_root.queue_free()
+	_shader_prewarm_root = null
 	_flush_pending_user_prefs()
 	if _world_display != null:
 		_world_display.position = Vector2.ZERO
@@ -2292,6 +2371,7 @@ func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 
 
 func _process(delta: float) -> void:
+	_tick_shader_prewarm()
 	if _capture_mode != "":
 		_tick_capture_driver(delta)
 
