@@ -1,9 +1,12 @@
 {
+  "schema_version": 1,
   "project": "SHIFTWARD",
   "version": "0.4.0",
   "codename": "Legends of the Faultline",
-  "art_direction": "Hybrid Dual-Tier Aesthetic: (1) High-contrast Arknights E2 / Onmyoji ink-brush dark-fantasy collectible TCG Holo 3D POM + GGX relit character cards across 5 finish tiers (PBR, SAR Etch, Cosmos, SSR Prism, 24K Gold Heirloom); (2) Crisp 426x240 x3 nearest-neighbor Pure-2D Voxel Sprite-Stacked Highland Meadow Diorama with 6 articulated ply2d chibi Legends, 100K wildflower meadow, 5-layer mountain stream, stepped cloud shadows, Bayer firelight, and 2.15x X-Ray Slice Mode.",
-  "steam_content_survey_note": "Pre-Generated AI Content disclosure (Steam Store transparency): The 6 Legend 2:3 character portrait references, their 2x2 G-Buffer estimation passes, and their 2x2 chibi orthographic turnaround reference sheets were generated using Nano Banana 3 (image-generator) and deterministically processed through open-source BlacksoilShi/banana-relight-card (Sobel alignment, normal calibration, foreground dilation, cliff beveling) and danielwh2/ply2d (multi-view voxel hull carving & 4-face orthographic color projection). Zero live runtime AI generation. All 10 GLSL shaders (relight_holo_card, voxel_slice_lit, highland_meadow, etc.), 18 procedural SFX + 1 BGM, Highland Meadow terrain/props/enemies, and 100% of GDScript code are deterministic/procedural. Fonts: Be Vietnam Pro (SIL Open Font License 1.1).",
+  "art_direction_brief": "docs/art-direction-brief.md",
+  "hero_visual_target": "assets/art_refs/hero_visual_target.png",
+  "art_direction": "Dark-Fantasy Ink-Brush × Sculpted Obsidian-and-Gilded-Relic Sanctuary: (1) Harmonized twilight emerald-slate highland sanctuary diorama (426x240 x3 nearest-neighbor pure-2D voxel sprite-stacked 6x6 obsidian-gold viaduct, dusk-blossom sakura, highland cedar pines, crimson-gold sanctuary war banners, slate-teal mountain stream, golden dusk & crimson eclipse wave palettes, and 6 articulated ply2d chibi Legends); (2) Sculpted obsidian-and-antique-gold 9-slice UI chrome, title crest, collector card back, and 8 forged Relic Medallion icons (R01..R08); (3) High-contrast Arknights E2 / Onmyoji ink-brush collectible TCG Holo 3D POM + GGX relit cards spanning the 6 preserved Legend cards (L01..L06) and 6 luxury Spell/Rune G-buffer cards (C05..C10) across 5 finish tiers (PBR, SAR Etch, Cosmos, SSR Prism, 24K Gold Heirloom).",
+  "steam_content_survey_note": "Pre-Generated AI Content disclosure (Steam Store transparency): Pre-generated AI imagery shipped in SHIFTWARD consists of (a) the 6 active Legend 2:3 character portrait references, their 2x2 G-Buffer estimation passes, and their 2x2 chibi orthographic turnaround reference sheets (processed deterministically through open-source BlacksoilShi/banana-relight-card and danielwh2/ply2d), and (b) the 6 luxury Spell/Rune illustration plates (C05..C10), 7 sculpted obsidian-and-gold UI chrome / card back / title crest plates (ui_panel_obsidian_gold, ui_panel_modal_ornate, ui_btn_gold_primary, ui_btn_gold_ornate, ui_btn_obsidian_slate, card_back_obsidian_gold, ui_title_crest), and brushed-gold / obsidian surface textures sampled inside the 8 deterministically rendered 4x-supersampled Relic Medallion icons (R01..R08), all generated with Nano Banana (generate_image) and deterministically normalized via tools/normalize_game_assets.py (Sobel/depth/normal calibration, exterior flood-fill chroma keying, despill, Voronoi RGB bleed, and straight-rail 9-slice splicing). Zero live runtime AI generation occurs during gameplay. All 10 GLSL shaders (relight_holo_card, card_frame_foil, voxel_slice_lit, highland_meadow, etc.), 18 procedural SFX + 1 BGM loop, upgraded twilight voxel diorama props (prop_sakura_tree, prop_pine_tree, prop_windsock), enemies/landmarks/towers, and 100% of GDScript code are deterministic/procedural. Fonts: Be Vietnam Pro (SIL Open Font License 1.1).",
   "updated_at": "2026-12-19",
   "third_party_pipelines_and_fonts": [
     {
@@ -31,7 +34,7 @@
     { "id": "L06", "name": "VESPERA, Obsidian Eclipse", "element": "AETHER", "slot": "HIGH", "rarity": "SSR", "gbuffer": "assets/art/legends/gbuffer/L06_{albedo,depth,normal,mask}.png", "voxel_strip": "assets/voxels/legend_L06_{albedo,normal}.png", "holo_card": "media/holo_cards/L06_vespera_holo_card.png", "source": "ai_pre_generated + banana-relight-card + ply2d", "status": "approved" }
   ],
   "procedural_v03_assets": {
-    "voxel_diorama_models": "17 procedural pure-2D voxel stacks (enemies, boss, core citadel, anchor keystone, sakura trees, highland pines, windsocks, fallback towers) compiled via tools/build_voxel_assets.py",
+    "voxel_diorama_models": "17 procedural pure-2D voxel stacks (enemies, boss, core citadel, anchor keystone, twilight sakura trees, highland cedars, sanctuary war banners, fallback towers) compiled via tools/generate_voxel_stacks.py",
     "shaders": [
       "src/shaders/relight_holo_card.gdshader",
       "src/shaders/card_frame_foil.gdshader",
@@ -45,5 +48,907 @@
       "src/shaders/tactical_vignette.gdshader"
     ],
     "audio": "18 procedural WAV SFX + 1 seamless BGM loop synthesized deterministically via tools/generate_audio.py"
-  }
+  },
+  "assets": [
+    {
+      "id": "hero-visual-target",
+      "role": "art-direction style anchor & composition reference seed (non-runtime)",
+      "path": "assets/art_refs/hero_visual_target.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "1344x756",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "value-structure",
+        "light-direction",
+        "material-language"
+      ],
+      "source": {
+        "kind": "ai_pre_generated_reference",
+        "url_or_tool": "Nano Banana (generate_image)",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (pre-generated AI disclosure required)",
+        "attribution": "SHIFTWARD internal art direction reference",
+        "prompt_or_source_record": "docs/art-direction-brief.md (Unified dark-fantasy ink-brush × sculpted obsidian-and-gilded-relic sanctuary visual target, twilight emerald-slate highland viaduct, dusk-blossom sakura, zero text)",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": true,
+        "approved_by": "Autonomous Game Art Director & SDD Controller (2026-12-19)"
+      }
+    },
+    {
+      "id": "spell-C05-gbuffer",
+      "role": "Spell card G-Buffer bundle — Faultline Spark (PYRO, ROW_BLAST)",
+      "path": "assets/art/cards/gbuffer/C05_{albedo,depth,normal,mask}.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x727",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear_with_mipmaps"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "frame-window-clearance",
+        "light-direction",
+        "ink-brush-material"
+      ],
+      "source": {
+        "kind": "ai_pre_generated_normalized",
+        "url_or_tool": "Nano Banana (generate_image) + tools/normalize_game_assets.py",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (pre-generated AI disclosure required)",
+        "attribution": "SHIFTWARD (raw_spell_C05.jpg deterministically normalized to 512x727 RGB/L G-buffer)",
+        "prompt_or_source_record": "tools/normalize_game_assets.py SPELL_FRAMING['C05'] from .godot/art_work/raw/raw_spell_C05.jpg; QA sheet: media/spells_luxury_contact_sheet.png",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py + test_ui_layout.gd + live shot_01..shot_06)"
+      }
+    },
+    {
+      "id": "spell-C06-gbuffer",
+      "role": "Spell card G-Buffer bundle — Tectonic Surge (KINETIC, GAIN_SHIFT)",
+      "path": "assets/art/cards/gbuffer/C06_{albedo,depth,normal,mask}.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x727",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear_with_mipmaps"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "frame-window-clearance",
+        "light-direction",
+        "ink-brush-material"
+      ],
+      "source": {
+        "kind": "ai_pre_generated_normalized",
+        "url_or_tool": "Nano Banana (generate_image) + tools/normalize_game_assets.py",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (pre-generated AI disclosure required)",
+        "attribution": "SHIFTWARD (raw_spell_C06.jpg deterministically normalized to 512x727 RGB/L G-buffer)",
+        "prompt_or_source_record": "tools/normalize_game_assets.py SPELL_FRAMING['C06'] from .godot/art_work/raw/raw_spell_C06.jpg; QA sheet: media/spells_luxury_contact_sheet.png",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py + test_ui_layout.gd + live shot_01..shot_06)"
+      }
+    },
+    {
+      "id": "spell-C07-gbuffer",
+      "role": "Spell card G-Buffer bundle — Overdrive Conduit (VOLT, EXTEND_OVERCLOCK)",
+      "path": "assets/art/cards/gbuffer/C07_{albedo,depth,normal,mask}.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x727",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear_with_mipmaps"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "frame-window-clearance",
+        "light-direction",
+        "ink-brush-material"
+      ],
+      "source": {
+        "kind": "ai_pre_generated_normalized",
+        "url_or_tool": "Nano Banana (generate_image) + tools/normalize_game_assets.py",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (pre-generated AI disclosure required)",
+        "attribution": "SHIFTWARD (raw_spell_C07.jpg deterministically normalized to 512x727 RGB/L G-buffer)",
+        "prompt_or_source_record": "tools/normalize_game_assets.py SPELL_FRAMING['C07'] from .godot/art_work/raw/raw_spell_C07.jpg; QA sheet: media/spells_luxury_contact_sheet.png",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py + test_ui_layout.gd 6/6 G-Buffer check)"
+      }
+    },
+    {
+      "id": "spell-C08-gbuffer",
+      "role": "Spell card G-Buffer bundle — Draft Blueprint (KINETIC, DRAW_CARDS)",
+      "path": "assets/art/cards/gbuffer/C08_{albedo,depth,normal,mask}.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x727",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear_with_mipmaps"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "frame-window-clearance",
+        "light-direction",
+        "ink-brush-material"
+      ],
+      "source": {
+        "kind": "ai_pre_generated_normalized",
+        "url_or_tool": "Nano Banana (generate_image) + tools/normalize_game_assets.py",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (pre-generated AI disclosure required)",
+        "attribution": "SHIFTWARD (raw_spell_C08.jpg deterministically normalized to 512x727 RGB/L G-buffer)",
+        "prompt_or_source_record": "tools/normalize_game_assets.py SPELL_FRAMING['C08'] from .godot/art_work/raw/raw_spell_C08.jpg; QA sheet: media/spells_luxury_contact_sheet.png",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py + test_ui_layout.gd 6/6 G-Buffer check)"
+      }
+    },
+    {
+      "id": "spell-C09-gbuffer",
+      "role": "Slab Rune card G-Buffer bundle — Oil Pour (PYRO, OIL)",
+      "path": "assets/art/cards/gbuffer/C09_{albedo,depth,normal,mask}.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x727",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear_with_mipmaps"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "frame-window-clearance",
+        "light-direction",
+        "ink-brush-material"
+      ],
+      "source": {
+        "kind": "ai_pre_generated_normalized",
+        "url_or_tool": "Nano Banana (generate_image) + tools/normalize_game_assets.py",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (pre-generated AI disclosure required)",
+        "attribution": "SHIFTWARD (raw_spell_C09.jpg deterministically normalized to 512x727 RGB/L G-buffer)",
+        "prompt_or_source_record": "tools/normalize_game_assets.py SPELL_FRAMING['C09'] from .godot/art_work/raw/raw_spell_C09.jpg; QA sheet: media/spells_luxury_contact_sheet.png",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py + test_ui_layout.gd 6/6 G-Buffer check)"
+      }
+    },
+    {
+      "id": "spell-C10-gbuffer",
+      "role": "Slab Rune card G-Buffer bundle — Haste Masonry (VOLT, HASTE)",
+      "path": "assets/art/cards/gbuffer/C10_{albedo,depth,normal,mask}.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x727",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear_with_mipmaps"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "frame-window-clearance",
+        "light-direction",
+        "ink-brush-material"
+      ],
+      "source": {
+        "kind": "ai_pre_generated_normalized",
+        "url_or_tool": "Nano Banana (generate_image) + tools/normalize_game_assets.py",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (pre-generated AI disclosure required)",
+        "attribution": "SHIFTWARD (raw_spell_C10.jpg deterministically normalized to 512x727 RGB/L G-buffer)",
+        "prompt_or_source_record": "tools/normalize_game_assets.py SPELL_FRAMING['C10'] from .godot/art_work/raw/raw_spell_C10.jpg; QA sheet: media/spells_luxury_contact_sheet.png",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py + test_ui_layout.gd 6/6 G-Buffer check)"
+      }
+    },
+    {
+      "id": "ui-panel-obsidian-gold",
+      "role": "9-slice HUD panel plaque — carved obsidian stone & antique-gold corner filigree",
+      "path": "assets/art/ui/ui_panel_obsidian_gold.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "256x256",
+        "alpha": true,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "9-slice-symmetry",
+        "light-direction",
+        "zero-halo-alpha"
+      ],
+      "source": {
+        "kind": "ai_pre_generated_normalized",
+        "url_or_tool": "Nano Banana (generate_image) + tools/normalize_game_assets.py",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (pre-generated AI disclosure required)",
+        "attribution": "SHIFTWARD (raw_ui_panel_obsidian.jpg chroma-keyed with despill & Voronoi RGB bleed)",
+        "prompt_or_source_record": "tools/normalize_game_assets.py from .godot/art_work/raw/raw_ui_panel_obsidian.jpg; QA sheet: media/qa_ui_chrome_sheet.png",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py --require-alpha + live shot_00..shot_10; note: content_margin polish tracked in task-4-report.md)"
+      }
+    },
+    {
+      "id": "ui-panel-modal-ornate",
+      "role": "9-slice ornate modal frame — carved obsidian & baroque gold filigree with straightened mid-edge rails",
+      "path": "assets/art/ui/ui_panel_modal_ornate.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "256x256",
+        "alpha": true,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "9-slice-symmetry",
+        "light-direction",
+        "zero-halo-alpha"
+      ],
+      "source": {
+        "kind": "ai_pre_generated_normalized",
+        "url_or_tool": "Nano Banana (generate_image) + tools/normalize_game_assets.py",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (pre-generated AI disclosure required)",
+        "attribution": "SHIFTWARD (raw_ui_modal_ornate.jpg chroma-keyed + straight-rail spliced)",
+        "prompt_or_source_record": "tools/normalize_game_assets.py splice_modal_straight_rails() from .godot/art_work/raw/raw_ui_modal_ornate.jpg; QA sheet: media/qa_ui_chrome_sheet.png",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py --require-alpha + live shot_00, shot_07..shot_10)"
+      }
+    },
+    {
+      "id": "ui-btn-obsidian-slate",
+      "role": "9-slice secondary button frame — chamfered obsidian slate & brushed brass border",
+      "path": "assets/art/ui/ui_btn_obsidian_slate.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "256x96",
+        "alpha": true,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "9-slice-symmetry",
+        "light-direction",
+        "zero-halo-alpha"
+      ],
+      "source": {
+        "kind": "ai_pre_generated_normalized",
+        "url_or_tool": "Nano Banana (generate_image) + tools/normalize_game_assets.py",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (pre-generated AI disclosure required)",
+        "attribution": "SHIFTWARD (raw_ui_btn_obsidian.jpg chroma-keyed with despill & Voronoi RGB bleed)",
+        "prompt_or_source_record": "tools/normalize_game_assets.py from .godot/art_work/raw/raw_ui_btn_obsidian.jpg; QA sheet: media/qa_ui_chrome_sheet.png",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py --require-alpha + live shot_00..shot_10; note: compact 24x30 pill pinch tracked in task-4-report.md)"
+      }
+    },
+    {
+      "id": "ui-btn-gold-primary",
+      "role": "9-slice primary CTA button — forged brushed antique gold straight-rail button",
+      "path": "assets/art/ui/ui_btn_gold_primary.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "256x96",
+        "alpha": true,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "9-slice-symmetry",
+        "light-direction",
+        "zero-halo-alpha"
+      ],
+      "source": {
+        "kind": "ai_pre_generated_composited",
+        "url_or_tool": "Nano Banana (generate_image) + tools/normalize_game_assets.py (build_gold_primary_button)",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (pre-generated AI disclosure required)",
+        "attribution": "SHIFTWARD (silhouette from ui_btn_obsidian_slate + brushed gold texture sampled from raw_btn_gold.jpg)",
+        "prompt_or_source_record": "tools/normalize_game_assets.py build_gold_primary_button() from raw_ui_btn_obsidian.jpg + raw_ui_btn_gold.jpg; QA sheet: media/qa_ui_chrome_sheet.png",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py --require-alpha + live shot_00..shot_06, shot_09, shot_10)"
+      }
+    },
+    {
+      "id": "ui-btn-gold-ornate",
+      "role": "Fixed-aspect ornate antique-gold CTA plaque (booster/heirloom/victory accents)",
+      "path": "assets/art/ui/ui_btn_gold_ornate.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "320x112",
+        "alpha": true,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "aspect-preservation",
+        "light-direction",
+        "zero-halo-alpha"
+      ],
+      "source": {
+        "kind": "ai_pre_generated_normalized",
+        "url_or_tool": "Nano Banana (generate_image) + tools/normalize_game_assets.py",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (pre-generated AI disclosure required)",
+        "attribution": "SHIFTWARD (raw_ui_btn_gold.jpg chroma-keyed with aspect ratio preserved)",
+        "prompt_or_source_record": "tools/normalize_game_assets.py from .godot/art_work/raw/raw_ui_btn_gold.jpg; QA sheet: media/qa_ui_chrome_sheet.png",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py --require-alpha + live shot_07, shot_08, shot_10)"
+      }
+    },
+    {
+      "id": "card-back-obsidian-gold",
+      "role": "Collector card back face (rounded outer corners with true alpha exterior)",
+      "path": "assets/art/ui/card_back_obsidian_gold.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x727",
+        "alpha": true,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "card-aspect-match",
+        "light-direction",
+        "zero-halo-alpha"
+      ],
+      "source": {
+        "kind": "ai_pre_generated_normalized",
+        "url_or_tool": "Nano Banana (generate_image) + tools/normalize_game_assets.py",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (pre-generated AI disclosure required)",
+        "attribution": "SHIFTWARD (raw_card_back.jpg chroma-keyed & premultiplied resized to 512x727 RGBA)",
+        "prompt_or_source_record": "tools/normalize_game_assets.py from .godot/art_work/raw/raw_card_back.jpg; QA sheet: media/qa_ui_chrome_sheet.png",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py --require-alpha; wired in art_registry.gd & card_widget.gd; face-down flip not captured in shot_00..shot_10)"
+      }
+    },
+    {
+      "id": "ui-title-crest",
+      "role": "Title screen ceremonial winged obsidian-gold crest emblem",
+      "path": "assets/art/ui/ui_title_crest.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "320x64",
+        "alpha": true,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear_with_mipmaps"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "symmetry",
+        "light-direction",
+        "zero-halo-alpha"
+      ],
+      "source": {
+        "kind": "ai_pre_generated_normalized",
+        "url_or_tool": "Nano Banana (generate_image) + tools/normalize_game_assets.py",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (pre-generated AI disclosure required)",
+        "attribution": "SHIFTWARD (raw_ui_title_crest.jpg chroma-keyed & centered at 320x64 RGBA)",
+        "prompt_or_source_record": "tools/normalize_game_assets.py from .godot/art_work/raw/raw_ui_title_crest.jpg; QA sheet: media/qa_ui_chrome_sheet.png",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py --require-alpha + live shot_00_title_screen.png)"
+      }
+    },
+    {
+      "id": "relic-R01",
+      "role": "Relic medallion icon — Tectonic Grease (#2EE6D6)",
+      "path": "assets/art/ui/relics/relic_R01.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "128x128",
+        "alpha": true,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "medallion-bezel-lock",
+        "light-direction",
+        "zero-halo-alpha"
+      ],
+      "source": {
+        "kind": "deterministic_4x_ss_with_ai_material_samples",
+        "url_or_tool": "tools/normalize_game_assets.py (_draw_r01_grease) sampling Nano Banana raw_ui_btn_gold.jpg & raw_ui_panel_obsidian.jpg",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (contains sampled pre-generated AI metallic/stone textures)",
+        "attribution": "SHIFTWARD (4x supersampled 512x512 -> 128x128 RGBA with Voronoi RGB bleed)",
+        "prompt_or_source_record": "tools/normalize_game_assets.py RELIC_SPECS['R01'] (+1 Shift); QA sheet: media/qa_relic_icons_sheet.png",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py --expect-size 128x128 --require-alpha; no owned relic shown in shot_00..shot_10)"
+      }
+    },
+    {
+      "id": "relic-R02",
+      "role": "Relic medallion icon — Amber Capacitor (#FF9E2C)",
+      "path": "assets/art/ui/relics/relic_R02.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "128x128",
+        "alpha": true,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "medallion-bezel-lock",
+        "light-direction",
+        "zero-halo-alpha"
+      ],
+      "source": {
+        "kind": "deterministic_4x_ss_with_ai_material_samples",
+        "url_or_tool": "tools/normalize_game_assets.py (_draw_r02_capacitor) sampling Nano Banana raw_ui_btn_gold.jpg & raw_ui_panel_obsidian.jpg",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (contains sampled pre-generated AI metallic/stone textures)",
+        "attribution": "SHIFTWARD (4x supersampled 512x512 -> 128x128 RGBA with Voronoi RGB bleed)",
+        "prompt_or_source_record": "tools/normalize_game_assets.py RELIC_SPECS['R02'] (+24 Pulse); QA sheet: media/qa_relic_icons_sheet.png",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py --expect-size 128x128 --require-alpha; no owned relic shown in shot_00..shot_10)"
+      }
+    },
+    {
+      "id": "relic-R03",
+      "role": "Relic medallion icon — Resonance Stone (#FFD166)",
+      "path": "assets/art/ui/relics/relic_R03.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "128x128",
+        "alpha": true,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "medallion-bezel-lock",
+        "light-direction",
+        "zero-halo-alpha"
+      ],
+      "source": {
+        "kind": "deterministic_4x_ss_with_ai_material_samples",
+        "url_or_tool": "tools/normalize_game_assets.py (_draw_r03_resonance) sampling Nano Banana raw_ui_btn_gold.jpg & raw_ui_panel_obsidian.jpg",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (contains sampled pre-generated AI metallic/stone textures)",
+        "attribution": "SHIFTWARD (4x supersampled 512x512 -> 128x128 RGBA with Voronoi RGB bleed)",
+        "prompt_or_source_record": "tools/normalize_game_assets.py RELIC_SPECS['R03'] (+25% Link); QA sheet: media/qa_relic_icons_sheet.png",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py --expect-size 128x128 --require-alpha; no owned relic shown in shot_00..shot_10)"
+      }
+    },
+    {
+      "id": "relic-R04",
+      "role": "Relic medallion icon — Vanguard Bastion Crest (#3CE8B5)",
+      "path": "assets/art/ui/relics/relic_R04.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "128x128",
+        "alpha": true,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "medallion-bezel-lock",
+        "light-direction",
+        "zero-halo-alpha"
+      ],
+      "source": {
+        "kind": "deterministic_4x_ss_with_ai_material_samples",
+        "url_or_tool": "tools/normalize_game_assets.py (_draw_r04_bastion) sampling Nano Banana raw_ui_btn_gold.jpg & raw_ui_panel_obsidian.jpg",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (contains sampled pre-generated AI metallic/stone textures)",
+        "attribution": "SHIFTWARD (4x supersampled 512x512 -> 128x128 RGBA with Voronoi RGB bleed)",
+        "prompt_or_source_record": "tools/normalize_game_assets.py RELIC_SPECS['R04'] (+1 Block/Heal); QA sheet: media/qa_relic_icons_sheet.png",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py --expect-size 128x128 --require-alpha; no owned relic shown in shot_00..shot_10)"
+      }
+    },
+    {
+      "id": "relic-R05",
+      "role": "Relic medallion icon — Prism Catalyst (#C084FC)",
+      "path": "assets/art/ui/relics/relic_R05.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "128x128",
+        "alpha": true,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "medallion-bezel-lock",
+        "light-direction",
+        "zero-halo-alpha"
+      ],
+      "source": {
+        "kind": "deterministic_4x_ss_with_ai_material_samples",
+        "url_or_tool": "tools/normalize_game_assets.py (_draw_r05_prism) sampling Nano Banana raw_ui_btn_gold.jpg & raw_ui_panel_obsidian.jpg",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (contains sampled pre-generated AI metallic/stone textures)",
+        "attribution": "SHIFTWARD (4x supersampled 512x512 -> 128x128 RGBA with Voronoi RGB bleed)",
+        "prompt_or_source_record": "tools/normalize_game_assets.py RELIC_SPECS['R05'] (OC +1E/Draw); QA sheet: media/qa_relic_icons_sheet.png",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py --expect-size 128x128 --require-alpha; no owned relic shown in shot_00..shot_10)"
+      }
+    },
+    {
+      "id": "relic-R06",
+      "role": "Relic medallion icon — Obsidian Anvil (#F97316)",
+      "path": "assets/art/ui/relics/relic_R06.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "128x128",
+        "alpha": true,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "medallion-bezel-lock",
+        "light-direction",
+        "zero-halo-alpha"
+      ],
+      "source": {
+        "kind": "deterministic_4x_ss_with_ai_material_samples",
+        "url_or_tool": "tools/normalize_game_assets.py (_draw_r06_anvil) sampling Nano Banana raw_ui_btn_gold.jpg & raw_ui_panel_obsidian.jpg",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (contains sampled pre-generated AI metallic/stone textures)",
+        "attribution": "SHIFTWARD (4x supersampled 512x512 -> 128x128 RGBA with Voronoi RGB bleed)",
+        "prompt_or_source_record": "tools/normalize_game_assets.py RELIC_SPECS['R06'] (Lv2+ Crit); QA sheet: media/qa_relic_icons_sheet.png",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py --expect-size 128x128 --require-alpha; no owned relic shown in shot_00..shot_10)"
+      }
+    },
+    {
+      "id": "relic-R07",
+      "role": "Relic medallion icon — Faultline Magnet (#38BDF8)",
+      "path": "assets/art/ui/relics/relic_R07.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "128x128",
+        "alpha": true,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "medallion-bezel-lock",
+        "light-direction",
+        "zero-halo-alpha"
+      ],
+      "source": {
+        "kind": "deterministic_4x_ss_with_ai_material_samples",
+        "url_or_tool": "tools/normalize_game_assets.py (_draw_r07_magnet) sampling Nano Banana raw_ui_btn_gold.jpg & raw_ui_panel_obsidian.jpg",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (contains sampled pre-generated AI metallic/stone textures)",
+        "attribution": "SHIFTWARD (4x supersampled 512x512 -> 128x128 RGBA with Voronoi RGB bleed)",
+        "prompt_or_source_record": "tools/normalize_game_assets.py RELIC_SPECS['R07'] (Shift 20 True); QA sheet: media/qa_relic_icons_sheet.png",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py --expect-size 128x128 --require-alpha; no owned relic shown in shot_00..shot_10)"
+      }
+    },
+    {
+      "id": "relic-R08",
+      "role": "Relic medallion icon — Gilded Ledger (#FACC15)",
+      "path": "assets/art/ui/relics/relic_R08.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "128x128",
+        "alpha": true,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "medallion-bezel-lock",
+        "light-direction",
+        "zero-halo-alpha"
+      ],
+      "source": {
+        "kind": "deterministic_4x_ss_with_ai_material_samples",
+        "url_or_tool": "tools/normalize_game_assets.py (_draw_r08_ledger) sampling Nano Banana raw_ui_btn_gold.jpg & raw_ui_panel_obsidian.jpg",
+        "creator": "SHIFTWARD Art Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (contains sampled pre-generated AI metallic/stone textures)",
+        "attribution": "SHIFTWARD (4x supersampled 512x512 -> 128x128 RGBA with Voronoi RGB bleed)",
+        "prompt_or_source_record": "tools/normalize_game_assets.py RELIC_SPECS['R08'] (+15%G / +ATK); QA sheet: media/qa_relic_icons_sheet.png",
+        "ai_generated": true
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py --expect-size 128x128 --require-alpha; no owned relic shown in shot_00..shot_10)"
+      }
+    },
+    {
+      "id": "voxel-prop-sakura-tree",
+      "role": "Upgraded twilight dusk-blossom sakura tree voxel slice strip pair (albedo + normal)",
+      "path": "assets/voxels/prop_sakura_tree_{albedo,normal}.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "576x24",
+        "alpha": true,
+        "anchor": "bottom-center",
+        "frames": 24,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "slice-dimensions-24x24x24",
+        "light-direction",
+        "material-alpha-codes"
+      ],
+      "source": {
+        "kind": "procedural_deterministic",
+        "url_or_tool": "tools/generate_voxel_stacks.py",
+        "creator": "SHIFTWARD Voxel Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (100% deterministic code-generated)",
+        "attribution": "SHIFTWARD (ebony bark #1E1622, plum/rose/moonlit dusk-blossom palette)",
+        "prompt_or_source_record": "assets/voxels/voxel_manifest.json prop_sakura_tree (sx=24, sy=24, sz=24, voxels=1157)",
+        "ai_generated": false
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py + live shot_00..shot_06)"
+      }
+    },
+    {
+      "id": "voxel-prop-pine-tree",
+      "role": "Upgraded twilight highland cedar pine voxel slice strip pair (albedo + normal)",
+      "path": "assets/voxels/prop_pine_tree_{albedo,normal}.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "480x20",
+        "alpha": true,
+        "anchor": "bottom-center",
+        "frames": 24,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "slice-dimensions-20x20x24",
+        "light-direction",
+        "material-alpha-codes"
+      ],
+      "source": {
+        "kind": "procedural_deterministic",
+        "url_or_tool": "tools/generate_voxel_stacks.py",
+        "creator": "SHIFTWARD Voxel Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (100% deterministic code-generated)",
+        "attribution": "SHIFTWARD (deep twilight pine palette #102422 / #1C3C36 / #305E52)",
+        "prompt_or_source_record": "assets/voxels/voxel_manifest.json prop_pine_tree (sx=20, sy=20, sz=24, voxels=808)",
+        "ai_generated": false
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py + live shot_00..shot_06)"
+      }
+    },
+    {
+      "id": "voxel-prop-windsock",
+      "role": "Upgraded sanctuary crimson-and-gold war banner voxel slice strip pair (albedo + normal)",
+      "path": "assets/voxels/prop_windsock_{albedo,normal}.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "396x12",
+        "alpha": true,
+        "anchor": "bottom-center",
+        "frames": 22,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "slice-dimensions-18x12x22",
+        "light-direction",
+        "material-alpha-codes"
+      ],
+      "source": {
+        "kind": "procedural_deterministic",
+        "url_or_tool": "tools/generate_voxel_stacks.py",
+        "creator": "SHIFTWARD Voxel Pipeline",
+        "created_at": "2026-12-19",
+        "license": "Proprietary project asset (100% deterministic code-generated)",
+        "attribution": "SHIFTWARD (obsidian-brass pole, crimson silk #9E2232, gold trim & lantern finial #D8A646)",
+        "prompt_or_source_record": "assets/voxels/voxel_manifest.json prop_windsock (sx=18, sy=12, sz=22, voxels=290)",
+        "ai_generated": false
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Task 4 QA (asset_report.py + live shot_00..shot_06)"
+      }
+    }
+  ]
 }
