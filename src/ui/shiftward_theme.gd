@@ -182,9 +182,10 @@ static func make_obsidian_panel(
 	accent_top: bool = false,
 	patch_margin: float = 34.0
 ) -> StyleBox:
-	var pad := float(margin)
+	var pad_x := maxf(float(margin), 14.0)
+	var pad_y := maxf(float(margin), 12.0)
 	var tint := _panel_tint_for(bg, border)
-	var tex_sb := make_9slice("panel_obsidian", patch_margin, patch_margin, patch_margin, patch_margin, pad, pad, pad, pad, tint)
+	var tex_sb := make_9slice("panel_obsidian", patch_margin, patch_margin, patch_margin, patch_margin, pad_x, pad_y, pad_x, pad_y, tint)
 	if tex_sb != null:
 		return tex_sb
 	var sb := StyleBoxFlat.new()
@@ -194,16 +195,36 @@ static func make_obsidian_panel(
 	if accent_top:
 		sb.border_width_top = 2
 	sb.set_corner_radius_all(radius)
-	sb.set_content_margin_all(margin)
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
 	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.42)
 	sb.shadow_size = 5
 	sb.shadow_offset = Vector2(0, 3)
 	return sb
 
 
-static func make_modal_panel(pad: int = 18, tint: Color = Color.WHITE, patch_margin: float = 52.0) -> StyleBox:
-	var p := float(pad)
-	var tex_sb := make_9slice("panel_modal", patch_margin, patch_margin, patch_margin, patch_margin, p, p, p, p, tint)
+static func make_obsidian_pill_panel(tint: Color = Color.WHITE, pad_x: float = 14.0, pad_y: float = 6.0) -> StyleBox:
+	var tex_sb := make_9slice("btn_obsidian", 14.0, 10.0, 14.0, 10.0, pad_x, pad_y, pad_x, pad_y, tint)
+	if tex_sb != null:
+		return tex_sb
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#101520")
+	sb.border_color = COL_BRASS
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
+	return sb
+
+
+static func make_modal_panel(pad: int = 18, tint: Color = Color.WHITE, patch_margin: float = 40.0) -> StyleBox:
+	var pad_x := maxf(float(pad), 26.0)
+	var pad_y := maxf(float(pad), 22.0)
+	var tex_sb := make_9slice("panel_modal", patch_margin, patch_margin, patch_margin, patch_margin, pad_x, pad_y, pad_x, pad_y, tint)
 	if tex_sb != null:
 		return tex_sb
 	var sb := StyleBoxFlat.new()
@@ -211,11 +232,64 @@ static func make_modal_panel(pad: int = 18, tint: Color = Color.WHITE, patch_mar
 	sb.border_color = COL_BRASS
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(8)
-	sb.set_content_margin_all(pad)
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
 	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
 	sb.shadow_size = 10
 	sb.shadow_offset = Vector2(0, 4)
 	return sb
+
+
+static func make_compact_metal_chip_styles(is_active_gold: bool = false, _accent: Color = COL_BRASS) -> Dictionary:
+	var n := StyleBoxFlat.new()
+	n.set_border_width_all(1)
+	n.set_corner_radius_all(3)
+	n.content_margin_left = 5.0
+	n.content_margin_right = 5.0
+	n.content_margin_top = 3.0
+	n.content_margin_bottom = 3.0
+	n.shadow_size = 0
+	n.shadow_offset = Vector2(0, 2)
+	if is_active_gold:
+		n.bg_color = Color("#D6A546")
+		n.border_color = Color("#FFF0B8")
+		n.shadow_color = Color("#805B1C")
+		var h := n.duplicate() as StyleBoxFlat
+		h.bg_color = Color("#E5B85A")
+		h.border_color = Color("#FFF6D2")
+		var p := n.duplicate() as StyleBoxFlat
+		p.bg_color = Color("#B5862F")
+		p.border_color = Color("#E8C97A")
+		p.shadow_offset = Vector2(0, 1)
+		var f := n.duplicate() as StyleBoxFlat
+		f.bg_color = Color("#E5B85A")
+		f.border_color = Color("#FFF8DC")
+		var d := n.duplicate() as StyleBoxFlat
+		d.bg_color = Color("#3D3422")
+		d.border_color = Color("#6B5B3E")
+		d.shadow_color = Color("#241F14")
+		return { "normal": n, "hover": h, "pressed": p, "focus": f, "disabled": d }
+	n.bg_color = Color("#101520")
+	n.border_color = Color("#B88E38")
+	n.shadow_color = Color("#6A4F20")
+	var hi := n.duplicate() as StyleBoxFlat
+	hi.bg_color = Color("#1A2232")
+	hi.border_color = Color("#E8C97A")
+	hi.shadow_color = Color("#805B1C")
+	var pi := n.duplicate() as StyleBoxFlat
+	pi.bg_color = Color("#0B0E15")
+	pi.border_color = Color("#9E7834")
+	pi.shadow_offset = Vector2(0, 1)
+	var fi := n.duplicate() as StyleBoxFlat
+	fi.bg_color = Color("#1A2232")
+	fi.border_color = Color("#FFF0B8")
+	var di := n.duplicate() as StyleBoxFlat
+	di.bg_color = Color("#0D111A")
+	di.border_color = Color("#463E2F")
+	di.shadow_color = Color("#241F14")
+	return { "normal": n, "hover": hi, "pressed": pi, "focus": fi, "disabled": di }
 
 
 static func make_cta_button_styles(bg: Color, border: Color, use_ornate_gold: bool = false, compact_pm: bool = false) -> Dictionary:
@@ -226,7 +300,7 @@ static func make_cta_button_styles(bg: Color, border: Color, use_ornate_gold: bo
 	if is_gold:
 		var tex_key := "btn_gold_ornate" if use_ornate_gold else "btn_gold_primary"
 		var pm_x := 16.0 if compact_pm else (48.0 if use_ornate_gold else 28.0)
-		var pm_y := 10.0 if compact_pm else (24.0 if use_ornate_gold else 18.0)
+		var pm_y := 10.0 if compact_pm else (16.0 if use_ornate_gold else 18.0)
 		var n_tex := make_9slice(tex_key, pm_x, pm_y, pm_x, pm_y, pad_x, pad_y, pad_x, pad_y, Color(1.0, 0.99, 0.96, 1.0))
 		if n_tex != null:
 			var h_tex := n_tex.duplicate() as StyleBoxTexture

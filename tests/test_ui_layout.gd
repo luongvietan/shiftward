@@ -935,6 +935,9 @@ func _initialize() -> void:
 			if loc_node == null or String(loc_node.lang) != "EN" or not is_equal_approx(ui.juice.shake_strength, 0.55) or not ui.juice.reduce_camera_motion:
 				failed += 1
 				push_error("[FAIL] _load_user_prefs() EN startup (sim==null) mismatch!")
+			elif ui._btn_lang.text != "EN" or ui._btn_binder_hud.text != String(loc_node.t("btn_binder_short")) or ui._btn_menu_hud.text != String(loc_node.t("btn_menu")) or ui._btn_skip_tut.text != String(loc_node.t("btn_skip_hint")) or ui._btn_field_guide.text != String(loc_node.t("btn_guide_short")):
+				failed += 1
+				push_error("[FAIL] _load_user_prefs() EN startup left stale static HUD button labels (lang=%s binder=%s menu=%s skip=%s guide=%s)!" % [ui._btn_lang.text, ui._btn_binder_hud.text, ui._btn_menu_hud.text, ui._btn_skip_tut.text, ui._btn_field_guide.text])
 			ui.sim = orig_sim
 
 			# (b) Legacy prefs migration when settings file is NOT_FOUND

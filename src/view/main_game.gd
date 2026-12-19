@@ -316,6 +316,7 @@ func _load_user_prefs() -> void:
 		juice.reduce_camera_motion = settings.reduce_camera_motion
 	_slowmo_setting = settings.slowmo_mode
 	_loading_prefs = false
+	_sync_static_hud_locale_labels()
 	_sync_accessibility_to_children()
 	_sync_overlay_setting_labels()
 
@@ -743,7 +744,7 @@ func _build_left_sidebar() -> void:
 	_hud_root.add_child(vbox)
 
 	var p_wave := PanelContainer.new()
-	p_wave.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.055, 0.068, 0.098, 0.94), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true))
+	p_wave.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.96, 0.97, 1.0, 0.96), 14.0, 11.0))
 	var wv := VBoxContainer.new()
 	wv.add_theme_constant_override("separation", 3)
 	p_wave.add_child(wv)
@@ -777,7 +778,7 @@ func _build_left_sidebar() -> void:
 	# Compact Relics & Triad Synergy Card (unified obsidian-gold frame!)
 	_synergy_panel = PanelContainer.new()
 	_synergy_panel.name = "SynergyPanel"
-	_synergy_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.055, 0.068, 0.098, 0.94), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true))
+	_synergy_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.96, 0.97, 1.0, 0.96), 14.0, 11.0))
 	var syn_vb := VBoxContainer.new()
 	syn_vb.add_theme_constant_override("separation", 4)
 	_synergy_panel.add_child(syn_vb)
@@ -826,7 +827,7 @@ func _build_right_sidebar() -> void:
 	_hud_root.add_child(vbox)
 
 	var p_insp := PanelContainer.new()
-	p_insp.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.055, 0.068, 0.098, 0.94), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true))
+	p_insp.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.96, 0.97, 1.0, 0.96), 14.0, 11.0))
 	p_insp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_lbl_inspector = RichTextLabel.new()
 	_lbl_inspector.bbcode_enabled = true
@@ -839,7 +840,7 @@ func _build_right_sidebar() -> void:
 	_legend_action_pill = PanelContainer.new()
 	_legend_action_pill.name = "LegendActionPill"
 	_legend_action_pill.visible = false
-	_legend_action_pill.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.06, 0.075, 0.11, 0.95), ShiftwardTheme.COL_GOLD_BRIGHT, 6, 8, true))
+	_legend_action_pill.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(1.04, 1.00, 0.92, 0.98), 14.0, 10.0))
 	var pill_vb := VBoxContainer.new()
 	pill_vb.add_theme_constant_override("separation", 5)
 	_legend_action_pill.add_child(pill_vb)
@@ -869,7 +870,7 @@ func _build_right_sidebar() -> void:
 	vbox.add_child(_legend_action_pill)
 
 	var p_log := PanelContainer.new()
-	p_log.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color(0.055, 0.068, 0.098, 0.94), ShiftwardTheme.COL_BRASS_DIM, 6, 10, false))
+	p_log.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.96, 0.97, 1.0, 0.96), 14.0, 11.0))
 	p_log.custom_minimum_size = Vector2(222, 130)
 	_lbl_log = RichTextLabel.new()
 	_lbl_log.bbcode_enabled = true
@@ -899,7 +900,7 @@ func _build_bottom_dock() -> void:
 
 	var res_panel := PanelContainer.new()
 	res_panel.custom_minimum_size = Vector2(246, 166)
-	res_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_panel(Color("#121824"), ShiftwardTheme.COL_BRASS_DIM, 6, 10, true))
+	res_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.98, 0.98, 1.0, 0.98), 16.0, 12.0))
 	row.add_child(res_panel)
 
 	var rv := VBoxContainer.new()
@@ -2639,7 +2640,21 @@ func _toggle_mute() -> void:
 	_save_user_prefs()
 
 
+func _sync_static_hud_locale_labels() -> void:
+	if _btn_lang != null:
+		_btn_lang.text = "VI" if Loc.lang == "VI" else "EN"
+	if _btn_skip_tut != null:
+		_btn_skip_tut.text = Loc.t("btn_skip_hint")
+	if _btn_binder_hud != null:
+		_btn_binder_hud.text = Loc.t("btn_binder_short")
+	if _btn_menu_hud != null:
+		_btn_menu_hud.text = Loc.t("btn_menu")
+	if _btn_field_guide != null:
+		_btn_field_guide.text = Loc.t("btn_guide_short")
+
+
 func _sync_overlay_setting_labels() -> void:
+	_sync_static_hud_locale_labels()
 	if _btn_xray_slices != null and board_diorama != null:
 		var x_on := board_diorama.xray_slices_enabled
 		_btn_xray_slices.text = Loc.t("top_xray_on") if x_on else Loc.t("top_xray")
@@ -2880,16 +2895,7 @@ func _on_toggle_language() -> void:
 func _on_language_changed(_new_lang: String) -> void:
 	if _loading_prefs or sim == null:
 		return
-	if _btn_lang != null:
-		_btn_lang.text = "VI" if Loc.lang == "VI" else "EN"
-	if _btn_skip_tut != null:
-		_btn_skip_tut.text = Loc.t("btn_skip_hint")
-	if _btn_binder_hud != null:
-		_btn_binder_hud.text = Loc.t("btn_binder_short")
-	if _btn_menu_hud != null:
-		_btn_menu_hud.text = Loc.t("btn_menu")
-	if _btn_field_guide != null:
-		_btn_field_guide.text = Loc.t("btn_guide_short")
+	_sync_static_hud_locale_labels()
 	if _lbl_log != null:
 		_lbl_log.text = Loc.t("combat_log_hdr") + "\n" + "\n".join(_combat_log_lines)
 	_set_default_inspector()
