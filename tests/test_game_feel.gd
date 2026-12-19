@@ -244,6 +244,8 @@ func _test_section_4_squash_stretch_zero_drift(data: Dictionary) -> void:
 
 	for _i in range(5):
 		juice.pop_visual_scale(vis, Vector2(1.25, 0.80), 0.14, true)
+		if _i == 0:
+			_assert(not vis.scale.is_equal_approx(rest_scale), "4: First pop_visual_scale() immediately shifts Node2D away from rest scale")
 		await _wait_real_ms(20.0)
 
 	await _wait_real_ms(240.0)
@@ -257,8 +259,8 @@ func _test_section_4_squash_stretch_zero_drift(data: Dictionary) -> void:
 	await _wait_frames(2)
 	card.trigger_select_pop()
 	card.play_reject_jiggle()
-	await _wait_frames(1)
-	_assert(card.get_pop_scale_mult() > 1.0 or not is_equal_approx(card.reject_jiggle_x, 0.0), "4: CardWidget select pop / reject jiggle animates when triggered")
+	await _wait_real_ms(25.0)
+	_assert(card.get_pop_scale_mult() > 1.01 and absf(card.reject_jiggle_x) > 0.5, "4: CardWidget select pop (%.3f) AND reject jiggle (%.2fpx) animate together" % [card.get_pop_scale_mult(), card.reject_jiggle_x])
 	await _wait_real_ms(290.0)
 	await _wait_frames(2)
 	_assert(is_equal_approx(card.get_pop_scale_mult(), 1.0) and is_equal_approx(card.reject_jiggle_x, 0.0), "4: CardWidget pop scale (%.3f) & reject_jiggle_x (%.3f) settle cleanly to rest" % [card.get_pop_scale_mult(), card.reject_jiggle_x])
@@ -266,10 +268,12 @@ func _test_section_4_squash_stretch_zero_drift(data: Dictionary) -> void:
 	# Verify _exit_tree() snaps mid-animation CardWidget cleanly
 	card.trigger_select_pop()
 	card.play_reject_jiggle()
-	await _wait_frames(1)
-	var was_active := card.get_pop_scale_mult() > 1.01
+	await _wait_real_ms(25.0)
+	var mid_pop := card.get_pop_scale_mult()
+	var mid_jig := card.reject_jiggle_x
+	_assert(mid_pop > 1.01 and absf(mid_jig) > 0.5, "4: CardWidget mid-pop (%.3f) AND mid-jiggle (%.2fpx) active before exit" % [mid_pop, mid_jig])
 	root.remove_child(card)
-	_assert(was_active and is_equal_approx(card.get_pop_scale_mult(), 1.0) and is_equal_approx(card.reject_jiggle_x, 0.0), "4: CardWidget _exit_tree() snaps mid-pop & mid-jiggle cleanly back to rest")
+	_assert(is_equal_approx(card.get_pop_scale_mult(), 1.0) and is_equal_approx(card.reject_jiggle_x, 0.0), "4: CardWidget _exit_tree() snaps mid-pop & mid-jiggle cleanly back to rest")
 	card.free()
 
 	# BoardDiorama [HIGH] & [PATH] notify_tower_drop + notify_enemy_hit return to exact Vector2.ONE
@@ -354,12 +358,17 @@ func _test_section_5_mid_effect_exit(main_game_scene: PackedScene) -> void:
 	vis.scale = rest_scale
 	ui.add_child(vis)
 
-	ui.juice.shake_enabled = true
-	ui.juice.shake_strength = 1.0
-	ui.juice.reduce_camera_motion = false
-	ui.juice.add_trauma(1.0)
-	ui.juice.feedback(JuiceController.FeedbackTier.LARGE, Vector2(640, 360), Color.GOLD)
-	ui.cutin_banner.trigger_cutin({
+	var j_ref: JuiceController = ui.juice
+	var cutin_ref: OverclockCutIn = ui.cutin_banner
+	var wd_ref: TextureRect = ui._world_display
+	var ov_ref: Node2D = ui._screen_overlay
+
+	j_ref.shake_enabled = true
+	j_ref.shake_strength = 1.0
+	j_ref.reduce_camera_motion = false
+	j_ref.add_trauma(1.0)
+	j_ref.feedback(JuiceController.FeedbackTier.LARGE, Vector2(640, 360), Color.GOLD)
+	cutin_ref.trigger_cutin({
 		"legend_id": "L02",
 		"tag": "VOLT",
 		"finish_tier": 3,
@@ -367,18 +376,31 @@ func _test_section_5_mid_effect_exit(main_game_scene: PackedScene) -> void:
 		"ult_id": "OVERCLOCK",
 		"name": "L02",
 	})
-	ui.juice.pop_visual_scale(vis, Vector2(1.3, 0.72), 0.25, true)
+	j_ref.pop_visual_scale(vis, Vector2(1.3, 0.72), 0.25, true)
+	await _wait_real_ms(28.0)
+	await _wait_frames(2)
 
-	_assert(Engine.time_scale < 0.2 and ui.juice.trauma > 0.5 and ui.cutin_banner.visible, "5: Mid-effect peak state active (time_scale=%.3f, trauma=%.2f, cutin=%s)" % [Engine.time_scale, ui.juice.trauma, str(ui.cutin_banner.visible)])
+	_assert(
+		j_ref.shake_offset != Vector2.ZERO and j_ref.shake_roll != 0.0 and j_ref.zoom_offset > 0.0
+		and wd_ref.position != Vector2.ZERO and wd_ref.rotation != 0.0
+		and Engine.time_scale < 0.2 and cutin_ref.visible
+		and not vis.scale.is_equal_approx(rest_scale),
+		"5: Mid-effect peak state active (time_scale=%.3f, trauma=%.2f, off=%s, roll=%.4f, zoom=%.4f, wd_pos=%s, wd_rot=%.4f, cutin=%s, vis_scale=%s)" % [Engine.time_scale, j_ref.trauma, str(j_ref.shake_offset), j_ref.shake_roll, j_ref.zoom_offset, str(wd_ref.position), wd_ref.rotation, str(cutin_ref.visible), str(vis.scale)]
+	)
 
 	# Immediately exit tree MID-EFFECT!
-	var j_ref: JuiceController = ui.juice
 	vp.remove_child(ui)
 	_assert(is_equal_approx(Engine.time_scale, 1.0), "5: Immediately on MainGame exit, Engine.time_scale restored to 1.0")
 	_assert(
 		j_ref.trauma == 0.0 and j_ref.shake_offset == Vector2.ZERO
 		and j_ref.shake_roll == 0.0 and j_ref.zoom_offset == 0.0,
 		"5: Immediately on MainGame exit, JuiceController trauma/offset/roll/zoom all zeroed"
+	)
+	_assert(
+		wd_ref.position == Vector2.ZERO and is_equal_approx(wd_ref.rotation, 0.0) and wd_ref.scale.is_equal_approx(Vector2.ONE)
+		and ov_ref.position == Vector2.ZERO and is_equal_approx(ov_ref.rotation, 0.0) and ov_ref.scale.is_equal_approx(Vector2.ONE)
+		and not cutin_ref.visible,
+		"5: Immediately on MainGame exit, _world_display, _screen_overlay, and cutin_banner restored"
 	)
 	_assert(vis.scale.is_equal_approx(rest_scale) and not _has_juice_meta(vis), "5: Popped child Node2D restored to exact rest scale %s with no leftover meta" % str(rest_scale))
 	ui.free()
@@ -481,20 +503,31 @@ func _test_section_6_accessibility_and_wcag_flash(audio_node: Node) -> void:
 
 	# 6D: All 3 reduced + Audio muted -> static capped tint, visible outcomes, zero camera motion
 	juice.reset_all()
+	juice.manual_clock = true
 	juice.shake_strength = 0.0
 	juice.reduce_flashing = true
 	juice.reduce_camera_motion = true
+	_assert(audio_node != null, "6D: AudioManager autoload is present")
 	if audio_node != null:
 		audio_node.set_muted(true)
+		_assert(bool(audio_node.muted), "6D: AudioManager muted flag is true")
 
 	juice.trigger_danger_flash(0.95)
 	juice.spawn_popup(Vector2(640, 360), "42 DMG", Color.WHITE)
 	juice.feedback(JuiceController.FeedbackTier.LARGE, Vector2(640, 360), Color.WHITE)
+	juice.update_juice(0.05)
 	_assert(juice.danger_vignette > 0.0 and juice.danger_vignette <= JuiceController.REDUCED_FLASH_ALPHA_CAP, "6D: Reduced flashing keeps static capped danger tint (%.3f in (0, %.2f])" % [juice.danger_vignette, JuiceController.REDUCED_FLASH_ALPHA_CAP])
+	juice.trigger_danger_flash(0.95)
+	_assert(juice.danger_vignette > 0.0 and juice.danger_vignette <= JuiceController.REDUCED_FLASH_ALPHA_CAP, "6D: Repeat danger flash still respects static cap (%.3f in (0, %.2f])" % [juice.danger_vignette, JuiceController.REDUCED_FLASH_ALPHA_CAP])
 	_assert(not juice._popups.is_empty(), "6D: Outcome popups remain legible with all 3 reduced & audio muted")
-	_assert(juice.shake_offset == Vector2.ZERO and juice.shake_roll == 0.0 and juice.zoom_offset == 0.0, "6D: Camera offset/roll/zoom remain exact zero under full reduction")
+	_assert(
+		juice.trauma == 0.0 and juice.shake_offset == Vector2.ZERO
+		and juice.shake_roll == 0.0 and juice.zoom_offset == 0.0,
+		"6D: Trauma/offset/roll/zoom remain exact zero after stepping under full reduction"
+	)
 
 	juice.cancel_hit_stop()
+	juice.manual_clock = false
 	Engine.time_scale = 1.0
 	if audio_node != null:
 		audio_node.set_muted(false)
@@ -516,6 +549,8 @@ func _test_section_7_picking_invariance_and_slab_timing(data: Dictionary, main_g
 	await _wait_frames(3)
 
 	var rest_w: Vector2 = ui.screen_to_world(Vector2(640, 360))
+	var off_pt := Vector2(420.0, 260.0)
+	var rest_off_w: Vector2 = ui.screen_to_world(off_pt)
 	ui.juice.shake_enabled = true
 	ui.juice.shake_strength = 1.0
 	ui.juice.reduce_camera_motion = false
@@ -525,9 +560,13 @@ func _test_section_7_picking_invariance_and_slab_timing(data: Dictionary, main_g
 	await _wait_real_ms(28.0)
 	await _wait_frames(2)
 
-	_assert(ui._world_display.position != Vector2.ZERO and ui._world_display.rotation != 0.0, "7: World display visually shook (pos=%s, rot=%.4f)" % [str(ui._world_display.position), ui._world_display.rotation])
+	_assert(
+		ui._world_display.position != Vector2.ZERO and ui._world_display.rotation != 0.0 and ui._world_display.scale != Vector2.ONE,
+		"7: World display visually shook/rotated/zoomed (pos=%s, rot=%.4f, scale=%s)" % [str(ui._world_display.position), ui._world_display.rotation, str(ui._world_display.scale)]
+	)
 	var shaken_w: Vector2 = ui.screen_to_world(Vector2(640, 360))
-	_assert(shaken_w.is_equal_approx(rest_w), "7: screen_to_world(640, 360) invariant under shake/roll/zoom (%s == %s)" % [str(shaken_w), str(rest_w)])
+	var shaken_off_w: Vector2 = ui.screen_to_world(off_pt)
+	_assert(shaken_w.is_equal_approx(rest_w) and shaken_off_w.is_equal_approx(rest_off_w), "7: screen_to_world() invariant at center and off-center (420, 260) under shake/roll/zoom")
 
 	_safe_remove_and_free(vp)
 
@@ -551,7 +590,7 @@ func _test_section_7_picking_invariance_and_slab_timing(data: Dictionary, main_g
 	diorama.notify_shift_executed(remap, false)
 	var off_wrap: Vector2 = diorama._shift_anim_offsets[24]
 	var off_step: Vector2 = diorama._shift_anim_offsets[25]
-	_assert(off_wrap.is_equal_approx(off_step), "7: Wrap-around cell (5->0) shift offset matches normal (0->1) direction (%s == %s)" % [str(off_wrap), str(off_step)])
+	_assert(off_step.length() > 1.0 and off_wrap.is_equal_approx(off_step), "7: Wrap-around cell (5->0) shift offset matches non-zero (0->1) direction (%s == %s)" % [str(off_wrap), str(off_step)])
 
 	for _i in range(10):
 		diorama.tick_visuals(0.02)
@@ -579,7 +618,9 @@ func _test_section_8_settings_store() -> void:
 	s.muted = true
 	s.slowmo_mode = 2
 	s.lang = "EN"
-	_assert(s.save_to_disk(), "8: SettingsStore.save_to_disk() succeeds to isolated temp path")
+	_assert(s.save_to_disk(), "8: SettingsStore.save_to_disk() first save succeeds to isolated temp path")
+	s.sfx_volume = 0.72
+	_assert(s.save_to_disk() and FileAccess.file_exists(TEMP_SETTINGS_PATH + ".bak"), "8: Second save creates .bak companion file for atomic backup")
 
 	var loaded := SettingsStore.new(TEMP_SETTINGS_PATH)
 	_assert(loaded.load_from_disk(), "8: SettingsStore.load_from_disk() reloads saved v2 JSON")
@@ -624,5 +665,7 @@ func _test_section_8_settings_store() -> void:
 		f.store_string("{corrupt-json!!!")
 		f.close()
 	var corrupt := SettingsStore.new(TEMP_SETTINGS_PATH)
-	_assert(not corrupt.load_from_disk(), "8: Corrupt JSON without backup returns false cleanly")
+	_assert(not corrupt.load_from_disk() and corrupt.last_load_error == "CORRUPT", "8: Corrupt JSON without backup returns false with last_load_error='CORRUPT' (got '%s')" % corrupt.last_load_error)
 	_cleanup_temp_files()
+	for ext: String in ["", ".bak", ".tmp"]:
+		_assert(not FileAccess.file_exists(TEMP_SETTINGS_PATH + ext), "8: Temp settings file cleaned up: %s%s" % [TEMP_SETTINGS_PATH, ext])

@@ -146,6 +146,8 @@ func _init() -> void:
 	var bstore_reload := BinderStore.new(tmp_binder_path)
 	_assert(bstore_reload.heirlooms.size() == 1 and bstore_reload.get_best_finish("L01") == 4, "BinderStore must persist engraved 24K Heirlooms cleanly to disk!")
 	BinderStore.remove_save_files(tmp_binder_path)
+	for ext: String in ["", ".bak", ".tmp"]:
+		_assert(not FileAccess.file_exists(tmp_binder_path + ext), "Temp binder file cleaned up: %s%s" % [tmp_binder_path, ext])
 
 	# Test 10: Anti-blocking BFS + Boss 50% Slam + Deterministic Replay Equivalence
 	var b_block := Board6x6.new()
@@ -826,7 +828,8 @@ func _init() -> void:
 	st.muted = true
 	st.slowmo_mode = 1
 	st.lang = "EN"
-	_assert(st.save_to_disk(), "SettingsStore.save_to_disk() must succeed to isolated temp file")
+	_assert(st.save_to_disk(), "SettingsStore.save_to_disk() first save must succeed to isolated temp file")
+	_assert(st.save_to_disk() and FileAccess.file_exists(test_settings_path + ".bak"), "SettingsStore second save must create .bak companion file")
 	var st_reload := SettingsStore.new(test_settings_path)
 	_assert(st_reload.load_from_disk(), "SettingsStore.load_from_disk() must reload v2 JSON")
 	_assert(
@@ -852,40 +855,41 @@ func _init() -> void:
 	_assert(int(v1_migrated.get("version", 0)) == SettingsStore.SCHEMA_VERSION and is_equal_approx(float(v1_migrated.get("shake_strength", 1.0)), 0.0) and not bool(v1_migrated.get("reduce_camera_motion", true)), "SettingsStore v1->v2 migration must map disabled shake to 0.0 and default reduce_camera_motion=false")
 	BinderStore.remove_save_files(test_settings_path)
 	var bad_sf := FileAccess.open(test_settings_path, FileAccess.WRITE)
+	_assert(bad_sf != null, "Setup must write corrupt settings JSON file")
 	if bad_sf != null:
 		bad_sf.store_string("{invalid-settings-json")
 		bad_sf.close()
 	var st_corrupt := SettingsStore.new(test_settings_path)
-	_assert(not st_corrupt.load_from_disk(), "SettingsStore.load_from_disk() must return false cleanly on corrupt JSON")
+	_assert(not st_corrupt.load_from_disk() and st_corrupt.last_load_error == "CORRUPT", "SettingsStore.load_from_disk() must return false with last_load_error='CORRUPT' on corrupt JSON (got '%s')" % st_corrupt.last_load_error)
 	BinderStore.remove_save_files(test_settings_path)
 	for ext: String in ["", ".bak", ".tmp"]:
 		_assert(not FileAccess.file_exists(test_settings_path + ext), "Temp settings file cleaned up: %s%s" % [test_settings_path, ext])
 
-	# Test 27: Automated src/core/ Zero-SceneTree Purity Gate
-	var core_dir := DirAccess.open("res://src/core")
-	_assert(core_dir != null, "Must be able to open res://src/core for purity scan")
-	var core_gd_count := 0
-	if core_dir != null:
-		core_dir.list_dir_begin()
-		var fname := core_dir.get_next()
-		while fname != "":
-			if not core_dir.current_is_dir() and fname.ends_with(".gd"):
-				core_gd_count += 1
-				var fpath := "res://src/core/" + fname
-				var src := FileAccess.get_file_as_string(fpath)
-				var extends_ref := false
-				var bad_extends := false
-				for line in src.split("\n"):
-					var trimmed := line.strip_edges()
-					if trimmed == "extends RefCounted":
-						extends_ref = true
-					elif trimmed.begins_with("extends ") and trimmed != "extends RefCounted":
-						bad_extends = true
-				_assert(extends_ref and not bad_extends, "src/core/%s must extend RefCounted only" % fname)
-				_assert(src.find("get_tree(") == -1, "src/core/%s must not call get_tree()" % fname)
-			fname = core_dir.get_next()
-		core_dir.list_dir_end()
-	_assert(core_gd_count >= 10, "Expected at least 10 pure .gd scripts in src/core/, scanned %d" % core_gd_count)
+	# Test 27: Automated src/core/ Recursive Zero-SceneTree Purity Gate
+	var core_files: Array[String] = []
+	var scan_ok := _collect_gd_files_recursive("res://src/core", core_files)
+	_assert(scan_ok, "Must recursively open res://src/core for purity scan")
+	var re_extends := RegEx.new()
+	_assert(re_extends.compile("(?m)^\\s*extends\\s+([A-Za-z_]\\w*)") == OK, "re_extends regex compiles")
+	var re_extends_any := RegEx.new()
+	_assert(re_extends_any.compile("(?m)^\\s*extends\\s+\\S+") == OK, "re_extends_any regex compiles")
+	var re_get_tree := RegEx.new()
+	_assert(re_get_tree.compile("\\bget_tree\\s*\\(") == OK, "re_get_tree regex compiles")
+	var re_main_loop := RegEx.new()
+	_assert(re_main_loop.compile("\\bEngine\\.get_main_loop\\s*\\(") == OK, "re_main_loop regex compiles")
+	for fpath: String in core_files:
+		var src := FileAccess.get_file_as_string(fpath)
+		var stripped := _strip_gd_comments_and_strings(src)
+		var ext_matches := re_extends.search_all(stripped)
+		var ext_any_matches := re_extends_any.search_all(stripped)
+		var all_refcounted := ext_matches.size() >= 1 and ext_matches.size() == ext_any_matches.size()
+		for m: RegExMatch in ext_matches:
+			if m.get_string(1) != "RefCounted":
+				all_refcounted = false
+		_assert(all_refcounted, "%s must extend RefCounted only (found %d/%d matches)" % [fpath, ext_matches.size(), ext_any_matches.size()])
+		_assert(re_get_tree.search(stripped) == null, "%s must not call get_tree()" % fpath)
+		_assert(re_main_loop.search(stripped) == null, "%s must not call Engine.get_main_loop()" % fpath)
+	_assert(core_files.size() >= 10, "Expected at least 10 pure .gd scripts in src/core/, scanned %d" % core_files.size())
 
 	print("=== RESULTS: %d PASSED | %d FAILED ===" % [passed, failed])
 	quit(0 if failed == 0 else 1)
@@ -896,3 +900,76 @@ func _find_card_uid(sim: SimEngine, card_id: String) -> int:
 		if String(c["id"]) == card_id:
 			return int(c["uid"])
 	return -1
+
+
+func _collect_gd_files_recursive(dir_path: String, out_files: Array[String]) -> bool:
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return false
+	dir.list_dir_begin()
+	var fname := dir.get_next()
+	while fname != "":
+		if dir.current_is_dir():
+			if not fname.begins_with("."):
+				if not _collect_gd_files_recursive(dir_path.path_join(fname), out_files):
+					dir.list_dir_end()
+					return false
+		elif fname.ends_with(".gd"):
+			out_files.append(dir_path.path_join(fname))
+		fname = dir.get_next()
+	dir.list_dir_end()
+	return true
+
+
+func _strip_gd_comments_and_strings(src: String) -> String:
+	var out := ""
+	var n := src.length()
+	var i := 0
+	var quote := ""
+	var triple := false
+	while i < n:
+		var ch := src.substr(i, 1)
+		if quote != "":
+			if triple:
+				if i + 2 < n and src.substr(i, 3) == quote:
+					out += "\"\""
+					i += 3
+					quote = ""
+					triple = false
+				else:
+					if ch == "\n":
+						out += "\n"
+					i += 1
+			else:
+				if ch == "\\" and i + 1 < n:
+					var next_ch := src.substr(i + 1, 1)
+					if next_ch == "\n":
+						out += "\n"
+					i += 2
+				elif ch == quote:
+					out += quote
+					i += 1
+					quote = ""
+				else:
+					if ch == "\n":
+						out += "\n"
+					i += 1
+			continue
+		if ch == "#":
+			while i < n and src.substr(i, 1) != "\n":
+				i += 1
+			continue
+		if (ch == "\"" or ch == "'"):
+			if i + 2 < n and src.substr(i, 3) == ch + ch + ch:
+				quote = ch + ch + ch
+				triple = true
+				i += 3
+			else:
+				quote = ch
+				triple = false
+				out += ch
+				i += 1
+			continue
+		out += ch
+		i += 1
+	return out
