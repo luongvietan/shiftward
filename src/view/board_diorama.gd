@@ -28,18 +28,18 @@ const FOUNDATION_LIFT: float = 3.0
 const COS_E: float = 0.8660254
 const SIN_E: float = 0.5000000
 
-# Highland Bastion Palette (Moss-Edged Obsidian + Antique Brass harmonizing with Wildflower Meadow!)
-const COL_PATH_TOP := Color("#232B38")
-const COL_PATH_SIDE_L := Color("#161C27")
-const COL_PATH_SIDE_R := Color("#10141D")
-const COL_PATH_EDGE := Color("#3D4B63")
-const COL_FOUND_TOP := Color("#323D50")
-const COL_FOUND_SIDE_L := Color("#212937")
-const COL_FOUND_SIDE_R := Color("#181E29")
-const COL_FOUND_EDGE := Color("#657796")
+# Highland Bastion Palette (Obsidian & Antique Gold harmonizing with Twilight Sanctuary Meadow)
+const COL_PATH_TOP := Color("#1B212E")
+const COL_PATH_SIDE_L := Color("#121620")
+const COL_PATH_SIDE_R := Color("#0B0E16")
+const COL_PATH_EDGE := Color("#364258")
+const COL_FOUND_TOP := Color("#283144")
+const COL_FOUND_SIDE_L := Color("#1A202E")
+const COL_FOUND_SIDE_R := Color("#121722")
+const COL_FOUND_EDGE := Color("#5A6B88")
 const COL_ANCHOR_TOP := Color("#3E4A60")
-const COL_MOSS_TRIM := Color("#4C8A4E")
-const COL_BRASS := Color("#D8A646")
+const COL_MOSS_TRIM := Color("#264A40")
+const COL_BRASS := Color("#C89B3C")
 const COL_AMBER := Color("#FF9E2C")
 const COL_TEAL := Color("#2EE6D6")
 const COL_DANGER := Color("#E63946")
@@ -1351,13 +1351,13 @@ func _sync_physical_vfx_buckets() -> void:
 	for bk in _vfx_bucket_nodes.values():
 		(bk as _PhysicalVfxBucket).items.clear()
 
-	# 1. Airborne Cherry Blossom Petals (color shifts cool purple-pink in cloud shadow -> pearl-white in sun!)
+	# 1. Airborne Dusk-Blossom Sakura Petals (muted plum-rose in cloud shadow -> moonlit blush in light)
 	for pt in _petals:
 		var px := float(pt["x"])
 		var py := float(pt["y"])
 		var pz := float(pt["z"])
 		var in_shadow := sample_cloud_shadow(Vector2(px, py)) > 0.5
-		var col := Color("#C97CA8") if in_shadow else Color("#FFF4F7")
+		var col := Color("#8F496B") if in_shadow else Color("#E6C0D2")
 		var screen_p := Vector2(px, py - pz * 0.85)
 		var bz := int(round(float(phys_depth_z_index(py, pz)) / 20.0)) * 20
 		_push_vfx_bucket(bz, { "screen_pos": screen_p, "color": col, "size": float(pt["sz"]), "shape": 0 })
@@ -2078,35 +2078,61 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 		var heat := sim.board.row_heat[r]
 		var row_locked := heat >= 2
 		for d: int in [-1, 1]:
-			var hp := get_rail_handle_pos(r, d)
+			var raw_hp := get_rail_handle_pos(r, d)
+			var hp := Vector2(floorf(raw_hp.x), floorf(raw_hp.y))
 			var is_hov: bool = (hover_rail_row == r and hover_rail_dir == d)
 			var is_tut: bool = (tutorial_highlight_rail_row == r and tutorial_highlight_rail_dir == d)
 			var h_alpha := 0.34 if (dim_inactive_handles and not is_hov) else 1.0
-			var rad := 6.0 if (is_hov or is_tut) else (4.6 if emphasize_rails else 3.8)
-			var bg := Color("#4B151B") if row_locked else (COL_TEAL if (is_hov or is_tut) else (Color("#163940") if emphasize_rails else Color("#151C28")))
-			var bdr := COL_DANGER if row_locked else (COL_OC_GOLD if (is_hov or is_tut) else (COL_TEAL if emphasize_rails else COL_BRASS))
-			canvas.draw_circle(hp, rad + 1.0, Color(0.04, 0.06, 0.09, 0.85 * h_alpha))
-			canvas.draw_circle(hp, rad, Color(bg.r, bg.g, bg.b, bg.a * h_alpha))
-			canvas.draw_arc(hp, rad, 0.0, TAU, 16, Color(bdr.r, bdr.g, bdr.b, bdr.a * h_alpha), 1.0)
-			# Crisp pixel arrow chevron inside handle
-			var dir_v := (grid_to_iso(1.0, 0.0, 0.0) - grid_to_iso(0.0, 0.0, 0.0)).normalized() * float(d)
-			var perp := Vector2(-dir_v.y, dir_v.x)
-			var col_arr := Color("#0E1117") if (is_hov or is_tut) else (COL_DANGER if row_locked else COL_OC_GOLD)
-			canvas.draw_colored_polygon(PackedVector2Array([
-				hp + dir_v * 2.6,
-				hp - dir_v * 1.8 + perp * 2.0,
-				hp - dir_v * 1.8 - perp * 2.0,
-			]), Color(col_arr.r, col_arr.g, col_arr.b, col_arr.a * h_alpha))
+			var rad := 6.2 if (is_hov or is_tut) else (5.0 if emphasize_rails else 4.2)
+			var inner_rad := maxf(2.0, rad - 1.3)
+			var shadow_pts := _make_diamond_pts(hp, rad + 1.2)
+			var bevel_pts := _make_diamond_pts(hp, rad)
+			var core_pts := _make_diamond_pts(hp, inner_rad)
+			var bevel_col := COL_DANGER if row_locked else (COL_TEAL if (is_hov or is_tut) else (Color("#E8C97A") if emphasize_rails else COL_BRASS))
+			var core_col := Color("#3D1218") if row_locked else (COL_TEAL if (is_hov or is_tut) else (Color("#12363C") if emphasize_rails else Color("#111622")))
+			var hi_col := Color("#FF9EA8") if row_locked else (COL_OC_GOLD if (is_hov or is_tut) else Color("#FFF2C2"))
+			var sh_col := Color("#6E1620") if row_locked else (Color("#0E6E6A") if (is_hov or is_tut) else Color("#5C4622"))
+
+			canvas.draw_colored_polygon(shadow_pts, Color(0.03, 0.04, 0.07, 0.88 * h_alpha))
+			canvas.draw_colored_polygon(bevel_pts, Color(bevel_col.r, bevel_col.g, bevel_col.b, bevel_col.a * h_alpha))
+			canvas.draw_colored_polygon(core_pts, Color(core_col.r, core_col.g, core_col.b, core_col.a * h_alpha))
+			# Crisp 1px upper-left brushed-gold highlight catch + lower-right bronze chamfer shadow
+			canvas.draw_line(hp + Vector2(-rad, 0.0), hp + Vector2(0.0, -rad), Color(hi_col.r, hi_col.g, hi_col.b, 0.90 * h_alpha), 1.0)
+			canvas.draw_line(hp + Vector2(rad, 0.0), hp + Vector2(0.0, rad), Color(sh_col.r, sh_col.g, sh_col.b, 0.88 * h_alpha), 1.0)
+
+			# Razor-sharp directional pixel chevron or locked X glyph inside clasp
+			if row_locked:
+				var x_col := Color(COL_DANGER.r, COL_DANGER.g, COL_DANGER.b, h_alpha)
+				canvas.draw_line(hp + Vector2(-1.6, -1.6), hp + Vector2(1.6, 1.6), x_col, 1.0)
+				canvas.draw_line(hp + Vector2(-1.6, 1.6), hp + Vector2(1.6, -1.6), x_col, 1.0)
+			else:
+				var dir_v := (grid_to_iso(1.0, 0.0, 0.0) - grid_to_iso(0.0, 0.0, 0.0)).normalized() * float(d)
+				var perp := Vector2(-dir_v.y, dir_v.x)
+				var col_arr := Color("#0B0E14") if (is_hov or is_tut) else Color("#F0D484")
+				var arr_a := Color(col_arr.r, col_arr.g, col_arr.b, col_arr.a * h_alpha)
+				var tip := Vector2(floorf(hp.x + dir_v.x * 2.0), floorf(hp.y + dir_v.y * 2.0))
+				var wing_a := hp - dir_v * 1.4 + perp * 1.9
+				var wing_b := hp - dir_v * 1.4 - perp * 1.9
+				canvas.draw_polyline(PackedVector2Array([wing_a, tip, wing_b]), arr_a, 1.1)
+				canvas.draw_rect(Rect2(tip.x, tip.y, 1.0, 1.0), arr_a)
 
 	if active_card_dragging and (sv == "PIVOT_2X2" or sv == "ANY"):
 		for pv in PIVOT_COORDS:
-			var pp := get_pivot_handle_pos(pv.x, pv.y)
+			var raw_pp := get_pivot_handle_pos(pv.x, pv.y)
+			var pp := Vector2(floorf(raw_pp.x), floorf(raw_pp.y))
 			var is_h := (hover_pivot == pv)
 			var pv_alpha := 0.34 if (dim_inactive_handles and not is_h) else 1.0
-			var pv_fill := COL_TEAL if is_h else Color("#16343B")
-			var pv_bdr := COL_OC_GOLD if is_h else COL_TEAL
-			canvas.draw_circle(pp, 4.8 if is_h else 3.5, Color(pv_fill.r, pv_fill.g, pv_fill.b, pv_fill.a * pv_alpha))
-			canvas.draw_arc(pp, 4.8 if is_h else 3.5, 0.0, TAU, 14, Color(pv_bdr.r, pv_bdr.g, pv_bdr.b, pv_bdr.a * pv_alpha), 1.0)
+			var pr := 5.0 if is_h else 3.8
+			var pv_bevel := COL_OC_GOLD if is_h else COL_TEAL
+			var pv_core := Color("#12363C") if is_h else Color("#111622")
+			var pv_hi := Color("#FFF2C2") if is_h else Color("#A5F3FC")
+			var pv_stud := Color("#FFF2C2") if is_h else Color("#E8C97A")
+			canvas.draw_colored_polygon(_make_octagon_pts(pp, pr + 1.1), Color(0.03, 0.04, 0.07, 0.88 * pv_alpha))
+			canvas.draw_colored_polygon(_make_octagon_pts(pp, pr), Color(pv_bevel.r, pv_bevel.g, pv_bevel.b, pv_bevel.a * pv_alpha))
+			canvas.draw_colored_polygon(_make_octagon_pts(pp, maxf(1.8, pr - 1.2)), Color(pv_core.r, pv_core.g, pv_core.b, pv_core.a * pv_alpha))
+			var ch := pr * 0.45
+			canvas.draw_line(pp + Vector2(-pr, -ch), pp + Vector2(-ch, -pr), Color(pv_hi.r, pv_hi.g, pv_hi.b, 0.88 * pv_alpha), 1.0)
+			canvas.draw_rect(Rect2(pp.x - 1.0, pp.y - 1.0, 2.0, 2.0), Color(pv_stud.r, pv_stud.g, pv_stud.b, pv_alpha))
 
 	# 8. Tutorial Pulse Reticles
 	var tp := 0.5 + 0.5 * sin(_time * 8.0)
@@ -2120,6 +2146,29 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 	if tutorial_highlight_rail_row != -1 and tutorial_highlight_rail_dir != 0:
 		var rp := get_rail_handle_pos(tutorial_highlight_rail_row, tutorial_highlight_rail_dir)
 		canvas.draw_arc(rp, 8.0 + tp * 3.5, 0.0, TAU, 16, COL_TEAL.lerp(COL_OC_GOLD, tp), 1.4)
+
+
+func _make_diamond_pts(center: Vector2, rad: float) -> PackedVector2Array:
+	return PackedVector2Array([
+		center + Vector2(0.0, -rad),
+		center + Vector2(rad, 0.0),
+		center + Vector2(0.0, rad),
+		center + Vector2(-rad, 0.0),
+	])
+
+
+func _make_octagon_pts(center: Vector2, rad: float) -> PackedVector2Array:
+	var c := rad * 0.45
+	return PackedVector2Array([
+		center + Vector2(-c, -rad),
+		center + Vector2(c, -rad),
+		center + Vector2(rad, -c),
+		center + Vector2(rad, c),
+		center + Vector2(c, rad),
+		center + Vector2(-c, rad),
+		center + Vector2(-rad, c),
+		center + Vector2(-rad, -c),
+	])
 
 
 func _get_tower_effective_range(t: Dictionary, level_override: int = -1) -> float:

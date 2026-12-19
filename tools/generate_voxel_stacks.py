@@ -15,6 +15,7 @@ Inspired directly by @BeyondTheBoxCN (VX-92 Kestrel):
 - Also renders crisp 4x nearest-neighbor isometric preview icons (assets/voxels/icons/*.png)
   for Dual-Cast cards and a verification contact sheet (media/voxel_stacks_contact_sheet.png).
 """
+import argparse
 import json
 import math
 import os
@@ -74,6 +75,26 @@ C_PINE_MID = (42, 102, 70)
 C_PINE_LIGHT = (74, 146, 92)
 C_FLAG_RED = (224, 58, 58)
 C_FLAG_WHITE = (244, 242, 236)
+
+# Harmonized Twilight Sanctuary Flora & War Banner Palette (matches hero_visual_target.png)
+C_EBONY_BARK_DARK = (34, 24, 38)
+C_EBONY_BARK_LIT = (52, 38, 56)
+C_DUSK_PLUM_SHADOW = (86, 36, 62)
+C_DUSK_ROSE_MID = (144, 68, 102)
+C_DUSK_BLUSH_HI = (216, 162, 186)
+
+C_CEDAR_BARK = (36, 28, 30)
+C_CEDAR_DEEP = (15, 34, 32)
+C_CEDAR_MID = (25, 56, 48)
+C_CEDAR_LIGHT = (46, 88, 76)
+
+C_BANNER_OBS = (22, 26, 36)
+C_BANNER_STEEL = (56, 64, 78)
+C_BANNER_BRASS = (158, 120, 52)
+C_BANNER_GOLD = (214, 168, 74)
+C_BANNER_LANTERN = (255, 206, 108)
+C_BANNER_CRIMSON_DARK = (148, 28, 44)
+C_BANNER_CRIMSON_LIT = (188, 42, 56)
 
 
 class VoxelGrid:
@@ -543,70 +564,202 @@ def build_landmark_anchor() -> VoxelGrid:
     return g
 
 
+def _stamp_branch_segment(g: VoxelGrid, p0, p1, r0: float, r1: float, col_dark, col_lit) -> None:
+    steps = max(4, int(math.ceil(max(abs(p1[0] - p0[0]), abs(p1[1] - p0[1]), abs(p1[2] - p0[2])) * 2.5)))
+    for i in range(steps + 1):
+        t = i / float(steps)
+        cx = p0[0] + (p1[0] - p0[0]) * t
+        cy = p0[1] + (p1[1] - p0[1]) * t
+        cz = p0[2] + (p1[2] - p0[2]) * t
+        r = r0 + (r1 - r0) * t
+        ir = max(0, int(math.ceil(r)))
+        for dz in range(-ir, ir + 1):
+            for dy in range(-ir, ir + 1):
+                for dx in range(-ir, ir + 1):
+                    if dx * dx + dy * dy + dz * dz <= r * r + 0.12:
+                        vx, vy, vz = int(round(cx + dx)), int(round(cy + dy)), int(round(cz + dz))
+                        col = col_lit if (dx < 0 or dy < 0) else col_dark
+                        g.set(vx, vy, vz, col, MAT_MATTE)
+
+
 def build_prop_sakura_tree() -> VoxelGrid:
-    """Lush Layered Voxel Cherry Blossom Tree (honoring @BeyondTheBoxCN's iconic sakura meadow!)."""
+    """Sculpted Twilight Dusk-Blossom Sakura Tree with gnarled ebony-plum trunk & 4 windswept canopy tiers."""
     g = VoxelGrid(24, 24, 24)
-    rng = np.random.default_rng(101)
-    # Gnarled dark bark trunk + flared roots
-    g.fill_cyl(11.5, 11.5, 2.4, 0, 10, C_WOOD_DARK, MAT_MATTE)
-    for dx, dy in [(-3, 0), (3, 0), (0, -3), (0, 3)]:
-        g.fill_box(11 + dx, 11 + dy, 0, 12 + dx, 12 + dy, 2, C_WOOD_DARK, MAT_MATTE)
-    # 5 lush overlapping blossom clusters
-    clusters = [
-        (11.5, 11.5, 16.5, 7.2, 7.2, 5.2),
-        (7.5, 10.0, 14.5, 5.2, 5.2, 4.2),
-        (15.5, 12.5, 14.2, 5.0, 5.0, 4.0),
-        (11.0, 15.5, 13.5, 5.0, 4.8, 3.8),
-        (11.5, 8.0, 18.5, 4.6, 4.6, 3.6),
+    rng = np.random.default_rng(2026)
+
+    # Flared twisted roots anchoring base to meadow
+    root_tips = [
+        ((10.5, 11.5, 2.0), (6.5, 10.0, 0.2)),
+        ((12.0, 11.5, 2.0), (15.5, 10.5, 0.2)),
+        ((11.0, 12.5, 2.0), (9.0, 16.0, 0.2)),
+        ((12.0, 12.0, 2.0), (15.0, 15.0, 0.2)),
     ]
-    for cx, cy, cz, rx, ry, rz in clusters:
-        for z in range(8, 24):
+    for p0, p1 in root_tips:
+        _stamp_branch_segment(g, p0, p1, 1.35, 0.72, C_EBONY_BARK_DARK, C_EBONY_BARK_LIT)
+
+    # Sweeping gnarled S-curve trunk rising from (11.2, 12.0) to (12.0, 11.0)
+    trunk_pts = [
+        (11.2, 12.0, 0.5, 2.05),
+        (10.0, 11.4, 3.5, 1.75),
+        (11.4, 10.6, 6.8, 1.50),
+        (12.2, 11.0, 9.8, 1.25),
+    ]
+    for i in range(len(trunk_pts) - 1):
+        a, b = trunk_pts[i], trunk_pts[i + 1]
+        _stamp_branch_segment(g, a[:3], b[:3], a[3], b[3], C_EBONY_BARK_DARK, C_EBONY_BARK_LIT)
+
+    # 4 gnarled outward-reaching primary boughs supporting stratified dusk-blossom canopies
+    boughs = [
+        ((11.4, 10.8, 8.8), (7.6, 8.6, 14.8), (6.2, 7.6, 16.6), 1.05, 0.62),   # NW high bough
+        ((12.2, 11.0, 9.2), (15.8, 9.2, 13.8), (17.2, 8.8, 15.2), 1.00, 0.60),  # NE mid-high bough
+        ((10.6, 11.2, 7.6), (6.6, 14.2, 11.4), (5.5, 15.2, 12.4), 0.96, 0.56),  # SW low sweeping bough
+        ((12.2, 11.2, 8.4), (16.4, 14.4, 11.2), (17.6, 15.4, 12.4), 0.96, 0.56), # SE windswept bough
+        ((12.0, 10.8, 9.8), (11.5, 10.6, 15.8), (11.4, 10.6, 18.8), 0.92, 0.55), # Crown stem
+    ]
+    for p0, p_mid, p1, r0, r1 in boughs:
+        _stamp_branch_segment(g, p0, p_mid, r0, (r0 + r1) * 0.52, C_EBONY_BARK_DARK, C_EBONY_BARK_LIT)
+        _stamp_branch_segment(g, p_mid, p1, (r0 + r1) * 0.52, r1, C_EBONY_BARK_DARK, C_EBONY_BARK_LIT)
+
+    # 4 primary stratified horizontal-tiered dusk-blossom pads + slender upper crown tuft
+    pads = [
+        (7.2, 8.2, 16.8, 5.4, 4.8, 2.35, 0.4),    # NW tier
+        (16.6, 9.2, 15.4, 5.2, 4.6, 2.25, 1.7),   # NE tier
+        (6.4, 14.8, 12.8, 4.9, 4.3, 2.15, 2.9),   # SW lower tier
+        (17.0, 15.0, 12.6, 5.0, 4.4, 2.15, 4.1),  # SE lower tier
+        (11.6, 10.8, 20.2, 5.2, 4.6, 2.20, 0.9),  # Windswept crown tier
+    ]
+    for cx, cy, cz, rx, ry, rz, phase in pads:
+        for z in range(max(9, int(cz - rz - 1)), min(24, int(cz + rz + 2))):
             for y in range(24):
                 for x in range(24):
-                    v = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 + ((z - cz) / rz) ** 2
-                    if v <= 1.0 and rng.random() > 0.14:
-                        if z > 17 or (x < 11 and z > 14):
-                            col = C_SAKURA_LIGHT if rng.random() > 0.35 else C_SAKURA_MID
-                        elif z < 13:
-                            col = C_SAKURA_DEEP
+                    dx = x - cx
+                    dy = y - cy
+                    dz = z - cz
+                    ang = math.atan2(dy, dx)
+                    # Gentle scalloped edge so pads feel wind-layered rather than hard ellipses
+                    scallop = 1.0 + 0.14 * math.sin(ang * 4.0 + phase) + 0.08 * math.cos(ang * 7.0 - phase * 0.7)
+                    # Flatten underside for classic Japanese/dark-fantasy dusk-sakura strata
+                    rz_eff = rz * (0.72 if dz < 0 else 1.08)
+                    val = (dx / (rx * scallop)) ** 2 + (dy / (ry * scallop)) ** 2 + (dz / rz_eff) ** 2
+                    if val <= 1.0:
+                        if val > 0.78 and rng.random() < 0.24:
+                            continue
+                        # Upper-left moonlit blush highlights, twilight rose body, deep plum underside
+                        lit_score = (dz / max(0.5, rz)) * 0.95 - (dx / rx) * 0.42 - (dy / ry) * 0.36
+                        if lit_score > 0.36:
+                            col = C_DUSK_BLUSH_HI if (val < 0.88 or rng.random() > 0.25) else C_DUSK_ROSE_MID
+                        elif dz < -0.15 or lit_score < -0.28:
+                            col = C_DUSK_PLUM_SHADOW
                         else:
-                            col = C_SAKURA_MID
+                            col = C_DUSK_ROSE_MID
                         g.set(x, y, z, col, MAT_MATTE)
     return g
 
 
 def build_prop_pine_tree() -> VoxelGrid:
-    """Tiered Deep-Green Highland Conifer Tree."""
+    """Sculpted Ancient Highland Twilight Cedar with notched serrated drooping conifer boughs."""
     g = VoxelGrid(20, 20, 24)
-    g.fill_cyl(9.5, 9.5, 2.0, 0, 7, C_WOOD_DARK, MAT_MATTE)
-    tiers = [(5, 11, 7.8), (9, 16, 6.2), (14, 20, 4.4), (18, 23, 2.6)]
-    for z0, z1, r0 in tiers:
-        for z in range(z0, z1 + 1):
-            t = (z - z0) / max(1, z1 - z0)
-            r = max(0.8, r0 * (1.0 - t * 0.72))
-            for y in range(20):
-                for x in range(20):
-                    d = math.hypot(x - 9.5, y - 9.5)
-                    if d <= r:
-                        col = C_PINE_LIGHT if (x < 9 and z > z0 + 2) else (C_PINE_MID if d > r * 0.45 else C_PINE_DEEP)
-                        g.set(x, y, z, col, MAT_MATTE)
+    # Dark gnarled cedar trunk + subtle root buttresses
+    g.fill_cyl(9.5, 9.5, 1.85, 0, 6, C_CEDAR_BARK, MAT_MATTE)
+    g.fill_cyl(9.5, 9.5, 1.30, 6, 17, C_CEDAR_BARK, MAT_MATTE)
+    g.fill_cyl(9.5, 9.5, 0.85, 17, 21, C_CEDAR_BARK, MAT_MATTE)
+    for dx, dy in [(-2, 0), (2, 0), (0, -2), (0, 2)]:
+        g.fill_box(9 + dx, 9 + dy, 0, 10 + dx, 10 + dy, 1, C_CEDAR_BARK, MAT_MATTE)
+
+    # 5 notched serrated conifer bough tiers with slight downward frond droop
+    tiers = [
+        (5, 9, 8.2, 7, 0.0),
+        (8, 13, 6.9, 6, 0.58),
+        (12, 17, 5.5, 6, 1.12),
+        (16, 20, 4.0, 5, 1.65),
+        (19, 23, 2.3, 4, 2.15),
+    ]
+    for z0, z1, r0, lobes, twist in tiers:
+        span = max(1, z1 - z0)
+        for y in range(20):
+            for x in range(20):
+                dx = x - 9.5
+                dy = y - 9.5
+                d = math.hypot(dx, dy)
+                ang = math.atan2(dy, dx)
+                # Notched serrated star outline with crisp gaps between cedar fronds
+                lobe = 0.72 + 0.30 * abs(math.cos(ang * (lobes * 0.5) + twist))
+                notch = 0.90 + 0.12 * math.sin(ang * lobes * 2.0 - twist)
+                max_r_base = r0 * lobe * notch
+                for z in range(z0, z1 + 1):
+                    t = (z - z0) / float(span)
+                    r_here = max(0.65, max_r_base * (1.0 - t * 0.76))
+                    if d <= r_here:
+                        # Subtle frond droop at outer tips gives authentic twilight cedar silhouette
+                        frac_r = d / max(0.5, max_r_base)
+                        dz_drop = 1 if (frac_r > 0.68 and z > z0 and z <= z0 + 2) else 0
+                        tz = max(2, z - dz_drop)
+                        is_upper_left = (dx < 2.2 and dy < 2.2 and (t > 0.16 or frac_r > 0.54))
+                        if tz <= z0 or frac_r < 0.34:
+                            col = C_CEDAR_DEEP
+                        elif is_upper_left and frac_r > 0.44:
+                            col = C_CEDAR_LIGHT
+                        else:
+                            col = C_CEDAR_MID
+                        g.set(x, y, tz, col, MAT_MATTE)
     return g
 
 
 def build_prop_windsock() -> VoxelGrid:
-    """Iconic Red-and-White Striped Highland Windsock Pole (sways with vector wind field!)."""
+    """Obsidian & Antique-Gold Sanctuary War Banner Standard with glowing lantern finial & crimson pennant."""
     g = VoxelGrid(18, 12, 22)
-    g.fill_cyl(3.5, 5.5, 1.4, 0, 2, C_BRASS_DARK, MAT_METAL)
-    g.fill_box(3, 5, 2, 4, 6, 20, C_STEEL_LIGHT, MAT_METAL)
-    # Tapered horizontal striped fabric cone extending along +X at z=16..20
-    for k in range(1, 13):
-        x = 4 + k
-        r = max(0.9, 2.4 - k * 0.12)
-        col = C_FLAG_RED if ((k // 2) % 2 == 0) else C_FLAG_WHITE
-        for y in range(12):
-            for z in range(15, 22):
-                if math.hypot(y - 5.5, z - 18.2) <= r:
-                    g.set(x, y, z, col, MAT_MATTE)
+
+    # Carved dark-obsidian & brushed-brass pedestal anchored at x=3..4, y=5..6
+    g.fill_box(1, 3, 0, 6, 8, 0, C_BANNER_OBS, MAT_MATTE)
+    g.fill_box(2, 4, 1, 5, 7, 1, C_BANNER_OBS, MAT_MATTE)
+    for bx, by in [(1, 3), (6, 3), (1, 8), (6, 8)]:
+        g.set(bx, by, 0, C_BANNER_BRASS, MAT_METAL)
+    g.fill_box(2, 4, 2, 5, 7, 2, C_BANNER_BRASS, MAT_METAL)
+    g.fill_box(3, 5, 2, 4, 6, 3, C_BANNER_GOLD, MAT_METAL)
+
+    # Dark steel mast with brushed antique-gold collar rings
+    g.fill_box(3, 5, 3, 4, 6, 16, C_BANNER_STEEL, MAT_METAL)
+    for rz in (7, 11, 16):
+        g.fill_box(3, 5, rz, 4, 6, rz, C_BANNER_GOLD, MAT_METAL)
+    # Short gold mounting bracket extending +X toward pennant sleeve
+    g.fill_box(4, 5, 16, 5, 6, 16, C_BANNER_GOLD, MAT_METAL)
+
+    # Unobstructed glowing antique-gold spirit lantern finial crowning the standard (z=17..21)
+    g.fill_box(2, 4, 17, 5, 7, 17, C_BANNER_BRASS, MAT_METAL)
+    g.fill_box(3, 5, 18, 4, 6, 19, C_BANNER_LANTERN, MAT_EMISSIVE)
+    g.fill_box(2, 4, 20, 5, 7, 20, C_BANNER_BRASS, MAT_METAL)
+    g.fill_box(3, 5, 21, 4, 6, 21, C_BANNER_GOLD, MAT_METAL)
+
+    # Sleek bifurcated/tapered royal crimson silk war-pennant streaming cleanly along +X
+    for k in range(12):
+        x = 5 + k
+        wave_y = math.sin(k * 0.52) * 0.48
+        y_main = 5 if wave_y <= 0.12 else 6
+        z_top = 16 if k < 4 else (15 if k < 10 else 15)
+        z_bot = 9 if k < 3 else (10 if k < 8 else (11 if k < 11 else 10))
+        for z in range(z_bot, z_top + 1):
+            # Clean bifurcated swallowtail notch at the trailing tip
+            if k >= 9 and z in (12, 13):
+                continue
+            if k == 10 and z == 14:
+                continue
+            if k == 11 and z in (11, 14):
+                continue
+            # Sleek antique-gold trim strictly on mast sleeve & top/lower hems (plenty of bold crimson!)
+            is_trim = (k == 0) or (z == z_top and k <= 9) or (z == z_bot and k <= 6)
+            is_lit_fold = (z >= z_top - 2) and (k % 4 in (1, 2) or k >= 9)
+            if is_trim:
+                col = C_BANNER_GOLD
+                mat = MAT_METAL
+            elif is_lit_fold:
+                col = C_BANNER_CRIMSON_LIT
+                mat = MAT_MATTE
+            else:
+                col = C_BANNER_CRIMSON_DARK
+                mat = MAT_MATTE
+            g.set(x, y_main, z, col, mat)
+            if k <= 7:
+                g.set(x, 6 if y_main == 5 else 5, z, col if is_trim else C_BANNER_CRIMSON_DARK, mat)
     return g
 
 
@@ -754,6 +907,36 @@ def build_bayer_spell_card(kind: str) -> Image.Image:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="SHIFTWARD voxel slice-stack compiler")
+    parser.add_argument(
+        "--props-only",
+        action="store_true",
+        help="Rebuild and update ONLY prop_sakura_tree, prop_pine_tree, and prop_windsock.",
+    )
+    args = parser.parse_args()
+
+    prop_builders = {
+        "prop_sakura_tree": build_prop_sakura_tree,
+        "prop_pine_tree": build_prop_pine_tree,
+        "prop_windsock": build_prop_windsock,
+    }
+
+    if args.props_only:
+        manifest_path = os.path.join(OUT_DIR, "voxel_manifest.json")
+        with open(manifest_path, "r", encoding="utf-8") as f:
+            manifest = json.load(f)
+        total_voxels = 0
+        for name, fn in prop_builders.items():
+            g = fn()
+            meta = g.export_slice_strips(name)
+            manifest[name] = meta
+            total_voxels += meta["voxels"]
+            print(f"  [VOXEL] {name:<22} | {meta['sx']}x{meta['sy']}x{meta['sz']} | {meta['voxels']:5d} voxels")
+        with open(manifest_path, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, indent=2)
+        print(f"[DONE] Rebuilt {len(prop_builders)} perimeter prop models ({total_voxels:,} voxels total) -> {manifest_path}")
+        return
+
     builders = {
         "tower_T01_base": build_tower_pyro_base,
         "tower_T01_turret": build_tower_pyro_turret,
@@ -769,9 +952,7 @@ def main() -> None:
         "enemy_anchor_brute": build_enemy_boss_anchor_brute,
         "landmark_core": build_landmark_core,
         "landmark_anchor": build_landmark_anchor,
-        "prop_sakura_tree": build_prop_sakura_tree,
-        "prop_pine_tree": build_prop_pine_tree,
-        "prop_windsock": build_prop_windsock,
+        **prop_builders,
     }
 
     grids = {}

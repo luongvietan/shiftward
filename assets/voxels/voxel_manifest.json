@@ -130,7 +130,7 @@
     "sx": 24,
     "sy": 24,
     "sz": 24,
-    "voxels": 1752,
+    "voxels": 1157,
     "albedo": "res://assets/voxels/prop_sakura_tree_albedo.png",
     "normal": "res://assets/voxels/prop_sakura_tree_normal.png"
   },
@@ -139,7 +139,7 @@
     "sx": 20,
     "sy": 20,
     "sz": 24,
-    "voxels": 1212,
+    "voxels": 808,
     "albedo": "res://assets/voxels/prop_pine_tree_albedo.png",
     "normal": "res://assets/voxels/prop_pine_tree_normal.png"
   },
@@ -148,7 +148,7 @@
     "sx": 18,
     "sy": 12,
     "sz": 22,
-    "voxels": 190,
+    "voxels": 290,
     "albedo": "res://assets/voxels/prop_windsock_albedo.png",
     "normal": "res://assets/voxels/prop_windsock_normal.png"
   },
