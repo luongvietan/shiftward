@@ -97,7 +97,7 @@ func apply_dict(raw: Dictionary) -> void:
 	if raw.has("slowmo_mode") and typeof(raw["slowmo_mode"]) in [TYPE_INT, TYPE_FLOAT]:
 		var mode_val := float(raw["slowmo_mode"])
 		if is_finite(mode_val):
-			slowmo_mode = clampi(int(mode_val), 0, 2)
+			slowmo_mode = clampi(int(clampf(mode_val, 0.0, 2.0)), 0, 2)
 	if raw.has("lang") and typeof(raw["lang"]) == TYPE_STRING:
 		var candidate := String(raw["lang"]).strip_edges().to_upper()
 		if candidate in VALID_LANGS:

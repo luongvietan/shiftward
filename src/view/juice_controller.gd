@@ -45,7 +45,7 @@ const POPUP_RING_ASPECT: float = 0.52
 const POPUP_FAN_RADIUS_PX: float = 26.0
 const POPUP_FAN_STEP_X: float = 18.0
 const POPUP_FAN_STEP_Y: float = 8.0
-const POPUP_FAN_MAX_ATTEMPTS: int = 6
+const POPUP_FAN_MAX_ATTEMPTS: int = 12
 const CALLOUT_MIN_X: float = 260.0
 const CALLOUT_MAX_X: float = 1020.0
 const CALLOUT_MIN_Y: float = 128.0
@@ -55,7 +55,7 @@ const CALLOUT_X_WINDOW: float = 460.0
 
 const REST_SCALE_META: StringName = &"_juice_rest_scale"
 const POP_TWEEN_META: StringName = &"_juice_pop_tween"
-const POP_EXIT_FLAG_META: StringName = &"_juice_pop_exit_hooked"
+const POP_EXIT_CB_META: StringName = &"_juice_pop_exit_cb"
 
 const POPUP_LANES: Array[float] = [0.0, -18.0, 18.0, -9.0, 9.0, -28.0, 28.0]
 const CALLOUT_Y_OFFSETS: Array[float] = [0.0, 38.0, -38.0, 76.0, -76.0, 114.0, -114.0]
@@ -148,28 +148,28 @@ func feedback(tier: int, pos: Vector2, color: Color = Color.WHITE, options: Dict
 	var fx_color := _soften_flash_color(color) if reduce_flashing else color
 	var skip_stop := bool(options.get("skip_hit_stop", false))
 	var no_zoom := bool(options.get("no_zoom", false))
-	var has_trauma := options.has("trauma") and is_finite(float(options["trauma"]))
-	var has_particles := options.has("particles")
-	var has_hit_stop := options.has("hit_stop") and is_finite(float(options["hit_stop"]))
+	var has_trauma := options.has("trauma") and typeof(options["trauma"]) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(options["trauma"]))
+	var has_particles := options.has("particles") and typeof(options["particles"]) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(options["particles"]))
+	var has_hit_stop := options.has("hit_stop") and typeof(options["hit_stop"]) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(options["hit_stop"]))
 
 	match tier:
 		FeedbackTier.SMALL:
 			add_trauma(float(options["trauma"]) if has_trauma else 0.12)
-			var count := maxi(0, int(options["particles"])) if has_particles else 3
+			var count := maxi(0, int(clampf(float(options["particles"]), 0.0, float(MAX_PARTICLES)))) if has_particles else 3
 			spawn_burst(pos, fx_color, count, 28.0, 88.0, 2.0, 3.8, 0.28, 70.0)
 		FeedbackTier.MEDIUM:
 			add_trauma(float(options["trauma"]) if has_trauma else 0.36)
 			if not skip_stop:
 				var stop_dur := float(options["hit_stop"]) if has_hit_stop else 0.048
 				trigger_hit_stop(stop_dur, DEFAULT_HIT_STOP_SLOW, bool(options.get("skip_if_active", true)))
-			var count := maxi(0, int(options["particles"])) if has_particles else 10
+			var count := maxi(0, int(clampf(float(options["particles"]), 0.0, float(MAX_PARTICLES)))) if has_particles else 10
 			spawn_burst(pos, fx_color, count, 48.0, 150.0, 2.5, 5.2, 0.42, 110.0)
 		FeedbackTier.LARGE:
 			add_trauma(float(options["trauma"]) if has_trauma else 0.78)
 			if not skip_stop:
 				var stop_dur := float(options["hit_stop"]) if has_hit_stop else 0.11
 				trigger_hit_stop(stop_dur, DEFAULT_HIT_STOP_SLOW, bool(options.get("skip_if_active", false)))
-			var count := maxi(0, int(options["particles"])) if has_particles else 24
+			var count := maxi(0, int(clampf(float(options["particles"]), 0.0, float(MAX_PARTICLES)))) if has_particles else 24
 			spawn_burst(pos, fx_color, count, 72.0, 225.0, 3.0, 6.8, 0.56, 130.0)
 			spawn_shockwave_ring(pos, fx_color, 150.0, 0.54, 6.5)
 			if not no_zoom:
@@ -177,11 +177,11 @@ func feedback(tier: int, pos: Vector2, color: Color = Color.WHITE, options: Dict
 
 
 func add_trauma(amount: float) -> void:
-	if not shake_enabled or shake_strength <= 0.0 or not is_finite(amount):
+	if not shake_enabled or shake_strength <= 0.0 or not is_finite(amount) or amount <= 0.0:
 		return
 	if trauma <= 0.0:
 		_last_tick_usec = Time.get_ticks_usec()
-	trauma = minf(trauma + maxf(0.0, amount), 1.0)
+	trauma = minf(trauma + amount, 1.0)
 
 
 func trigger_zoom_punch(amount: float = ZOOM_PUNCH_LARGE) -> void:
@@ -264,17 +264,33 @@ func pop_visual_scale(
 		return null
 
 	var existing_tween: Tween = (target.get_meta(POP_TWEEN_META) as Tween) if target.has_meta(POP_TWEEN_META) else null
-	if existing_tween != null and existing_tween.is_valid():
+	if existing_tween != null and existing_tween.is_valid() and target.has_meta(REST_SCALE_META):
 		existing_tween.kill()
 	else:
+		if existing_tween != null and existing_tween.is_valid():
+			existing_tween.kill()
 		target.set_meta(REST_SCALE_META, _get_item_scale(target))
 
 	var rest_scale: Vector2 = target.get_meta(REST_SCALE_META)
 	_set_item_scale(target, rest_scale * squash_mult)
 
-	if not (target.has_meta(POP_EXIT_FLAG_META) and bool(target.get_meta(POP_EXIT_FLAG_META))):
-		target.set_meta(POP_EXIT_FLAG_META, true)
-		target.tree_exiting.connect(_on_pop_target_exiting.bind(weakref(target)), CONNECT_ONE_SHOT)
+	var need_exit_connect := true
+	if target.has_meta(POP_EXIT_CB_META):
+		var stored_cb: Variant = target.get_meta(POP_EXIT_CB_META)
+		if stored_cb is Callable:
+			var cb: Callable = stored_cb
+			if cb.is_valid() and cb.get_object() == self and target.tree_exiting.is_connected(cb):
+				need_exit_connect = false
+			else:
+				if cb.is_valid() and target.tree_exiting.is_connected(cb):
+					target.tree_exiting.disconnect(cb)
+				target.remove_meta(POP_EXIT_CB_META)
+		else:
+			target.remove_meta(POP_EXIT_CB_META)
+	if need_exit_connect:
+		var exit_cb := _on_pop_target_exiting.bind(weakref(target))
+		target.set_meta(POP_EXIT_CB_META, exit_cb)
+		target.tree_exiting.connect(exit_cb, CONNECT_ONE_SHOT)
 
 	var tween := target.create_tween()
 	if tween == null:
@@ -379,6 +395,7 @@ func spawn_popup(
 	var lane_x: float = POPUP_LANES[_popup_lane_idx % POPUP_LANES.size()]
 	_popup_lane_idx = (_popup_lane_idx + 1) % POPUP_LANES.size()
 	var spawn_pos := pos + Vector2(lane_x, randf_range(-5.0, 3.0))
+	var base_pos := spawn_pos
 	for attempt in range(POPUP_FAN_MAX_ATTEMPTS):
 		var crowded := false
 		for existing in _popups:
@@ -390,7 +407,8 @@ func spawn_popup(
 		if not crowded:
 			break
 		var sign_dir := -1.0 if (attempt % 2 == 1) else 1.0
-		spawn_pos += Vector2(sign_dir * POPUP_FAN_STEP_X * (1.0 + floorf(float(attempt) * 0.5)), -POPUP_FAN_STEP_Y)
+		var ring := 1.0 + floorf(float(attempt) * 0.5)
+		spawn_pos = base_pos + Vector2(sign_dir * POPUP_FAN_STEP_X * ring, -POPUP_FAN_STEP_Y * ring)
 	_popups.append({
 		"pos": spawn_pos,
 		"text": text,
@@ -672,6 +690,17 @@ func _untrack_pop_target(target: CanvasItem) -> void:
 			_active_pop_targets.remove_at(i)
 
 
+func _disconnect_pop_exit_cb(target: CanvasItem) -> void:
+	if not target.has_meta(POP_EXIT_CB_META):
+		return
+	var stored_cb: Variant = target.get_meta(POP_EXIT_CB_META)
+	if stored_cb is Callable:
+		var cb: Callable = stored_cb
+		if cb.is_valid() and target.tree_exiting.is_connected(cb):
+			target.tree_exiting.disconnect(cb)
+	target.remove_meta(POP_EXIT_CB_META)
+
+
 func _restore_pop_target(target: CanvasItem) -> void:
 	if target == null or not is_instance_valid(target):
 		return
@@ -683,6 +712,7 @@ func _restore_pop_target(target: CanvasItem) -> void:
 	if target.has_meta(REST_SCALE_META):
 		_set_item_scale(target, target.get_meta(REST_SCALE_META))
 		target.remove_meta(REST_SCALE_META)
+	_disconnect_pop_exit_cb(target)
 	_untrack_pop_target(target)
 
 
@@ -706,6 +736,7 @@ func _on_pop_tween_finished(target_ref: WeakRef, finished_tween: Tween) -> void:
 	if target.has_meta(REST_SCALE_META):
 		_set_item_scale(target, target.get_meta(REST_SCALE_META))
 		target.remove_meta(REST_SCALE_META)
+	_disconnect_pop_exit_cb(target)
 	_untrack_pop_target(target)
 
 
@@ -714,5 +745,6 @@ func _on_pop_target_exiting(target_ref: WeakRef) -> void:
 	if obj == null or not is_instance_valid(obj) or not (obj is CanvasItem):
 		return
 	var target := obj as CanvasItem
-	target.set_meta(POP_EXIT_FLAG_META, false)
+	if target.has_meta(POP_EXIT_CB_META):
+		target.remove_meta(POP_EXIT_CB_META)
 	_restore_pop_target(target)
