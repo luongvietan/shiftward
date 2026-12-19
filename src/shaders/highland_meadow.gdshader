@@ -261,15 +261,16 @@ void fragment() {
 		col *= mix(vec3(1.0), bank_cloud_tint, cloud);
 	} else {
 		// === TWILIGHT EMERALD-SLATE SANCTUARY MEADOW (Smooth Organic Contours!) ===
-		// Warp grass blade lookup subtly with wind vector while keeping roots anchored
-		float blade_row = mod(px.y, 3.0);
+		// Warp grass blade lookup subtly with column-offset phase (breaks horizontal scanline stripes!)
+		float col_phase = floor(hash21(vec2(floor(px.x * 0.5), 1.0)) * 3.0);
+		float blade_row = mod(px.y + col_phase, 3.0);
 		vec2 sway_px = px - floor(wind_vec * (blade_row * 0.50));
 
 		// Broad layered organic hillside elevation contours (zero noisy 4x3 block static!)
 		float macro_hill = value_noise(px * 0.018 + vec2(3.1, 7.4));
 		float med_contour = value_noise(px * 0.048 + vec2(11.3, 2.7));
 		float soft_patch = value_noise(sway_px * 0.105 + vec2(5.2, 8.9));
-		float micro_tuft = value_noise(floor(sway_px * 0.5) * 0.65 + vec2(17.1, 4.3));
+		float micro_tuft = hash21(floor(sway_px / vec2(2.0, 1.0)) + vec2(17.1, 4.3));
 
 		vec3 c_root_dark = mix(mix(vec3(0.055, 0.110, 0.114), vec3(0.068, 0.075, 0.095), m1), vec3(0.036, 0.040, 0.078), m2);
 		vec3 c_teal_back = mix(mix(vec3(0.048, 0.098, 0.122), vec3(0.058, 0.066, 0.096), m1), vec3(0.030, 0.036, 0.074), m2);
@@ -287,45 +288,55 @@ void fragment() {
 		float rim_step = step(0.47, contour) * step(contour, 0.50);
 		col = mix(col, c_root_dark, rim_step * 0.28);
 
-		// Subtle 1-2px tuft sheen modulation (restrained so ground recedes cleanly!)
-		float tuft_lit = step(0.58, micro_tuft) * step(1.2, blade_row);
-		col = mix(col, c_lit_green, tuft_lit * 0.14);
+		// Sparse organic grass-fleck highlights (phase-broken per column, zero horizontal stripes!)
+		float tuft_lit = step(0.84, micro_tuft) * step(1.5, blade_row);
+		col = mix(col, c_lit_green, tuft_lit * 0.16);
 
 		// Gorge drop-off shadow approaching basalt riverbanks
 		float bank_ao = smoothstep(shw + 4.5, shw + 20.0, sdist);
 		col *= mix(0.80, 1.0, bank_ao);
 
-		// Ancient Mossy Flagstone Viaduct Approaches (NW & SE edges in isometric grid coords)
+		// Ancient Weathered Mossy Flagstone Viaduct Approaches (NW & SE edges in isometric grid coords)
 		vec2 rel_b = px - vec2(213.0, 44.0);
 		float g_fx = (rel_b.x / 17.0 + rel_b.y / 8.5) * 0.5;
 		float g_fy = (rel_b.y / 8.5 - rel_b.x / 17.0) * 0.5;
-		float app_noise = (value_noise(vec2(g_fx, g_fy) * 1.4 + vec2(3.7, 9.2)) - 0.5) * 0.45;
-		float nw_dist = max(0.0, max(max(-2.7 - g_fx, g_fx + 0.05), abs(g_fy - 3.0) - 1.35));
-		float se_dist = max(0.0, max(max(5.95 - g_fx, g_fx - 8.7), abs(g_fy - 3.0) - 1.35));
-		float in_nw = (1.0 - smoothstep(0.0, 0.72, nw_dist + max(0.0, app_noise)));
-		float in_se = (1.0 - smoothstep(0.0, 0.72, se_dist + max(0.0, app_noise)));
+		float app_noise = (value_noise(vec2(g_fx, g_fy) * 1.25 + vec2(3.7, 9.2)) - 0.5) * 0.90;
+		float nw_away = max(0.0, -g_fx);
+		float se_away = max(0.0, g_fx - 6.0);
+		float nw_half_w = max(0.35, 1.38 - nw_away * 0.32);
+		float se_half_w = max(0.35, 1.38 - se_away * 0.32);
+		float nw_dist = length(vec2(max(0.0, max(g_fx + 0.05, -2.55 - g_fx)), max(0.0, abs(g_fy - 3.0) - nw_half_w) * 1.25));
+		float se_dist = length(vec2(max(0.0, max(5.95 - g_fx, g_fx - 8.55)), max(0.0, abs(g_fy - 3.0) - se_half_w) * 1.25));
+		float in_nw = (1.0 - smoothstep(0.0, 1.28, nw_dist + nw_away * 0.48 + max(0.0, app_noise)));
+		float in_se = (1.0 - smoothstep(0.0, 1.28, se_dist + se_away * 0.48 + max(0.0, app_noise)));
 		float on_approach = clamp(in_nw + in_se, 0.0, 1.0);
 		if (on_approach > 0.02) {
-			vec2 tile_uv = vec2(g_fx * 2.0, g_fy * 2.0);
+			// Gentle value-noise warp breaks rigid rectangles into organic hand-laid cobblestones
+			vec2 uv_warp = (vec2(
+				value_noise(vec2(g_fx, g_fy) * 2.1 + vec2(1.3, 4.7)),
+				value_noise(vec2(g_fx, g_fy) * 2.1 + vec2(8.2, 2.5))
+			) - 0.5) * 0.24;
+			vec2 tile_uv = vec2(g_fx * 2.0, g_fy * 2.0) + uv_warp;
 			vec2 st_id = floor(tile_uv);
-			vec2 st_f = fract(tile_uv);
 			float stagger = step(0.5, mod(st_id.y, 2.0)) * 0.5;
 			vec2 tile_uv_s = vec2(tile_uv.x + stagger, tile_uv.y);
 			vec2 st_id_s = floor(tile_uv_s);
 			vec2 st_f_s = fract(tile_uv_s);
 			float st_hash = hash21(st_id_s + vec2(6.4, 2.1));
-			float joint = step(st_f_s.x, 0.06) + step(0.94, st_f_s.x) + step(st_f_s.y, 0.07) + step(0.93, st_f_s.y);
-			float is_joint = clamp(joint, 0.0, 1.0);
-			vec3 flag_dark = mix(mix(vec3(0.102, 0.133, 0.180), vec3(0.135, 0.118, 0.110), m1), vec3(0.070, 0.068, 0.108), m2);
-			vec3 flag_lit = mix(mix(vec3(0.145, 0.188, 0.239), vec3(0.195, 0.165, 0.140), m1), vec3(0.108, 0.098, 0.148), m2);
-			vec3 flag_moss = mix(mix(vec3(0.114, 0.216, 0.196), vec3(0.130, 0.112, 0.095), m1), vec3(0.058, 0.055, 0.098), m2);
-			vec3 stone_c = mix(flag_dark, flag_lit, step(0.42, st_hash));
-			// Upper-left catch highlight on worn cobblestones
-			float bevel_hi = step(st_f_s.y, 0.20) * (1.0 - is_joint) * 0.20;
-			stone_c = mix(stone_c, flag_lit * 1.18, bevel_hi);
-			vec3 flag_c = mix(stone_c, flag_moss, is_joint * 0.72);
-			float stone_keep = smoothstep(0.12, 0.45, st_hash * 0.65 + on_approach * 0.60);
-			col = mix(col, flag_c, on_approach * stone_keep * 0.88);
+			float rock_var = value_noise(vec2(g_fx, g_fy) * 4.5 + vec2(5.1, 2.3));
+			// Softly rounded worn stone SDF blending naturally into twilight mossy turf
+			float stone_d = length(max(abs(st_f_s - vec2(0.5)) - vec2(0.30, 0.26), vec2(0.0)));
+			float stone_body = 1.0 - smoothstep(0.04, 0.19, stone_d);
+			vec3 flag_dark = mix(mix(vec3(0.088, 0.118, 0.156), vec3(0.118, 0.104, 0.098), m1), vec3(0.060, 0.058, 0.094), m2);
+			vec3 flag_lit = mix(mix(vec3(0.132, 0.172, 0.214), vec3(0.176, 0.148, 0.126), m1), vec3(0.096, 0.088, 0.132), m2);
+			vec3 flag_moss = mix(c_root_dark, flag_dark, 0.32);
+			vec3 stone_c = mix(flag_dark, flag_lit, clamp(st_hash * 0.65 + rock_var * 0.35, 0.0, 1.0));
+			float bevel_hi = (1.0 - smoothstep(0.12, 0.34, st_f_s.y)) * stone_body * 0.08;
+			stone_c += vec3(bevel_hi * 0.72, bevel_hi * 0.80, bevel_hi * 0.90);
+			vec3 flag_c = mix(flag_moss, stone_c, stone_body * 0.86);
+			// Organic tapering path fade — grounded at abutment, dissolving softly into grass
+			float path_blend = smoothstep(0.04, 0.78, on_approach) * (0.58 + 0.32 * smoothstep(0.22, 0.82, rock_var));
+			col = mix(col, flag_c, path_blend);
 		}
 
 		// Rolling Breeze + Dynamic Wind Eye Restrained Warm Lantern-Gold Crests & Teal Backs

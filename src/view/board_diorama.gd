@@ -2111,7 +2111,7 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 			var bevel_pts := _make_diamond_pts(hp, rad)
 			var core_pts := _make_diamond_pts(hp, inner_rad)
 			var bevel_col := COL_DANGER if row_locked else (COL_TEAL if (is_hov or is_tut) else (Color("#E8C97A") if emphasize_rails else COL_BRASS))
-			var core_col := Color("#3D1218") if row_locked else (COL_TEAL if (is_hov or is_tut) else (Color("#12363C") if emphasize_rails else Color("#111622")))
+			var core_col := Color("#3D1218") if row_locked else (Color("#14494E") if (is_hov or is_tut) else (Color("#12363C") if emphasize_rails else Color("#111622")))
 			var hi_col := Color("#FF9EA8") if row_locked else (COL_OC_GOLD if (is_hov or is_tut) else Color("#FFF2C2"))
 			var sh_col := Color("#6E1620") if row_locked else (Color("#0E6E6A") if (is_hov or is_tut) else Color("#5C4622"))
 
@@ -2122,21 +2122,24 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 			canvas.draw_line(hp + Vector2(-rad, 0.0), hp + Vector2(0.0, -rad), Color(hi_col.r, hi_col.g, hi_col.b, 0.90 * h_alpha), 1.0)
 			canvas.draw_line(hp + Vector2(rad, 0.0), hp + Vector2(0.0, rad), Color(sh_col.r, sh_col.g, sh_col.b, 0.88 * h_alpha), 1.0)
 
-			# Razor-sharp directional pixel chevron or locked X glyph inside clasp
+			# Razor-sharp directional pixel chevron or locked X glyph sized strictly inside inner_rad
 			if row_locked:
+				var x_arm := inner_rad * 0.42
 				var x_col := Color(COL_DANGER.r, COL_DANGER.g, COL_DANGER.b, h_alpha)
-				canvas.draw_line(hp + Vector2(-1.6, -1.6), hp + Vector2(1.6, 1.6), x_col, 1.0)
-				canvas.draw_line(hp + Vector2(-1.6, 1.6), hp + Vector2(1.6, -1.6), x_col, 1.0)
+				canvas.draw_line(hp + Vector2(-x_arm, -x_arm), hp + Vector2(x_arm, x_arm), x_col, 1.0)
+				canvas.draw_line(hp + Vector2(-x_arm, x_arm), hp + Vector2(x_arm, -x_arm), x_col, 1.0)
 			else:
 				var dir_v := (grid_to_iso(1.0, 0.0, 0.0) - grid_to_iso(0.0, 0.0, 0.0)).normalized() * float(d)
 				var perp := Vector2(-dir_v.y, dir_v.x)
-				var col_arr := Color("#0B0E14") if (is_hov or is_tut) else Color("#F0D484")
+				var col_arr := COL_OC_GOLD if (is_hov or is_tut) else Color("#F0D484")
 				var arr_a := Color(col_arr.r, col_arr.g, col_arr.b, col_arr.a * h_alpha)
-				var tip := Vector2(floorf(hp.x + dir_v.x * 2.0), floorf(hp.y + dir_v.y * 2.0))
-				var wing_a := hp - dir_v * 1.4 + perp * 1.9
-				var wing_b := hp - dir_v * 1.4 - perp * 1.9
+				var tip_off := inner_rad * 0.52
+				var back_off := inner_rad * 0.34
+				var wing_off := inner_rad * 0.45
+				var tip := hp + Vector2(roundf(dir_v.x * tip_off), roundf(dir_v.y * tip_off))
+				var wing_a := hp - dir_v * back_off + perp * wing_off
+				var wing_b := hp - dir_v * back_off - perp * wing_off
 				canvas.draw_polyline(PackedVector2Array([wing_a, tip, wing_b]), arr_a, 1.1)
-				canvas.draw_rect(Rect2(tip.x, tip.y, 1.0, 1.0), arr_a)
 
 	if active_card_dragging and (sv == "PIVOT_2X2" or sv == "ANY"):
 		for pv in PIVOT_COORDS:
@@ -2166,7 +2169,8 @@ func _draw_foreground_overlay(canvas: CanvasItem) -> void:
 			ring.append(cp + Vector2(cos(a) * (11.0 + tp * 3.0), sin(a) * (5.5 + tp * 1.5)))
 		canvas.draw_polyline(ring, COL_AMBER.lerp(COL_OC_GOLD, tp), 1.4)
 	if tutorial_highlight_rail_row != -1 and tutorial_highlight_rail_dir != 0:
-		var rp := get_rail_handle_pos(tutorial_highlight_rail_row, tutorial_highlight_rail_dir)
+		var raw_rp := get_rail_handle_pos(tutorial_highlight_rail_row, tutorial_highlight_rail_dir)
+		var rp := Vector2(floorf(raw_rp.x), floorf(raw_rp.y))
 		canvas.draw_arc(rp, 8.0 + tp * 3.5, 0.0, TAU, 16, COL_TEAL.lerp(COL_OC_GOLD, tp), 1.4)
 
 
