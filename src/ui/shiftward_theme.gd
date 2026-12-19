@@ -3,25 +3,25 @@ extends RefCounted
 ## Centralized Godot 4 Theme builder for SHIFTWARD v0.4.
 ## Uses bundled Be Vietnam Pro TTF fonts for full crisp Vietnamese + English rendering on Desktop & WebGL2!
 
-const COL_VOID := Color("#0A0D13")
-const COL_SURFACE := Color("#121722")
-const COL_SURFACE_ELEV := Color("#1A2232")
+const COL_VOID := Color("#07090F")
+const COL_SURFACE := Color("#101420")
+const COL_SURFACE_ELEV := Color("#192033")
 const COL_BRASS := Color("#C89B3C")
-const COL_BRASS_DIM := Color("#4E4229")
+const COL_BRASS_DIM := Color("#4E4128")
 const COL_AMBER := Color("#FF9E2C")
 const COL_AMBER_LIGHT := Color("#FFF2C2")
-const COL_TEAL := Color("#2EE6D6")
-const COL_DANGER := Color("#E63946")
-const COL_SLATE_BORDER := Color("#2F3B52")
-const COL_TEXT := Color("#F1F5F9")
-const COL_MUTED := Color("#94A3B8")
+const COL_TEAL := Color("#3CE8D4")
+const COL_DANGER := Color("#D63448")
+const COL_SLATE_BORDER := Color("#2B354D")
+const COL_TEXT := Color("#EFE6D5")
+const COL_MUTED := Color("#9AA4B8")
 const COL_AETHER := Color("#9D4EDD")
 const COL_CORRODE := Color("#7AE582")
 const COL_GOLD_BRIGHT := Color("#E8C97A")
 const COL_BRASS_BEVEL := Color("#9E7834")
 const COL_BRONZE_DEEP := Color("#5C4622")
-const COL_OBSIDIAN_INK := Color("#0B0E14")
-const COL_OBSIDIAN_BAR := Color(0.039, 0.055, 0.086, 0.92) # #0A0E16 @ 92% opacity
+const COL_OBSIDIAN_INK := Color("#0B0D14")
+const COL_OBSIDIAN_BAR := Color(0.032, 0.042, 0.072, 0.84) # Translucent Vespera obsidian cornice
 
 const FONT_REGULAR_PATH := "res://assets/fonts/BeVietnamPro-Regular.ttf"
 const FONT_BOLD_PATH := "res://assets/fonts/BeVietnamPro-Bold.ttf"
@@ -205,6 +205,33 @@ static func make_obsidian_panel(
 	sb.shadow_size = 5
 	sb.shadow_offset = Vector2(0, 3)
 	return sb
+
+
+static func make_floating_dock_style(pad_x: float = 12.0, pad_top: float = 4.0, pad_bottom: float = 6.0) -> StyleBoxEmpty:
+	var sb := StyleBoxEmpty.new()
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_top
+	sb.content_margin_bottom = pad_bottom
+	return sb
+
+
+static func make_gothic_cta_button_styles() -> Dictionary:
+	# Burnished antique bronze-gold sculpted plaque (replaces loud stretched flat yellow block!)
+	var n_tex := make_9slice("btn_gold_ornate", 46.0, 22.0, 46.0, 22.0, 18.0, 12.0, 18.0, 12.0, Color(0.88, 0.80, 0.66, 1.0))
+	if n_tex != null:
+		var h_tex := n_tex.duplicate() as StyleBoxTexture
+		h_tex.modulate_color = Color(1.04, 0.96, 0.80, 1.0)
+		var p_tex := n_tex.duplicate() as StyleBoxTexture
+		p_tex.modulate_color = Color(0.70, 0.62, 0.50, 1.0)
+		var f_tex := n_tex.duplicate() as StyleBoxTexture
+		f_tex.modulate_color = Color(1.08, 0.98, 0.82, 1.0)
+		var d_tex := make_9slice("btn_obsidian", 20.0, 12.0, 20.0, 12.0, 16.0, 10.0, 16.0, 10.0, Color(0.78, 0.80, 0.88, 0.90))
+		if d_tex == null:
+			d_tex = n_tex.duplicate() as StyleBoxTexture
+			d_tex.modulate_color = Color(0.45, 0.45, 0.50, 0.86)
+		return { "normal": n_tex, "hover": h_tex, "pressed": p_tex, "focus": f_tex, "disabled": d_tex }
+	return make_cta_button_styles(COL_BRASS, COL_GOLD_BRIGHT, false)
 
 
 static func make_architectural_bar_style(

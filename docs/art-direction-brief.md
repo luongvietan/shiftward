@@ -1,5 +1,12 @@
 # Art Direction Brief — SHIFTWARD ("Legends of the Faultline")
 
+## Master Visual Reference — VESPERA ("Obsidian Eclipse")
+
+- **Primary Visual Anchor:** `L06 VESPERA — Obsidian Eclipse` (`media/legends_holo_cards_showcase.png`, bottom-right). Every card, battlefield slab, architectural prop, HUD frame, and VFX accent MUST harmonize with Vespera's Gothic Dark Fantasy visual identity:
+  - **Materials:** Volcanic obsidian stone (`#0A0D14`–`#181E2B`), burnished antique engraved gold filigree (`#5C4622` → `#C89B3C` → `#E8C97A`), pale moonlit cloth/metal highlights, faceted amethyst arcane energy (`#9D4EDD` / `#C77DFF`), and deep crimson-wine accents (`#8F1D32` / `#C42B48`).
+  - **Hybrid Rendering Pillar:** High-resolution dark-fantasy anime collector cards (layered POM+GGX, selective foil, controlled frame-break) paired with a crisp **HD-2D Tactical Diorama** (pixel-consistent `640×360` `Nearest` battlefield + `hd2d_diorama_post.gdshader` outer tilt-shift DOF & selective warm-lantern/arcane bloom) and a slim translucent obsidian-gold HUD.
+  - **Selective Benchmark Synthesis:** World rendering & camera discipline (*Triangle Strategy*), siege dread & pixel combat readability (*The Last Spell*), layered frame-break card craft (*Marvel Snap*), spring interaction & combo escalation (*Balatro*), physical slab weight (*Kenshō*), and transparent tactical prediction (*Into the Breach*).
+
 ## Game frame
 
 - **Player fantasy:** High-stakes dark-fantasy tactician commanding mythic elemental Legends across a shifting obsidian-and-gold mechanical viaduct suspended over a twilight highland sanctuary, snapping triads into Overclock explosions with museum-grade foil TCG cards.

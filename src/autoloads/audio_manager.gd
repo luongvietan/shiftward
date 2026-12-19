@@ -386,11 +386,14 @@ func play_sfx(sfx_id: String, bus_name: String = "SFX_Tactile", vol_db: float = 
 
 func play_overclock_chime(tier_bonus: int = 0) -> void:
 	var step := mini(combo_step + tier_bonus, 12)
-	var pitch := pow(2.0, float(step) / 12.0) # +1 semitone per step!
+	var pitch := pow(2.0, float(step) / 12.0) # +1 semitone per step (Balatro pitch escalation!)
 	combo_step = mini(combo_step + 1, 10)
 	_combo_reset_timer = 5.0
 	play_sfx("overclock_chime", "SFX_Combo", 1.5, pitch, 0.0)
 	play_sfx("overclock_pulse_boom", "SFX_Combo", 0.5, 1.0 + float(tier_bonus) * 0.08, 0.02)
+	if step >= 2:
+		# Layered crystalline harmonic peak resonance for chained/high-multiplier Overclock!
+		play_sfx("ssr_reveal", "SFX_Combo", -5.0, clampf(0.95 + float(step) * 0.045, 0.95, 1.48), 0.0)
 
 
 func _acquire_player() -> AudioStreamPlayer:

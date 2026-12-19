@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "project": "SHIFTWARD",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "codename": "Legends of the Faultline",
   "art_direction_brief": "docs/art-direction-brief.md",
   "hero_visual_target": "assets/art_refs/hero_visual_target.png",
-  "art_direction": "Dark-Fantasy Ink-Brush × Sculpted Obsidian-and-Gilded-Relic Sanctuary: (1) Harmonized twilight emerald-slate highland sanctuary diorama (426x240 x3 nearest-neighbor pure-2D voxel sprite-stacked 6x6 obsidian-gold viaduct, dusk-blossom sakura, highland cedar pines, crimson-gold sanctuary war banners, slate-teal mountain stream, golden dusk & crimson eclipse wave palettes, and 6 articulated ply2d chibi Legends); (2) Sculpted obsidian-and-antique-gold 9-slice UI chrome, title crest, collector card back, and 8 forged Relic Medallion icons (R01..R08); (3) High-contrast Arknights E2 / Onmyoji ink-brush collectible TCG Holo 3D POM + GGX relit cards spanning the 6 preserved Legend cards (L01..L06) and 6 luxury Spell/Rune G-buffer cards (C05..C10) across 5 finish tiers (PBR, SAR Etch, Cosmos, SSR Prism, 24K Gold Heirloom).",
-  "steam_content_survey_note": "Pre-Generated AI Content disclosure (Steam Store transparency): Pre-generated AI imagery shipped in SHIFTWARD consists of (a) the 6 active Legend 2:3 character portrait references, their 2x2 G-Buffer estimation passes, and their 2x2 chibi orthographic turnaround reference sheets (processed deterministically through open-source BlacksoilShi/banana-relight-card and danielwh2/ply2d), and (b) the 6 luxury Spell/Rune illustration plates (C05..C10), 7 sculpted obsidian-and-gold UI chrome / card back / title crest plates (ui_panel_obsidian_gold, ui_panel_modal_ornate, ui_btn_gold_primary, ui_btn_gold_ornate, ui_btn_obsidian_slate, card_back_obsidian_gold, ui_title_crest), and brushed-gold / obsidian surface textures sampled inside the 8 deterministically rendered 4x-supersampled Relic Medallion icons (R01..R08), all generated with Nano Banana (generate_image) and deterministically normalized via tools/normalize_game_assets.py (Sobel/depth/normal calibration, exterior flood-fill chroma keying, despill, Voronoi RGB bleed, and straight-rail 9-slice splicing). Zero live runtime AI generation occurs during gameplay. All 10 GLSL shaders (relight_holo_card, card_frame_foil, voxel_slice_lit, highland_meadow, etc.), 18 procedural SFX + 1 BGM loop, upgraded twilight voxel diorama props (prop_sakura_tree, prop_pine_tree, prop_windsock), enemies/landmarks/towers, and 100% of GDScript code are deterministic/procedural. Fonts: Be Vietnam Pro (SIL Open Font License 1.1).",
+  "art_direction": "HD-2D Arcane Holographic Tactical Diorama anchored to L06 VESPERA (Obsidian Eclipse): Triangle Strategy HD-2D environment & physical 6x6 obsidian/antique-gold slabs, The Last Spell high-detail pixel-art combat units & siege atmosphere, Marvel Snap layered POM+GGX frame-break TCG cards, and Balatro spring hand physics, Overclock escalation & selective Astral Swirl.",
+  "steam_content_survey_note": "Pre-Generated AI Content disclosure (Steam Store transparency): Pre-generated AI imagery shipped in SHIFTWARD consists of (a) the 6 active Legend 2:3 character portrait references, their 2x2 G-Buffer estimation passes, and their 2x2 chibi orthographic turnaround reference sheets (processed deterministically through open-source BlacksoilShi/banana-relight-card and danielwh2/ply2d), and (b) the 6 luxury Spell/Rune illustration plates (C05..C10), 7 sculpted obsidian-and-gold UI chrome / card back / title crest plates (ui_panel_obsidian_gold, ui_panel_modal_ornate, ui_btn_gold_primary, ui_btn_gold_ornate, ui_btn_obsidian_slate, card_back_obsidian_gold, ui_title_crest), and brushed-gold / obsidian surface textures sampled inside the 8 deterministically rendered 4x-supersampled Relic Medallion icons (R01..R08), all generated with Nano Banana (generate_image) and deterministically normalized via tools/normalize_game_assets.py (Sobel/depth/normal calibration, exterior flood-fill chroma keying, despill, Voronoi RGB bleed, and straight-rail 9-slice splicing). Zero live runtime AI generation occurs during gameplay. All 10 GLSL shaders (relight_holo_card, card_frame_foil, voxel_slice_lit, highland_meadow, etc.), 18 procedural SFX + 1 BGM loop, upgraded twilight voxel diorama props (prop_sakura_tree, prop_pine_tree, prop_windsock), enemies/landmarks/towers, and 100% of GDScript code are deterministic/procedural. Fonts: Be Vietnam Pro (SIL Open Font License 1.1). Phase 1-5 HD-2D Overhaul additionally ships 36 pre-generated Nano Banana 3 assets (sanctuary gorge backdrop + 1:1 depth & Sobel normal map, 5 isometric stone slabs, 6 hi-bit pixel Legends, 6 pixel Enemies/Boss, 7 landmarks/props, 8 VFX/decal sprites, and luxury booster_pack_foil.png) normalized deterministically via tools/normalize_hd2d_assets.py with verified clean alpha and zero runtime AI generation.",
   "updated_at": "2026-12-19",
   "third_party_pipelines_and_fonts": [
     {
@@ -26,30 +26,243 @@
     }
   ],
   "legends_v04_assets": [
-    { "id": "L01", "name": "KAZURA, Crimson Wyrmblade", "element": "PYRO", "slot": "PATH", "rarity": "SR", "gbuffer": "assets/art/legends/gbuffer/L01_{albedo,depth,normal,mask}.png", "voxel_strip": "assets/voxels/legend_L01_{albedo,normal}.png", "holo_card": "media/holo_cards/L01_kazura_holo_card.png", "source": "user_supplied_art + banana-relight-card + procedural_2.5d_voxel", "status": "approved" },
-    { "id": "L02", "name": "MORRIGAN, Abyssal Sovereign", "element": "VOLT", "slot": "HIGH", "rarity": "SSR", "gbuffer": "assets/art/legends/gbuffer/L02_{albedo,depth,normal,mask}.png", "voxel_strip": "assets/voxels/legend_L02_{albedo,normal}.png", "holo_card": "media/holo_cards/L02_morrigan_holo_card.png", "source": "user_supplied_art + banana-relight-card + procedural_2.5d_voxel", "status": "approved" },
-    { "id": "L03", "name": "QINGLING, Jadefang Gunner", "element": "CORRODE", "slot": "HIGH", "rarity": "SR", "gbuffer": "assets/art/legends/gbuffer/L03_{albedo,depth,normal,mask}.png", "voxel_strip": "assets/voxels/legend_L03_{albedo,normal}.png", "holo_card": "media/holo_cards/L03_qingling_holo_card.png", "source": "user_supplied_art + banana-relight-card + procedural_2.5d_voxel", "status": "approved" },
-    { "id": "L04", "name": "LINGXIA, Azure Wyrmsage", "element": "CRYO", "slot": "HIGH", "rarity": "SSR", "gbuffer": "assets/art/legends/gbuffer/L04_{albedo,depth,normal,mask}.png", "voxel_strip": "assets/voxels/legend_L04_{albedo,normal}.png", "holo_card": "media/holo_cards/L04_lingxia_holo_card.png", "source": "user_supplied_art + banana-relight-card + procedural_2.5d_voxel", "status": "approved" },
-    { "id": "L05", "name": "ROSALYN, Mirror Keymaster", "element": "KINETIC", "slot": "PATH", "rarity": "SR", "gbuffer": "assets/art/legends/gbuffer/L05_{albedo,depth,normal,mask}.png", "voxel_strip": "assets/voxels/legend_L05_{albedo,normal}.png", "holo_card": "media/holo_cards/L05_rosalyn_holo_card.png", "source": "user_supplied_art + banana-relight-card + procedural_2.5d_voxel", "status": "approved" },
-    { "id": "L06", "name": "VESPERA, Obsidian Eclipse", "element": "AETHER", "slot": "HIGH", "rarity": "SSR", "gbuffer": "assets/art/legends/gbuffer/L06_{albedo,depth,normal,mask}.png", "voxel_strip": "assets/voxels/legend_L06_{albedo,normal}.png", "holo_card": "media/holo_cards/L06_vespera_holo_card.png", "source": "ai_pre_generated + banana-relight-card + ply2d", "status": "approved" }
+    {
+      "id": "L01",
+      "name": "KAZURA, Crimson Wyrmblade",
+      "element": "PYRO",
+      "slot": "PATH",
+      "rarity": "SR",
+      "gbuffer": "assets/art/legends/gbuffer/L01_{albedo,depth,normal,mask}.png",
+      "voxel_strip": "assets/voxels/legend_L01_{albedo,normal}.png",
+      "holo_card": "media/holo_cards/L01_kazura_holo_card.png",
+      "source": "ai_pre_generated_nano_banana_3 + banana-relight-card + procedural_2.5d_voxel",
+      "status": "approved"
+    },
+    {
+      "id": "L02",
+      "name": "MORRIGAN, Abyssal Sovereign",
+      "element": "VOLT",
+      "slot": "HIGH",
+      "rarity": "SSR",
+      "gbuffer": "assets/art/legends/gbuffer/L02_{albedo,depth,normal,mask}.png",
+      "voxel_strip": "assets/voxels/legend_L02_{albedo,normal}.png",
+      "holo_card": "media/holo_cards/L02_morrigan_holo_card.png",
+      "source": "ai_pre_generated_nano_banana_3 + banana-relight-card + procedural_2.5d_voxel",
+      "status": "approved"
+    },
+    {
+      "id": "L03",
+      "name": "QINGLING, Jadefang Gunner",
+      "element": "CORRODE",
+      "slot": "HIGH",
+      "rarity": "SR",
+      "gbuffer": "assets/art/legends/gbuffer/L03_{albedo,depth,normal,mask}.png",
+      "voxel_strip": "assets/voxels/legend_L03_{albedo,normal}.png",
+      "holo_card": "media/holo_cards/L03_qingling_holo_card.png",
+      "source": "ai_pre_generated_nano_banana_3 + banana-relight-card + procedural_2.5d_voxel",
+      "status": "approved"
+    },
+    {
+      "id": "L04",
+      "name": "LINGXIA, Azure Wyrmsage",
+      "element": "CRYO",
+      "slot": "HIGH",
+      "rarity": "SSR",
+      "gbuffer": "assets/art/legends/gbuffer/L04_{albedo,depth,normal,mask}.png",
+      "voxel_strip": "assets/voxels/legend_L04_{albedo,normal}.png",
+      "holo_card": "media/holo_cards/L04_lingxia_holo_card.png",
+      "source": "ai_pre_generated_nano_banana_3 + banana-relight-card + procedural_2.5d_voxel",
+      "status": "approved"
+    },
+    {
+      "id": "L05",
+      "name": "ROSALYN, Mirror Keymaster",
+      "element": "KINETIC",
+      "slot": "PATH",
+      "rarity": "SR",
+      "gbuffer": "assets/art/legends/gbuffer/L05_{albedo,depth,normal,mask}.png",
+      "voxel_strip": "assets/voxels/legend_L05_{albedo,normal}.png",
+      "holo_card": "media/holo_cards/L05_rosalyn_holo_card.png",
+      "source": "ai_pre_generated_nano_banana_3 + banana-relight-card + procedural_2.5d_voxel",
+      "status": "approved"
+    },
+    {
+      "id": "L06",
+      "name": "VESPERA, Obsidian Eclipse",
+      "element": "AETHER",
+      "slot": "HIGH",
+      "rarity": "SSR",
+      "gbuffer": "assets/art/legends/gbuffer/L06_{albedo,depth,normal,mask}.png",
+      "voxel_strip": "assets/voxels/legend_L06_{albedo,normal}.png",
+      "holo_card": "media/holo_cards/L06_vespera_holo_card.png",
+      "source": "ai_pre_generated_nano_banana_3 + banana-relight-card + ply2d",
+      "status": "approved"
+    }
   ],
   "procedural_v03_assets": {
     "voxel_diorama_models": "17 procedural pure-2D voxel stacks (enemies, boss, core citadel, anchor keystone, twilight sakura trees, highland cedars, sanctuary war banners, fallback towers) compiled via tools/generate_voxel_stacks.py",
     "shaders": [
-      "src/shaders/relight_holo_card.gdshader",
+      "src/shaders/astral_swirl.gdshader",
       "src/shaders/card_frame_foil.gdshader",
-      "src/shaders/voxel_slice_lit.gdshader",
-      "src/shaders/highland_meadow.gdshader",
       "src/shaders/card_tilt3d.gdshader",
       "src/shaders/conduit_arc.gdshader",
       "src/shaders/ghost_path_scroll.gdshader",
+      "src/shaders/hd2d_diorama_post.gdshader",
+      "src/shaders/hd2d_sprite_lit.gdshader",
+      "src/shaders/highland_meadow.gdshader",
       "src/shaders/hit_flash.gdshader",
+      "src/shaders/relight_holo_card.gdshader",
       "src/shaders/slab_heat.gdshader",
-      "src/shaders/tactical_vignette.gdshader"
+      "src/shaders/tactical_vignette.gdshader",
+      "src/shaders/voxel_slice_lit.gdshader"
     ],
     "audio": "18 procedural WAV SFX + 1 seamless BGM loop synthesized deterministically via tools/generate_audio.py"
   },
   "assets": [
+    {
+      "id": "legend-L01-ref-v2",
+      "role": "Legend portrait reference (development only)",
+      "path": "assets/art/legends/refs/L01_kazura_ref_v2.png",
+      "status": "reference",
+      "technical": {
+        "dimensions": "1024x1536",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1
+      },
+      "source": {
+        "kind": "ai_pre_generated_reference",
+        "url_or_tool": "OpenAI ImageGen",
+        "created_at": "2026-12-19",
+        "ai_generated": true,
+        "prompt_or_source_record": "assets/art/legends/refs/L01_kazura_ref.png (character and composition)"
+      },
+      "verification": {
+        "contact_sheet_reviewed": true,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": true
+      }
+    },
+    {
+      "id": "legend-L02-ref-v2",
+      "role": "Legend portrait reference (development only)",
+      "path": "assets/art/legends/refs/L02_morrigan_ref_v2.png",
+      "status": "reference",
+      "technical": {
+        "dimensions": "1024x1536",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1
+      },
+      "source": {
+        "kind": "ai_pre_generated_reference",
+        "url_or_tool": "OpenAI ImageGen",
+        "created_at": "2026-12-19",
+        "ai_generated": true,
+        "prompt_or_source_record": "assets/art/legends/refs/L02_morrigan_ref.png (character); L01_kazura_ref_v2.png (rendering style)"
+      },
+      "verification": {
+        "contact_sheet_reviewed": true,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": true
+      }
+    },
+    {
+      "id": "legend-L03-ref-v2",
+      "role": "Legend portrait reference (development only)",
+      "path": "assets/art/legends/refs/L03_qingling_ref_v2.png",
+      "status": "reference",
+      "technical": {
+        "dimensions": "1024x1536",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1
+      },
+      "source": {
+        "kind": "ai_pre_generated_reference",
+        "url_or_tool": "OpenAI ImageGen",
+        "created_at": "2026-12-19",
+        "ai_generated": true,
+        "prompt_or_source_record": "assets/art/legends/refs/L03_qingling_ref.png (character); L01_kazura_ref_v2.png (rendering style)"
+      },
+      "verification": {
+        "contact_sheet_reviewed": true,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": true
+      }
+    },
+    {
+      "id": "legend-L04-ref-v2",
+      "role": "Legend portrait reference (development only)",
+      "path": "assets/art/legends/refs/L04_lingxia_ref_v2.png",
+      "status": "reference",
+      "technical": {
+        "dimensions": "1024x1536",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1
+      },
+      "source": {
+        "kind": "ai_pre_generated_reference",
+        "url_or_tool": "OpenAI ImageGen",
+        "created_at": "2026-12-19",
+        "ai_generated": true,
+        "prompt_or_source_record": "assets/art/legends/refs/L04_lingxia_ref.png (character); L01_kazura_ref_v2.png (rendering style)"
+      },
+      "verification": {
+        "contact_sheet_reviewed": true,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": true
+      }
+    },
+    {
+      "id": "legend-L05-ref-v2",
+      "role": "Legend portrait reference (development only)",
+      "path": "assets/art/legends/refs/L05_rosalyn_ref_v2.png",
+      "status": "reference",
+      "technical": {
+        "dimensions": "1024x1536",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1
+      },
+      "source": {
+        "kind": "ai_pre_generated_reference",
+        "url_or_tool": "OpenAI ImageGen",
+        "created_at": "2026-12-19",
+        "ai_generated": true,
+        "prompt_or_source_record": "assets/art/legends/refs/L05_rosalyn_ref.png (character); L01_kazura_ref_v2.png (rendering style)"
+      },
+      "verification": {
+        "contact_sheet_reviewed": true,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": true
+      }
+    },
+    {
+      "id": "legend-L06-ref-v2",
+      "role": "Legend portrait reference (development only)",
+      "path": "assets/art/legends/refs/L06_vespera_ref_v2.png",
+      "status": "reference",
+      "technical": {
+        "dimensions": "1024x1536",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1
+      },
+      "source": {
+        "kind": "ai_pre_generated_reference",
+        "url_or_tool": "OpenAI ImageGen",
+        "created_at": "2026-12-19",
+        "ai_generated": true,
+        "prompt_or_source_record": "assets/art/legends/refs/L06_vespera_ref.png (character); L01_kazura_ref_v2.png (rendering style)"
+      },
+      "verification": {
+        "contact_sheet_reviewed": true,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": true
+      }
+    },
     {
       "id": "hero-visual-target",
       "role": "art-direction style anchor & composition reference seed (non-runtime)",
@@ -949,6 +1162,356 @@
         "technical_checks_passed": true,
         "approved_by": "Task 4 QA (asset_report.py + live shot_00..shot_06)"
       }
+    }
+  ],
+  "hd2d_nano_banana_v5_assets": [
+    {
+      "path": "assets/art/hd2d/env/sanctuary_bg_albedo.png",
+      "category": "hd2d_environment",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 1280,
+      "height": 720,
+      "has_alpha": false
+    },
+    {
+      "path": "assets/art/hd2d/env/sanctuary_bg_depth.png",
+      "category": "hd2d_environment",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 1280,
+      "height": 720,
+      "has_alpha": false
+    },
+    {
+      "path": "assets/art/hd2d/env/sanctuary_bg_normal.png",
+      "category": "hd2d_environment",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 1280,
+      "height": 720,
+      "has_alpha": false
+    },
+    {
+      "path": "assets/art/hd2d/units/legend_L01.png",
+      "normal_path": "assets/art/hd2d/units/legend_L01_normal.png",
+      "category": "hd2d_unit_sprite",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 64,
+      "height": 64,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/units/legend_L02.png",
+      "normal_path": "assets/art/hd2d/units/legend_L02_normal.png",
+      "category": "hd2d_unit_sprite",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 64,
+      "height": 64,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/units/legend_L03.png",
+      "normal_path": "assets/art/hd2d/units/legend_L03_normal.png",
+      "category": "hd2d_unit_sprite",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 64,
+      "height": 64,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/units/legend_L04.png",
+      "normal_path": "assets/art/hd2d/units/legend_L04_normal.png",
+      "category": "hd2d_unit_sprite",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 64,
+      "height": 64,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/units/legend_L05.png",
+      "normal_path": "assets/art/hd2d/units/legend_L05_normal.png",
+      "category": "hd2d_unit_sprite",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 64,
+      "height": 64,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/units/legend_L06.png",
+      "normal_path": "assets/art/hd2d/units/legend_L06_normal.png",
+      "category": "hd2d_unit_sprite",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 64,
+      "height": 64,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/units/enemy_crawler.png",
+      "normal_path": "assets/art/hd2d/units/enemy_crawler_normal.png",
+      "category": "hd2d_unit_sprite",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 50,
+      "height": 44,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/units/enemy_sprinter.png",
+      "normal_path": "assets/art/hd2d/units/enemy_sprinter_normal.png",
+      "category": "hd2d_unit_sprite",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 54,
+      "height": 54,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/units/enemy_golem.png",
+      "normal_path": "assets/art/hd2d/units/enemy_golem_normal.png",
+      "category": "hd2d_unit_sprite",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 58,
+      "height": 58,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/units/enemy_aegis_weaver.png",
+      "normal_path": "assets/art/hd2d/units/enemy_aegis_weaver_normal.png",
+      "category": "hd2d_unit_sprite",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 58,
+      "height": 58,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/units/enemy_rift_stalker.png",
+      "normal_path": "assets/art/hd2d/units/enemy_rift_stalker_normal.png",
+      "category": "hd2d_unit_sprite",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 58,
+      "height": 58,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/units/enemy_anchor_brute.png",
+      "normal_path": "assets/art/hd2d/units/enemy_anchor_brute_normal.png",
+      "category": "hd2d_unit_sprite",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 82,
+      "height": 82,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/slabs/slab_path_cobble.png",
+      "normal_path": "assets/art/hd2d/slabs/slab_path_cobble_normal.png",
+      "category": "hd2d_slab_tile",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 156,
+      "height": 98,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/slabs/slab_high_pedestal.png",
+      "normal_path": "assets/art/hd2d/slabs/slab_high_pedestal_normal.png",
+      "category": "hd2d_slab_tile",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 156,
+      "height": 112,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/slabs/slab_anchor_pillar.png",
+      "normal_path": "assets/art/hd2d/slabs/slab_anchor_pillar_normal.png",
+      "category": "hd2d_slab_tile",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 156,
+      "height": 112,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/slabs/slab_spawn_breach.png",
+      "normal_path": "assets/art/hd2d/slabs/slab_spawn_breach_normal.png",
+      "category": "hd2d_slab_tile",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 156,
+      "height": 102,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/slabs/slab_core_sanctum.png",
+      "normal_path": "assets/art/hd2d/slabs/slab_core_sanctum_normal.png",
+      "category": "hd2d_slab_tile",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 156,
+      "height": 106,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/props/landmark_core.png",
+      "normal_path": "assets/art/hd2d/props/landmark_core_normal.png",
+      "category": "hd2d_prop",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 68,
+      "height": 72,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/props/landmark_anchor.png",
+      "normal_path": "assets/art/hd2d/props/landmark_anchor_normal.png",
+      "category": "hd2d_prop",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 62,
+      "height": 68,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/props/prop_brazier.png",
+      "normal_path": "assets/art/hd2d/props/prop_brazier_normal.png",
+      "category": "hd2d_prop",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 32,
+      "height": 38,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/props/prop_sentinel_obelisk.png",
+      "normal_path": "assets/art/hd2d/props/prop_sentinel_obelisk_normal.png",
+      "category": "hd2d_prop",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 36,
+      "height": 52,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/props/prop_sakura_tree.png",
+      "normal_path": "assets/art/hd2d/props/prop_sakura_tree_normal.png",
+      "category": "hd2d_prop",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 56,
+      "height": 72,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/props/prop_pine_tree.png",
+      "normal_path": "assets/art/hd2d/props/prop_pine_tree_normal.png",
+      "category": "hd2d_prop",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 52,
+      "height": 72,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/props/prop_windsock.png",
+      "normal_path": "assets/art/hd2d/props/prop_windsock_normal.png",
+      "category": "hd2d_prop",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 46,
+      "height": 62,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/vfx/vfx_pyro_burst.png",
+      "category": "hd2d_vfx",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 96,
+      "height": 96,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/vfx/vfx_volt_arc.png",
+      "category": "hd2d_vfx",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 96,
+      "height": 96,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/vfx/vfx_cryo_shard.png",
+      "category": "hd2d_vfx",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 96,
+      "height": 96,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/vfx/vfx_corrode_splash.png",
+      "category": "hd2d_vfx",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 96,
+      "height": 96,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/vfx/vfx_kinetic_slash.png",
+      "category": "hd2d_vfx",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 96,
+      "height": 96,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/vfx/vfx_aether_rift.png",
+      "category": "hd2d_vfx",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 96,
+      "height": 96,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/vfx/vfx_overclock_sigil.png",
+      "category": "hd2d_vfx",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 128,
+      "height": 128,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/hd2d/vfx/vfx_scorch_decal.png",
+      "category": "hd2d_vfx_decal",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 72,
+      "height": 40,
+      "has_alpha": true
+    },
+    {
+      "path": "assets/art/ui/booster_pack_foil.png",
+      "category": "ui_booster_foil",
+      "ai_generated": true,
+      "generator": "Nano Banana 3 (image-generator)",
+      "width": 512,
+      "height": 727,
+      "has_alpha": true
     }
   ]
 }

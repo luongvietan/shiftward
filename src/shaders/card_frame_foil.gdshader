@@ -107,11 +107,11 @@ void fragment() {
 			float beam2 = exp(-(b2_u * b2_u) * 48.0) * 0.55;
 			float phase = diag * 1.9 + tilt.x * 1.65 - tilt.y * 1.35 + TIME * 0.10;
 
-			vec3 sheen_col = vec3(1.0, 0.94, 0.76);
+			vec3 sheen_col = vec3(1.0, 0.93, 0.74);
 			if (finish_tier == 2) {
-				sheen_col = mix(vec3(1.0, 0.96, 0.86), holo_spectrum(phase * 0.85), 0.36);
+				sheen_col = mix(vec3(1.0, 0.95, 0.84), mix(vec3(0.76, 0.54, 0.98), rim_color, 0.45), 0.30);
 			} else if (finish_tier == 3) {
-				sheen_col = mix(vec3(1.0, 0.95, 0.82), holo_spectrum(phase), 0.52);
+				sheen_col = mix(vec3(1.0, 0.94, 0.80), mix(vec3(0.78, 0.50, 0.98), holo_spectrum(phase), 0.48), 0.34);
 			} else if (finish_tier == 4) {
 				sheen_col = mix(vec3(1.0, 0.82, 0.30), vec3(1.0, 0.98, 0.82), beam1);
 			}
@@ -120,7 +120,7 @@ void fragment() {
 
 			// 2. Twinkling 4-point diamond micro-sparkles dancing across the carved filigree & Cost crystal!
 			float glitter = frame_diamond_glitter(fuv, tilt, aspect_ratio);
-			vec3 star_col = mix(vec3(1.0, 0.97, 0.88), mix(rim_color, holo_spectrum(phase + 0.3), 0.5), finish_tier >= 3 ? 0.55 : 0.25);
+			vec3 star_col = mix(vec3(1.0, 0.97, 0.88), mix(rim_color, vec3(0.84, 0.64, 1.0), 0.45), finish_tier >= 3 ? 0.42 : 0.20);
 			vec3 sparkle = star_col * glitter * metal_mask * (0.38 + 0.62 * tilt_wake) * 0.88 * foil_strength;
 
 			// 3. Subtle directional rim catch along the outer chamfered metallic border

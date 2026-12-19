@@ -33,6 +33,8 @@ signal reduce_flash_toggle_requested()
 signal reduce_motion_toggle_requested()
 signal booster_revealed(pack_index: int, finish_tier: int, global_center: Vector2)
 
+const AstralSwirlShader = preload("res://src/shaders/astral_swirl.gdshader")
+
 enum ScreenId { NONE = 0, TITLE = 1, PAUSE = 2, HOW_TO_PLAY = 3, DRAFT = 4, RELIC = 5, END = 6, BINDER = 7, INSPECTOR = 8 }
 
 const KEYWORD_GLOSSARY_EN: Dictionary = {
@@ -61,6 +63,9 @@ var current_screen: int = ScreenId.NONE
 var _return_screen_after_help: int = ScreenId.TITLE
 var _return_screen_after_binder: int = ScreenId.TITLE
 var _backdrop: ColorRect
+var _booster_swirl: ColorRect
+var _booster_swirl_mat: ShaderMaterial
+var _booster_swirl_time: float = 0.0
 var _root_container: Control
 var _reveal_fx: _OverlayRevealFX
 var _last_binder_ref: BinderStore = null
@@ -265,6 +270,20 @@ func _ready() -> void:
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_backdrop)
 
+	# Selective Balatro-inspired Gothic Astral Swirl backdrop strictly for Booster Pack reveals!
+	_booster_swirl = ColorRect.new()
+	_booster_swirl.name = "BoosterAstralSwirlBackdrop"
+	_booster_swirl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_booster_swirl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_booster_swirl.color = Color(1.0, 1.0, 1.0, 0.42)
+	_booster_swirl.visible = false
+	_booster_swirl_mat = ShaderMaterial.new()
+	_booster_swirl_mat.shader = AstralSwirlShader
+	_booster_swirl_mat.set_shader_parameter("diagonal_skew", 0.0)
+	_booster_swirl_mat.set_shader_parameter("swirl_intensity", 0.72)
+	_booster_swirl.material = _booster_swirl_mat
+	add_child(_booster_swirl)
+
 	_root_container = Control.new()
 	_root_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -284,14 +303,27 @@ func spawn_reveal_fx(global_pos: Vector2, color: Color, high_tier: bool, flash_a
 		_reveal_fx.spawn_fx(global_pos, color, high_tier, flash_allowed)
 
 
+func _process(delta: float) -> void:
+	if _booster_swirl != null and _booster_swirl.visible and _booster_swirl_mat != null:
+		_booster_swirl_time += delta
+		var calm := setting_reduce_motion or CardWidget.global_pom_quality == 0
+		_booster_swirl_mat.set_shader_parameter("swirl_time", _booster_swirl_time * 0.55)
+		_booster_swirl_mat.set_shader_parameter("reduce_motion", 1.0 if calm else 0.0)
+		_booster_swirl_mat.set_shader_parameter("swirl_intensity", 0.32 if setting_reduce_flash else 0.76)
+
+
 func hide_overlay() -> void:
 	current_screen = ScreenId.NONE
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _booster_swirl != null:
+		_booster_swirl.visible = false
 	_clear_root()
 
 
 func _clear_root() -> void:
+	if _booster_swirl != null:
+		_booster_swirl.visible = false
 	_pause_bgm_slider = null
 	_pause_bgm_pct = null
 	_pause_sfx_slider = null
@@ -701,6 +733,9 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 	visible = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_backdrop.color = Color(0.03, 0.04, 0.07, 0.88)
+	if _booster_swirl != null:
+		_booster_swirl.visible = true
+		_booster_swirl_time = 0.0
 
 	var vb := _create_centered_modal(Vector2(860, 520), ShiftwardTheme.COL_AMBER, 18)
 
@@ -756,7 +791,8 @@ func show_booster_offer(wave_cleared: int, booster_pack: Array[Dictionary], card
 		cw.custom_minimum_size = Vector2(166, 236)
 		cw.size = Vector2(166, 236)
 		cw.showcase_mode = true
-		cw.show_card_back = true # Sealed foil pack until player clicks to tear open!
+		cw.show_card_back = true # Sealed Nano Banana 3 foil pack pouch until player clicks to tear open!
+		cw.booster_pack_mode = true
 		cw.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		cw.reduce_flashing = setting_reduce_flash
 		cw.reduce_camera_motion = setting_reduce_motion

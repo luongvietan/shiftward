@@ -6,6 +6,7 @@ extends Control
 
 const RelightHoloShader = preload("res://src/shaders/relight_holo_card.gdshader")
 const FrameFoilShader = preload("res://src/shaders/card_frame_foil.gdshader")
+const AstralSwirlShader = preload("res://src/shaders/astral_swirl.gdshader")
 const TOTAL_DURATION: float = 0.45
 const ENTER_DURATION: float = 0.08
 const EXIT_DURATION: float = 0.10
@@ -36,9 +37,12 @@ var _accent: Color = ShiftwardTheme.COL_AMBER
 var _legend_name: String = ""
 var _ult_name: String = ""
 var _sub_line: String = ""
+var _mult_val: float = 3.0
 var _mult_text: String = "x3.0"
 var _bark_line: String = ""
 
+var _swirl_ribbon: ColorRect
+var _swirl_mat: ShaderMaterial
 var _portrait: TextureRect
 var _frame_overlay: TextureRect
 var _popout_overlay: TextureRect
@@ -55,6 +59,18 @@ func _ready() -> void:
 	visible = false
 	_font_bold = ShiftwardTheme.get_font_bold()
 	_font_reg = ShiftwardTheme.get_font_regular()
+
+	# Selective Balatro-inspired Gothic Astral Swirl ribbon strictly inside Overclock Cut-In!
+	_swirl_ribbon = ColorRect.new()
+	_swirl_ribbon.name = "OverclockAstralSwirl"
+	_swirl_ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_swirl_ribbon.show_behind_parent = true
+	_swirl_ribbon.color = Color(1.0, 1.0, 1.0, 0.96)
+	_swirl_mat = ShaderMaterial.new()
+	_swirl_mat.shader = AstralSwirlShader
+	_swirl_mat.set_shader_parameter("diagonal_skew", 0.14)
+	_swirl_ribbon.material = _swirl_mat
+	add_child(_swirl_ribbon)
 
 	_portrait = TextureRect.new()
 	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -156,10 +172,13 @@ func trigger_cutin(payload: Dictionary, bark_line: String = "") -> void:
 
 	var loc_n := get_node_or_null("/root/Loc") if is_inside_tree() else null
 	_accent = ShiftwardTheme.element_color(tag)
+	_mult_val = mult
 	_legend_name = String(payload.get("name", lid))
 	_ult_name = String(loc_n.legend_ult_name(lid, ult_id)) if loc_n != null else ult_id.replace("_", " ")
 	_sub_line = String(loc_n.t("cutin_sub")) if loc_n != null else "FAULTLINE OVERCLOCK ULTIMATE"
 	_mult_text = String(loc_n.tf("call_overclock_mult", [mult])) if loc_n != null else ("OVERCLOCK ×%.1f" % mult)
+	if mult >= 3.5 and not _mult_text.ends_with("!"):
+		_mult_text += "!"
 	var trimmed_bark := bark_line.strip_edges()
 	if trimmed_bark != "":
 		_bark_line = trimmed_bark if trimmed_bark.begins_with("“") else ("“%s”" % trimmed_bark)
@@ -254,6 +273,16 @@ func _update_layout_and_shader() -> void:
 
 	var band_y := vp.y * 0.24
 	var band_h := 138.0
+	if _swirl_ribbon != null:
+		_swirl_ribbon.position = Vector2(0.0, band_y - 12.0)
+		_swirl_ribbon.size = Vector2(vp.x, band_h + 24.0)
+		if _swirl_mat != null:
+			var swirl_accent := _accent.lerp(Color("#9D4EDD"), 0.45)
+			var escalate := clampf((_mult_val - 2.0) * 0.35, 0.55, 1.15)
+			_swirl_mat.set_shader_parameter("swirl_time", _age * 3.2)
+			_swirl_mat.set_shader_parameter("swirl_intensity", escalate if (not reduce_flashing and _flash_allowed) else 0.35)
+			_swirl_mat.set_shader_parameter("reduce_motion", 1.0 if (reduce_camera_motion or CardWidget.global_pom_quality == 0) else 0.0)
+			_swirl_mat.set_shader_parameter("accent_color", Vector3(swirl_accent.r, swirl_accent.g, swirl_accent.b))
 	var pw := 132.0
 	var ph := 187.0
 	var rest_x := vp.x * 0.5 - 270.0
@@ -305,14 +334,14 @@ func _draw() -> void:
 	var band_h := 138.0
 	var show_flash := _flash_allowed and not reduce_flashing
 
-	# Deep obsidian-ink ceremonial slash ribbon across screen
+	# Deep obsidian-ink ceremonial slash backing (subtle ground behind Astral Swirl ribbon)
 	var pts := PackedVector2Array([
 		Vector2(0.0, band_y + 12.0),
 		Vector2(vp.x, band_y - 10.0),
 		Vector2(vp.x, band_y + band_h - 12.0),
 		Vector2(0.0, band_y + band_h + 10.0),
 	])
-	draw_colored_polygon(pts, Color(0.035, 0.045, 0.075, 0.94))
+	draw_colored_polygon(pts, Color(0.025, 0.028, 0.055, 0.42))
 
 	if show_flash:
 		# Multi-layer diagonal prism spotlight sweeping behind the portrait layers
@@ -419,13 +448,20 @@ func _draw() -> void:
 	var title_y := band_y + (61.0 if has_bark else 76.0)
 	var mult_y := band_y + (91.0 if has_bark else 114.0)
 	var title_sz := 25 if has_bark else 26
-	var mult_sz := 20 if has_bark else 22
+	var mult_boost := 4 if _mult_val >= 4.0 else (2 if _mult_val >= 3.5 else 0)
+	var mult_sz := (20 if has_bark else 22) + mult_boost
 	draw_string(_font_bold, Vector2(text_x + 1.5, sub_y + 1.5), _sub_line, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, shadow_col)
 	draw_string(_font_bold, Vector2(text_x, sub_y), _sub_line, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, _accent)
 	draw_string(_font_bold, Vector2(text_x + 2.5, title_y + 2.5), title_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, title_sz, shadow_col)
 	draw_string(_font_bold, Vector2(text_x, title_y), title_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, title_sz, Color("#FFFFFF"))
+	# Balatro-style escalating multiplier glow halo (clamped cleanly under reduce_flashing!)
+	if show_flash and _mult_val >= 3.0:
+		var m_glow := Color(0.76, 0.36, 1.0, 0.45) if _mult_val >= 3.5 else Color(1.0, 0.72, 0.22, 0.36)
+		draw_string(_font_bold, Vector2(text_x - 1.5, mult_y), _mult_text, HORIZONTAL_ALIGNMENT_LEFT, -1, mult_sz, m_glow)
+		draw_string(_font_bold, Vector2(text_x + 1.5, mult_y), _mult_text, HORIZONTAL_ALIGNMENT_LEFT, -1, mult_sz, m_glow)
 	draw_string(_font_bold, Vector2(text_x + 2.0, mult_y + 2.0), _mult_text, HORIZONTAL_ALIGNMENT_LEFT, -1, mult_sz, shadow_col)
-	draw_string(_font_bold, Vector2(text_x, mult_y), _mult_text, HORIZONTAL_ALIGNMENT_LEFT, -1, mult_sz, ShiftwardTheme.COL_AMBER_LIGHT)
+	var mult_col := Color("#FFF4C2") if _mult_val >= 3.5 else ShiftwardTheme.COL_AMBER_LIGHT
+	draw_string(_font_bold, Vector2(text_x, mult_y), _mult_text, HORIZONTAL_ALIGNMENT_LEFT, -1, mult_sz, mult_col)
 	if has_bark:
 		var max_bark_w := maxf(240.0, vp.x - text_rest_x - 36.0)
 		var b_fs := 13

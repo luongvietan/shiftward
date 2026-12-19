@@ -17,3 +17,9 @@ assets/art/legends/card_gbuffer_work/
 assets/art/legends/frameless_gbuffer_work/
 
 .superpowers/
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/
+
+# Old prototype Morrigan 360 / 2.5D test bundles (~60 MB)
+media/morrigan-*/

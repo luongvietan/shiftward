@@ -30,6 +30,8 @@ const COL_TEAL := Color("#2EE6D6")
 const COL_TEXT := Color("#F8FAFC")
 const COL_MUTED := Color("#94A3B8")
 
+static var global_pom_quality: int = 2
+
 var card_uid: int = -1
 var card_id: String = ""
 var card_def: Dictionary = {}
@@ -49,6 +51,7 @@ var shift_morph: float = 0.0 # 0 = Deploy/Cast, 1 = Shift
 var tutorial_pulse: bool = false
 var showcase_mode: bool = false # Large Collector Inspector / Booster / Title mode
 var show_card_back: bool = false
+var booster_pack_mode: bool = false # Renders Nano Banana 3 crimped luxury booster foil pouch while sealed!
 var reveal_wave: float = -1.0 # 0..1 scanline awakening sweep
 var debug_mode: int = 0 # 0=Final 3D Holo, 1=2D|3D Compare Split, 2=Clay Sculpt Proof
 var custom_light_offset: Vector2 = Vector2.ZERO
@@ -327,6 +330,7 @@ func _bind_art_material() -> void:
 		_holo_mat.set_shader_parameter("perspective_amt", 0.18 if showcase_mode else 0.12)
 		_holo_mat.set_shader_parameter("popout_only", 0.0)
 		_holo_mat.set_shader_parameter("card_scale", c_scale)
+		_holo_mat.set_shader_parameter("pom_quality", global_pom_quality)
 		_holo_mat.set_shader_parameter("debug_mode", debug_mode)
 		_holo_mat.set_shader_parameter("reveal_amount", 1.0)
 		_art_view.material = _holo_mat
@@ -363,6 +367,7 @@ func _bind_art_material() -> void:
 				_popout_mat.set_shader_parameter("perspective_amt", 0.18 if showcase_mode else 0.12)
 				_popout_mat.set_shader_parameter("popout_only", 1.0)
 				_popout_mat.set_shader_parameter("card_scale", c_scale)
+				_popout_mat.set_shader_parameter("pom_quality", global_pom_quality)
 				_popout_mat.set_shader_parameter("debug_mode", debug_mode)
 				_popout_mat.set_shader_parameter("reveal_amount", 1.0)
 				_popout_view.material = _popout_mat
@@ -381,6 +386,13 @@ func _bind_art_material() -> void:
 		_art_view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		_art_view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		_fallback_foil.visible = true
+
+
+func apply_pom_quality() -> void:
+	if _holo_mat != null:
+		_holo_mat.set_shader_parameter("pom_quality", global_pom_quality)
+	if _popout_mat != null:
+		_popout_mat.set_shader_parameter("pom_quality", global_pom_quality)
 
 
 func _process(delta: float) -> void:
@@ -462,6 +474,7 @@ func _process(delta: float) -> void:
 				_popout_mat.set_shader_parameter("depth_amp", d_amp)
 				_popout_mat.set_shader_parameter("perspective_amt", p_amt)
 				_popout_mat.set_shader_parameter("card_scale", c_scale)
+				_popout_mat.set_shader_parameter("pom_quality", global_pom_quality)
 				_popout_mat.set_shader_parameter("debug_mode", debug_mode)
 	elif _fallback_mat != null:
 		_fallback_mat.set_shader_parameter("tilt_x", _hover_tilt.x)
@@ -610,13 +623,14 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 	if _using_holo_gbuffer:
 		var corner_px := s.x * 0.052
 
-		# 1. Interactive state glow rim (Hovered / Selected / Shift-Morph / Tutorial only)
+		# 1. Interactive state glow rim (Hovered / Selected / Shift-Morph / Tutorial — Vespera antique-gold & violet-aqua discipline!)
 		if is_selected or is_hovered or shift_morph > 0.12 or tutorial_pulse:
-			var rim_col := mode_col
+			var shift_vesp := Color("#9D4EDD").lerp(Color("#46C8DC"), 0.52)
+			var rim_col := Color("#E8C97A").lerp(shift_vesp, shift_morph)
 			if tutorial_pulse:
 				rim_col = COL_AMBER if reduce_flashing else COL_AMBER.lerp(COL_GOLD_24K, 0.5 + 0.5 * sin(_time * 8.0))
-			_draw_rounded_border(c, Rect2(Vector2(-1.5, -1.5), s + Vector2(3.0, 3.0)), Color(rim_col.r, rim_col.g, rim_col.b, 0.95), maxf(2.4, 2.6 * sc), corner_px + 1.5)
-			_draw_rounded_border(c, Rect2(Vector2(-3.5, -3.5), s + Vector2(7.0, 7.0)), Color(rim_col.r, rim_col.g, rim_col.b, 0.30), maxf(1.5, 2.0 * sc), corner_px + 3.5)
+			_draw_rounded_border(c, Rect2(Vector2(-1.5, -1.5), s + Vector2(3.0, 3.0)), Color(rim_col.r, rim_col.g, rim_col.b, 0.92), maxf(2.2, 2.4 * sc), corner_px + 1.5)
+			_draw_rounded_border(c, Rect2(Vector2(-3.5, -3.5), s + Vector2(7.0, 7.0)), Color(rim_col.r, rim_col.g, rim_col.b, 0.26), maxf(1.4, 1.8 * sc), corner_px + 3.5)
 
 		# 2. SWIFT Seal Cost Discount Gem Override (faceted emerald hex nested inside sculpted gold bezel!)
 		if seal_id == "SWIFT":
@@ -800,16 +814,17 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 			var f_sh := _fit_font_size(_font_bold, sh_txt, s.x - 36.0 * sc, int(round(9.2 * sc)), 7)
 			var shsz := _font_bold.get_string_size(sh_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_sh)
 			var bar_r := Rect2(Vector2(6.0 * sc, s.y * 0.45), Vector2(s.x - 12.0 * sc, 20.0 * sc))
-			c.draw_rect(bar_r, Color(0.04, 0.16, 0.19, 0.94 * shift_morph))
-			c.draw_rect(bar_r, COL_TEAL, false, 1.5)
+			var sh_col := Color("#9D4EDD").lerp(Color("#46C8DC"), 0.58)
+			c.draw_rect(bar_r, Color(0.06, 0.05, 0.12, 0.94 * shift_morph))
+			c.draw_rect(bar_r, Color("#C89B3C").lerp(sh_col, 0.55), false, 1.5)
 			var cy_sh := bar_r.position.y + bar_r.size.y * 0.5
 			var ah := 3.6 * sc
 			var aw := 4.4 * sc
 			var lx := bar_r.position.x + 8.0 * sc
 			var rx := bar_r.end.x - 8.0 * sc
-			c.draw_colored_polygon(PackedVector2Array([Vector2(lx - aw * 0.5, cy_sh), Vector2(lx + aw * 0.5, cy_sh - ah), Vector2(lx + aw * 0.5, cy_sh + ah)]), COL_TEAL)
-			c.draw_colored_polygon(PackedVector2Array([Vector2(rx + aw * 0.5, cy_sh), Vector2(rx - aw * 0.5, cy_sh - ah), Vector2(rx - aw * 0.5, cy_sh + ah)]), COL_TEAL)
-			c.draw_string(_font_bold, Vector2((s.x - shsz.x) * 0.5, bar_r.position.y + 13.8 * sc), sh_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_sh, COL_TEAL)
+			c.draw_colored_polygon(PackedVector2Array([Vector2(lx - aw * 0.5, cy_sh), Vector2(lx + aw * 0.5, cy_sh - ah), Vector2(lx + aw * 0.5, cy_sh + ah)]), Color("#E8C97A"))
+			c.draw_colored_polygon(PackedVector2Array([Vector2(rx + aw * 0.5, cy_sh), Vector2(rx - aw * 0.5, cy_sh - ah), Vector2(rx - aw * 0.5, cy_sh + ah)]), Color("#E8C97A"))
+			c.draw_string(_font_bold, Vector2((s.x - shsz.x) * 0.5, bar_r.position.y + 13.8 * sc), sh_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_sh, Color("#E4F2F8"))
 
 		# 7. Dim overlay ONLY when unplayable in hand (cached StyleBoxFlat)
 		if not showcase_mode and not playable_build and not playable_shift:
@@ -882,6 +897,11 @@ func _draw_card_frame_and_hud(c: CanvasItem) -> void:
 
 
 func _draw_card_back_face(c: CanvasItem, s: Vector2, sc: float, accent: Color) -> void:
+	if booster_pack_mode:
+		var foil_tex := ArtRegistry.get_ui_tex("booster_foil")
+		if foil_tex != null:
+			c.draw_texture_rect(foil_tex, Rect2(Vector2.ZERO, s), false)
+			return
 	var back_tex := ArtRegistry.get_ui_tex("card_back")
 	if back_tex != null:
 		c.draw_texture_rect(back_tex, Rect2(Vector2.ZERO, s), false)

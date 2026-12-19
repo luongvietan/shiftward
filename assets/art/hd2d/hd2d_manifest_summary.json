@@ -1,0 +1,350 @@
+[
+  {
+    "path": "assets/art/hd2d/env/sanctuary_bg_albedo.png",
+    "category": "hd2d_environment",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 1280,
+    "height": 720,
+    "has_alpha": false
+  },
+  {
+    "path": "assets/art/hd2d/env/sanctuary_bg_depth.png",
+    "category": "hd2d_environment",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 1280,
+    "height": 720,
+    "has_alpha": false
+  },
+  {
+    "path": "assets/art/hd2d/env/sanctuary_bg_normal.png",
+    "category": "hd2d_environment",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 1280,
+    "height": 720,
+    "has_alpha": false
+  },
+  {
+    "path": "assets/art/hd2d/units/legend_L01.png",
+    "normal_path": "assets/art/hd2d/units/legend_L01_normal.png",
+    "category": "hd2d_unit_sprite",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 64,
+    "height": 64,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/units/legend_L02.png",
+    "normal_path": "assets/art/hd2d/units/legend_L02_normal.png",
+    "category": "hd2d_unit_sprite",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 64,
+    "height": 64,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/units/legend_L03.png",
+    "normal_path": "assets/art/hd2d/units/legend_L03_normal.png",
+    "category": "hd2d_unit_sprite",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 64,
+    "height": 64,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/units/legend_L04.png",
+    "normal_path": "assets/art/hd2d/units/legend_L04_normal.png",
+    "category": "hd2d_unit_sprite",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 64,
+    "height": 64,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/units/legend_L05.png",
+    "normal_path": "assets/art/hd2d/units/legend_L05_normal.png",
+    "category": "hd2d_unit_sprite",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 64,
+    "height": 64,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/units/legend_L06.png",
+    "normal_path": "assets/art/hd2d/units/legend_L06_normal.png",
+    "category": "hd2d_unit_sprite",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 64,
+    "height": 64,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/units/enemy_crawler.png",
+    "normal_path": "assets/art/hd2d/units/enemy_crawler_normal.png",
+    "category": "hd2d_unit_sprite",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 50,
+    "height": 44,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/units/enemy_sprinter.png",
+    "normal_path": "assets/art/hd2d/units/enemy_sprinter_normal.png",
+    "category": "hd2d_unit_sprite",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 54,
+    "height": 54,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/units/enemy_golem.png",
+    "normal_path": "assets/art/hd2d/units/enemy_golem_normal.png",
+    "category": "hd2d_unit_sprite",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 58,
+    "height": 58,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/units/enemy_aegis_weaver.png",
+    "normal_path": "assets/art/hd2d/units/enemy_aegis_weaver_normal.png",
+    "category": "hd2d_unit_sprite",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 58,
+    "height": 58,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/units/enemy_rift_stalker.png",
+    "normal_path": "assets/art/hd2d/units/enemy_rift_stalker_normal.png",
+    "category": "hd2d_unit_sprite",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 58,
+    "height": 58,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/units/enemy_anchor_brute.png",
+    "normal_path": "assets/art/hd2d/units/enemy_anchor_brute_normal.png",
+    "category": "hd2d_unit_sprite",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 82,
+    "height": 82,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/slabs/slab_path_cobble.png",
+    "normal_path": "assets/art/hd2d/slabs/slab_path_cobble_normal.png",
+    "category": "hd2d_slab_tile",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 156,
+    "height": 98,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/slabs/slab_high_pedestal.png",
+    "normal_path": "assets/art/hd2d/slabs/slab_high_pedestal_normal.png",
+    "category": "hd2d_slab_tile",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 156,
+    "height": 112,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/slabs/slab_anchor_pillar.png",
+    "normal_path": "assets/art/hd2d/slabs/slab_anchor_pillar_normal.png",
+    "category": "hd2d_slab_tile",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 156,
+    "height": 112,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/slabs/slab_spawn_breach.png",
+    "normal_path": "assets/art/hd2d/slabs/slab_spawn_breach_normal.png",
+    "category": "hd2d_slab_tile",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 156,
+    "height": 102,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/slabs/slab_core_sanctum.png",
+    "normal_path": "assets/art/hd2d/slabs/slab_core_sanctum_normal.png",
+    "category": "hd2d_slab_tile",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 156,
+    "height": 106,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/props/landmark_core.png",
+    "normal_path": "assets/art/hd2d/props/landmark_core_normal.png",
+    "category": "hd2d_prop",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 68,
+    "height": 72,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/props/landmark_anchor.png",
+    "normal_path": "assets/art/hd2d/props/landmark_anchor_normal.png",
+    "category": "hd2d_prop",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 62,
+    "height": 68,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/props/prop_brazier.png",
+    "normal_path": "assets/art/hd2d/props/prop_brazier_normal.png",
+    "category": "hd2d_prop",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 32,
+    "height": 38,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/props/prop_sentinel_obelisk.png",
+    "normal_path": "assets/art/hd2d/props/prop_sentinel_obelisk_normal.png",
+    "category": "hd2d_prop",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 36,
+    "height": 52,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/props/prop_sakura_tree.png",
+    "normal_path": "assets/art/hd2d/props/prop_sakura_tree_normal.png",
+    "category": "hd2d_prop",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 56,
+    "height": 72,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/props/prop_pine_tree.png",
+    "normal_path": "assets/art/hd2d/props/prop_pine_tree_normal.png",
+    "category": "hd2d_prop",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 52,
+    "height": 72,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/props/prop_windsock.png",
+    "normal_path": "assets/art/hd2d/props/prop_windsock_normal.png",
+    "category": "hd2d_prop",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 46,
+    "height": 62,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/vfx/vfx_pyro_burst.png",
+    "category": "hd2d_vfx",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 96,
+    "height": 96,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/vfx/vfx_volt_arc.png",
+    "category": "hd2d_vfx",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 96,
+    "height": 96,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/vfx/vfx_cryo_shard.png",
+    "category": "hd2d_vfx",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 96,
+    "height": 96,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/vfx/vfx_corrode_splash.png",
+    "category": "hd2d_vfx",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 96,
+    "height": 96,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/vfx/vfx_kinetic_slash.png",
+    "category": "hd2d_vfx",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 96,
+    "height": 96,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/vfx/vfx_aether_rift.png",
+    "category": "hd2d_vfx",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 96,
+    "height": 96,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/vfx/vfx_overclock_sigil.png",
+    "category": "hd2d_vfx",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 128,
+    "height": 128,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/hd2d/vfx/vfx_scorch_decal.png",
+    "category": "hd2d_vfx_decal",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 72,
+    "height": 40,
+    "has_alpha": true
+  },
+  {
+    "path": "assets/art/ui/booster_pack_foil.png",
+    "category": "ui_booster_foil",
+    "ai_generated": true,
+    "generator": "Nano Banana 3 (image-generator)",
+    "width": 512,
+    "height": 727,
+    "has_alpha": true
+  }
+]

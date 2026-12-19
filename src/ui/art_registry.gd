@@ -24,10 +24,62 @@ const UI_PATHS: Dictionary = {
 	"btn_obsidian": "res://assets/art/ui/ui_btn_obsidian_slate.png",
 	"card_back": "res://assets/art/ui/card_back_obsidian_gold.png",
 	"title_crest": "res://assets/art/ui/ui_title_crest.png",
+	"booster_foil": "res://assets/art/ui/booster_pack_foil.png",
+}
+
+const HD2D_UNIT_PATHS: Dictionary = {
+	"legend_L01": "res://assets/art/hd2d/units/legend_L01",
+	"legend_L02": "res://assets/art/hd2d/units/legend_L02",
+	"legend_L03": "res://assets/art/hd2d/units/legend_L03",
+	"legend_L04": "res://assets/art/hd2d/units/legend_L04",
+	"legend_L05": "res://assets/art/hd2d/units/legend_L05",
+	"legend_L06": "res://assets/art/hd2d/units/legend_L06",
+	"enemy_crawler": "res://assets/art/hd2d/units/enemy_crawler",
+	"enemy_sprinter": "res://assets/art/hd2d/units/enemy_sprinter",
+	"enemy_golem": "res://assets/art/hd2d/units/enemy_golem",
+	"enemy_aegis_weaver": "res://assets/art/hd2d/units/enemy_aegis_weaver",
+	"enemy_rift_stalker": "res://assets/art/hd2d/units/enemy_rift_stalker",
+	"enemy_anchor_brute": "res://assets/art/hd2d/units/enemy_anchor_brute",
+	"landmark_core": "res://assets/art/hd2d/props/landmark_core",
+	"landmark_anchor": "res://assets/art/hd2d/props/landmark_anchor",
+	"prop_sakura_tree": "res://assets/art/hd2d/props/prop_sakura_tree",
+	"prop_pine_tree": "res://assets/art/hd2d/props/prop_pine_tree",
+	"prop_windsock": "res://assets/art/hd2d/props/prop_windsock",
+}
+
+const HD2D_SLAB_PATHS: Dictionary = {
+	"slab_path_cobble": "res://assets/art/hd2d/slabs/slab_path_cobble.png",
+	"slab_high_pedestal": "res://assets/art/hd2d/slabs/slab_high_pedestal.png",
+	"slab_anchor_pillar": "res://assets/art/hd2d/slabs/slab_anchor_pillar.png",
+	"slab_spawn_breach": "res://assets/art/hd2d/slabs/slab_spawn_breach.png",
+	"slab_core_sanctum": "res://assets/art/hd2d/slabs/slab_core_sanctum.png",
+}
+
+const HD2D_PROP_PATHS: Dictionary = {
+	"prop_brazier": "res://assets/art/hd2d/props/prop_brazier.png",
+	"prop_sentinel_obelisk": "res://assets/art/hd2d/props/prop_sentinel_obelisk.png",
+}
+
+const HD2D_ENV_PATHS: Dictionary = {
+	"albedo": "res://assets/art/hd2d/env/sanctuary_bg_albedo.png",
+	"depth": "res://assets/art/hd2d/env/sanctuary_bg_depth.png",
+	"normal": "res://assets/art/hd2d/env/sanctuary_bg_normal.png",
+}
+
+const HD2D_VFX_PATHS: Dictionary = {
+	"PYRO": "res://assets/art/hd2d/vfx/vfx_pyro_burst.png",
+	"VOLT": "res://assets/art/hd2d/vfx/vfx_volt_arc.png",
+	"CRYO": "res://assets/art/hd2d/vfx/vfx_cryo_shard.png",
+	"CORRODE": "res://assets/art/hd2d/vfx/vfx_corrode_splash.png",
+	"KINETIC": "res://assets/art/hd2d/vfx/vfx_kinetic_slash.png",
+	"AETHER": "res://assets/art/hd2d/vfx/vfx_aether_rift.png",
+	"OVERCLOCK": "res://assets/art/hd2d/vfx/vfx_overclock_sigil.png",
+	"SCORCH": "res://assets/art/hd2d/vfx/vfx_scorch_decal.png",
 }
 
 static var _cache: Dictionary = {}
 static var _gbuffer_cache: Dictionary = {} # legend_id -> { "albedo", "depth", "normal", "mask" }
+static var _hd2d_unit_cache: Dictionary = {} # model_name -> { "albedo", "normal" }
 
 
 static func get_tex(key: String) -> Texture2D:
@@ -53,6 +105,46 @@ static func get_relic_icon(relic_id: String) -> Texture2D:
 	if relic_id == "":
 		return null
 	return _load_tex_path("res://assets/art/ui/relics/relic_%s.png" % relic_id)
+
+
+static func get_hd2d_unit(model_name: String) -> Dictionary:
+	if model_name == "" or not HD2D_UNIT_PATHS.has(model_name):
+		return {}
+	if _hd2d_unit_cache.has(model_name):
+		return _hd2d_unit_cache[model_name] as Dictionary
+	var base := String(HD2D_UNIT_PATHS[model_name])
+	var alb := _load_tex_path(base + ".png")
+	var nrm := _load_tex_path(base + "_normal.png")
+	if alb != null:
+		var bundle := { "albedo": alb, "normal": nrm }
+		_hd2d_unit_cache[model_name] = bundle
+		return bundle
+	return {}
+
+
+static func get_hd2d_slab(slab_key: String) -> Texture2D:
+	if not HD2D_SLAB_PATHS.has(slab_key):
+		return null
+	return _load_tex_path(String(HD2D_SLAB_PATHS[slab_key]))
+
+
+static func get_hd2d_prop(prop_key: String) -> Texture2D:
+	if not HD2D_PROP_PATHS.has(prop_key):
+		return null
+	return _load_tex_path(String(HD2D_PROP_PATHS[prop_key]))
+
+
+static func get_hd2d_env(map_key: String) -> Texture2D:
+	if not HD2D_ENV_PATHS.has(map_key):
+		return null
+	return _load_tex_path(String(HD2D_ENV_PATHS[map_key]))
+
+
+static func get_hd2d_vfx(vfx_key: String) -> Texture2D:
+	var k := vfx_key.to_upper()
+	if not HD2D_VFX_PATHS.has(k):
+		return null
+	return _load_tex_path(String(HD2D_VFX_PATHS[k]))
 
 
 static func _load_tex_path(res_path: String) -> Texture2D:

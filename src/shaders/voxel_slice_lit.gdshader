@@ -129,31 +129,31 @@ void fragment() {
 		float emissive_gain = z_stretch > 1.2 ? 0.96 : 1.08;
 		final_col = hit_rgb * emissive_gain * (z_stretch > 1.2 ? mix(0.84, 1.0, h_norm) : 1.0);
 	} else {
-		vec3 amb = mix(vec3(0.42, 0.47, 0.58), vec3(0.32, 0.38, 0.50), cloud_dim);
-		vec3 sun_col = mix(vec3(0.84, 0.79, 0.68), vec3(0.28, 0.32, 0.42), cloud_dim);
+		vec3 amb = mix(vec3(0.36, 0.41, 0.56), vec3(0.26, 0.31, 0.46), cloud_dim);
+		vec3 sun_col = mix(vec3(0.92, 0.84, 0.70), vec3(0.30, 0.33, 0.45), cloud_dim);
 		float spec = 0.0;
 		vec3 rim = vec3(0.0);
 
 		if (hit_mat < 0.62) {
 			// Material 128 (0.50): Faceted Crystal / Canopy Glass (high specular + Fresnel rim)
 			spec = pow(max(0.0, ndoth), 24.0) * 1.45 * (1.0 - cloud_dim * 0.6);
-			rim = vec3(0.58, 0.86, 1.0) * pow(max(0.0, 1.0 - ndotv), 2.2) * 0.42;
+			rim = vec3(0.68, 0.78, 1.0) * pow(max(0.0, 1.0 - ndotv), 2.2) * 0.42;
 		} else if (hit_mat < 0.86) {
 			// Material 192 (0.75): Brushed Brass / Steel Metal (crisp warm metallic highlight)
-			spec = pow(max(0.0, ndoth), 16.0) * 1.15 * (1.0 - cloud_dim * 0.55);
+			spec = pow(max(0.0, ndoth), 16.0) * 1.18 * (1.0 - cloud_dim * 0.55);
 		}
 
-		// Subtle base ambient occlusion near z=0 for grounded contact depth
-		float base_ao = mix(0.84, 1.0, clamp(float(hit_z) / 4.0, 0.0, 1.0));
+		// Grounded contact ambient occlusion near z=0 so units anchor physically to obsidian slabs
+		float base_ao = mix(0.70, 1.0, clamp(float(hit_z) / 4.5, 0.0, 1.0));
 		final_col = hit_rgb * (amb + sun_col * ndotl) * base_ao * slice_pop
-		          + vec3(1.0, 0.95, 0.82) * spec
+		          + vec3(1.0, 0.94, 0.80) * spec
 		          + rim;
 	}
 
-	// Dynamic warm honey-gold firelight bounce using V = m / (1 + 0.68 * m)
+	// Dynamic warm amber brazier & Core firelight bounce using V = m / (1 + 0.68 * m)
 	if (firelight_m > 0.02 && hit_mat >= 0.36) {
 		float v = firelight_m / (1.0 + 0.68 * firelight_m);
-		final_col += vec3(0.95, 0.64, 0.20) * v * 0.26;
+		final_col += vec3(0.98, 0.66, 0.22) * v * 0.34;
 	}
 
 	// Crisp upper-rim hero silhouette highlight + subtle lower-grazing ink contrast so Legends read sharply

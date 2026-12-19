@@ -38,6 +38,10 @@ var slowmo_mode: int = 0:
 	set(value):
 		slowmo_mode = clampi(value, 0, 2)
 
+var graphics_quality: int = 2:
+	set(value):
+		graphics_quality = clampi(value, 0, 2) # 0=Low, 1=Medium, 2=High
+
 var lang: String = "VI":
 	set(value):
 		var normalized := value.strip_edges().to_upper()
@@ -61,6 +65,7 @@ func reset_defaults() -> void:
 	sfx_volume = 1.0
 	muted = false
 	slowmo_mode = 0
+	graphics_quality = 2
 	lang = "VI"
 
 
@@ -75,6 +80,7 @@ func to_dict() -> Dictionary:
 		"sfx_volume": sfx_volume,
 		"muted": muted,
 		"slowmo_mode": slowmo_mode,
+		"graphics_quality": graphics_quality,
 		"lang": lang,
 	}
 
@@ -98,6 +104,10 @@ func apply_dict(raw: Dictionary) -> void:
 		var mode_val := float(raw["slowmo_mode"])
 		if is_finite(mode_val):
 			slowmo_mode = clampi(int(clampf(mode_val, 0.0, 2.0)), 0, 2)
+	if raw.has("graphics_quality") and typeof(raw["graphics_quality"]) in [TYPE_INT, TYPE_FLOAT]:
+		var q_val := float(raw["graphics_quality"])
+		if is_finite(q_val):
+			graphics_quality = clampi(int(clampf(q_val, 0.0, 2.0)), 0, 2)
 	if raw.has("lang") and typeof(raw["lang"]) == TYPE_STRING:
 		var candidate := String(raw["lang"]).strip_edges().to_upper()
 		if candidate in VALID_LANGS:

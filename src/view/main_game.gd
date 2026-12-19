@@ -8,6 +8,7 @@ extends Control
 ## - Screen Stack (Live Diorama Title -> Gameplay -> Pause / How-To-Play / Draft / Relic / Victory)
 
 const VignetteShader = preload("res://src/shaders/tactical_vignette.gdshader")
+const Hd2dPostShader = preload("res://src/shaders/hd2d_diorama_post.gdshader")
 const PREWARM_SHADER_PATHS: Array[String] = [
 	"res://src/shaders/relight_holo_card.gdshader",
 	"res://src/shaders/card_frame_foil.gdshader",
@@ -29,6 +30,7 @@ var settings: SettingsStore
 var _loading_prefs: bool = false
 var _world_viewport: SubViewport
 var _world_display: TextureRect
+var _world_post_mat: ShaderMaterial
 var board_diorama: BoardDiorama
 var _screen_overlay: _ScreenTacticalOverlay
 var juice: JuiceController
@@ -127,6 +129,8 @@ var _btn_cam_zoom_out: Button
 var _btn_cam_zoom_reset: Button
 var _btn_cam_zoom_in: Button
 var _btn_cam_pitch: Button
+var _btn_gfx_quality: Button
+var _graphics_quality: int = 2 # 0=Low, 1=Medium, 2=High
 var _log_expanded_panel: PanelContainer
 var _log_expanded_hdr_lbl: Label
 var _log_ticker_panel: PanelContainer
@@ -152,6 +156,19 @@ var _hand_card_tray: _HandCardTray
 var _hand_layer: Control
 var _card_widgets: Array[CardWidget] = []
 var _hand_layout_snapped: bool = false
+# Centralized Balatro-Inspired Spring Hand & Drag Inertia Constants
+const HAND_SPRING_STIFFNESS: float = 340.0
+const HAND_SPRING_DAMPING: float = 24.5
+const HAND_FAN_ANGLE_MAX_DEG: float = 3.2
+const HAND_FAN_ARC_PX: float = 6.5
+const DRAG_TILT_VEL_GAIN: float = 0.011
+const DRAG_TILT_MAX_DEG: float = 13.5
+var _hand_pos_vel: Dictionary = {} # card_uid -> Vector2
+var _hand_rot_vel: Dictionary = {} # card_uid -> float
+var _hand_sc_vel: Dictionary = {}  # card_uid -> float
+var _known_hand_uids: Dictionary = {} # card_uid -> true
+var _drag_prev_mouse: Vector2 = Vector2.ZERO
+var _drag_vel_smooth: Vector2 = Vector2.ZERO
 
 # Gameplay / Input State
 var _sim_accum: float = 0.0
@@ -246,9 +263,10 @@ class _HandCardTray extends Control:
 		var h := size.y
 		if w <= 24.0 or h <= 24.0:
 			return
-		var ch := 10.0
-		var pad_x := 2.0
-		var top_y := 3.0
+		# Sleek Triangle-Strategy-inspired low recessed obsidian card rail (lets upper card silhouettes float into the diorama!)
+		var ch := 12.0
+		var pad_x := 8.0
+		var top_y := maxf(26.0, h * 0.24)
 		var bot_y := h + 4.0
 		var poly := PackedVector2Array([
 			Vector2(pad_x + ch, top_y),
@@ -258,41 +276,15 @@ class _HandCardTray extends Control:
 			Vector2(pad_x, bot_y),
 			Vector2(pad_x, top_y + ch),
 		])
-		# Soft sunken exterior drop shadow so the collector tray seats into BottomDock
-		var shadow_poly := PackedVector2Array([
-			Vector2(pad_x + ch - 2.0, top_y - 2.0),
-			Vector2(w - pad_x - ch + 2.0, top_y - 2.0),
-			Vector2(w - pad_x + 2.0, top_y + ch - 1.0),
-			Vector2(w - pad_x + 2.0, bot_y),
-			Vector2(pad_x - 2.0, bot_y),
-			Vector2(pad_x - 2.0, top_y + ch - 1.0),
-		])
-		draw_colored_polygon(shadow_poly, Color(0.015, 0.02, 0.035, 0.56))
-		# Deep recessed obsidian tabletop interior
-		draw_colored_polygon(poly, Color(0.035, 0.048, 0.075, 0.72))
-		# Soft inner top & side recessed shadow bevels
+		draw_colored_polygon(poly, Color(0.032, 0.042, 0.072, 0.56))
+		# Soft inner top shadow recess
 		draw_colored_polygon(PackedVector2Array([
 			Vector2(pad_x + ch, top_y),
 			Vector2(w - pad_x - ch, top_y),
-			Vector2(w - pad_x - ch - 4.0, top_y + 10.0),
-			Vector2(pad_x + ch + 4.0, top_y + 10.0),
-		]), Color(0.01, 0.015, 0.028, 0.50))
-		draw_colored_polygon(PackedVector2Array([
-			Vector2(pad_x, top_y + ch),
-			Vector2(pad_x + 8.0, top_y + ch + 4.0),
-			Vector2(pad_x + 8.0, bot_y),
-			Vector2(pad_x, bot_y),
-		]), Color(0.01, 0.015, 0.028, 0.34))
-		draw_colored_polygon(PackedVector2Array([
-			Vector2(w - pad_x, top_y + ch),
-			Vector2(w - pad_x - 8.0, top_y + ch + 4.0),
-			Vector2(w - pad_x - 8.0, bot_y),
-			Vector2(w - pad_x, bot_y),
-		]), Color(0.01, 0.015, 0.028, 0.34))
-		# Subtle inner satin gold sheen line across center recess
-		draw_line(Vector2(pad_x + 26.0, top_y + 1.5), Vector2(w - pad_x - 26.0, top_y + 1.5), Color(0.91, 0.79, 0.48, 0.28), 1.0)
-		# Chamfered antique-brass top & side bevel rim (#8A6A2E)
-		var rim_col := Color("#8A6A2E")
+			Vector2(w - pad_x - ch - 4.0, top_y + 9.0),
+			Vector2(pad_x + ch + 4.0, top_y + 9.0),
+		]), Color(0.012, 0.016, 0.032, 0.48))
+		# Hairline antique-brass Gothic rail lip + champagne specular center glint
 		var rim_pts := PackedVector2Array([
 			Vector2(pad_x, bot_y),
 			Vector2(pad_x, top_y + ch),
@@ -301,17 +293,44 @@ class _HandCardTray extends Control:
 			Vector2(w - pad_x, top_y + ch),
 			Vector2(w - pad_x, bot_y),
 		])
-		draw_polyline(rim_pts, rim_col, 1.3)
-		# Crisp 1px inner antique-gold highlight on top chamfered lip
-		var hi_col := Color(0.91, 0.79, 0.48, 0.36)
-		draw_polyline(PackedVector2Array([
-			Vector2(pad_x + 2.0, top_y + ch + 8.0),
-			Vector2(pad_x + 2.0, top_y + ch + 0.6),
-			Vector2(pad_x + ch + 0.6, top_y + 2.0),
-			Vector2(w - pad_x - ch - 0.6, top_y + 2.0),
-			Vector2(w - pad_x - 2.0, top_y + ch + 0.6),
-			Vector2(w - pad_x - 2.0, top_y + ch + 8.0),
-		]), hi_col, 1.0)
+		draw_polyline(rim_pts, Color(0.62, 0.48, 0.22, 0.72), 1.2)
+		draw_line(Vector2(pad_x + 36.0, top_y + 1.5), Vector2(w - pad_x - 36.0, top_y + 1.5), Color(0.91, 0.79, 0.48, 0.34), 1.0)
+		# Tiny Gothic diamond center medallion on the card rail
+		var mid_x := w * 0.5
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(mid_x, top_y - 3.0),
+			Vector2(mid_x + 4.0, top_y + 0.5),
+			Vector2(mid_x, top_y + 4.0),
+			Vector2(mid_x - 4.0, top_y + 0.5),
+		]), Color(0.78, 0.61, 0.24, 0.85))
+
+
+class _DockFadeBackdrop extends Control:
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		focus_mode = Control.FOCUS_NONE
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		if w <= 8.0 or h <= 8.0:
+			return
+		# Multi-band bottom-up obsidian gradient replacing the opaque SaaS black wall!
+		var stops := [
+			{ "y0": 0.00, "y1": 0.28, "a": 0.08 },
+			{ "y0": 0.28, "y1": 0.54, "a": 0.30 },
+			{ "y0": 0.54, "y1": 0.78, "a": 0.56 },
+			{ "y0": 0.78, "y1": 1.00, "a": 0.78 },
+		]
+		for st in stops:
+			var y0 := h * float(st["y0"])
+			var y1 := h * float(st["y1"])
+			draw_rect(Rect2(0.0, y0, w, y1 - y0 + 0.5), Color(0.025, 0.032, 0.058, float(st["a"])))
+		# Subtle recessed antique-bronze corner hairline framing left & right flanks only
+		var flank_w := minf(226.0, w * 0.19)
+		var y_line := h * 0.30
+		draw_line(Vector2(10.0, y_line), Vector2(flank_w, y_line), Color(0.62, 0.48, 0.22, 0.34), 1.0)
+		draw_line(Vector2(w - flank_w, y_line), Vector2(w - 10.0, y_line), Color(0.62, 0.48, 0.22, 0.34), 1.0)
 
 
 class _ChevronIcon extends Control:
@@ -443,17 +462,29 @@ class _ScreenTacticalOverlay extends Node2D:
 				_draw_pill(Vector2(cx, slam_y), slam_txt, COL_DANGER, Color.WHITE, 13, COL_OC_GOLD)
 				break
 
-		# 4. Shift & Build Preview Callout Pills (staggered below Slam warning pill when active)
+		# 4. Shift & Build Preview Callout Pills (staggered below Slam warning pill + Into-the-Breach path delta!)
 		if dio.active_card_is_shift_mode and not dio.shift_preview.is_empty():
 			var valid := bool(dio.shift_preview.get("valid", false))
 			if valid:
+				var gpath_p: PackedInt32Array = dio.shift_preview.get("path", PackedInt32Array())
+				var path_delta := gpath_p.size() - sim_ref.current_path.size()
+				var delta_tag := ""
+				if gpath_p.size() >= 2 and path_delta != 0:
+					var is_vi := (loc_p != null and String(loc_p.lang) == "VI")
+					if path_delta > 0:
+						delta_tag = (" | +%d ô" % path_delta) if is_vi else (" | +%d steps" % path_delta)
+					else:
+						delta_tag = (" | %d ô GẦN LÕI!" % path_delta) if is_vi else (" | %d CORE RISK!" % path_delta)
 				if bool(dio.shift_preview.get("will_overclock", false)):
 					var oc_txt := String(loc_p.tf("call_overclock_ready", [float(dio.shift_preview.get("overclock_mult", 3.0))])) if loc_p != null else ("OVERCLOCK ×%.1f READY!" % float(dio.shift_preview.get("overclock_mult", 3.0)))
-					_draw_pill(Vector2(cx, banner_y), oc_txt, Color(0.14, 0.09, 0.03, 0.95), Color("#FFF0BC"), 13, ShiftwardTheme.COL_GOLD_BRIGHT)
+					_draw_pill(Vector2(cx, banner_y), oc_txt + delta_tag, Color(0.14, 0.09, 0.03, 0.95), Color("#FFF0BC"), 13, ShiftwardTheme.COL_GOLD_BRIGHT)
 				else:
 					var extra_e := int(dio.shift_preview.get("extra_energy", 0))
 					var msg := (String(loc_p.t("call_shift_ready_heat")) if extra_e > 0 else String(loc_p.t("call_shift_ready_free"))) if loc_p != null else ("SHIFT READY (+1E HEATED)" if extra_e > 0 else "SHIFT READY (0E FREE)")
-					_draw_pill(Vector2(cx, banner_y), msg, Color(0.05, 0.11, 0.14, 0.95), Color("#A8F2E8"), 12, ShiftwardTheme.COL_BRASS)
+					var risk_bg := Color(0.24, 0.08, 0.09, 0.95) if path_delta < 0 else Color(0.05, 0.10, 0.14, 0.95)
+					var risk_txt := Color("#FFB4A8") if path_delta < 0 else Color("#A8F2E8")
+					var risk_bdr := COL_DANGER if path_delta < 0 else ShiftwardTheme.COL_BRASS
+					_draw_pill(Vector2(cx, banner_y), msg + delta_tag, risk_bg, risk_txt, 12, risk_bdr)
 			else:
 				var reason := String(dio.shift_preview.get("reason", "BLOCKED"))
 				var reason_disp := String(loc_p.reason_text(reason)) if loc_p != null else reason.replace("_", " ")
@@ -469,42 +500,60 @@ class _ScreenTacticalOverlay extends Node2D:
 				var b_reason := String(loc_p.reason_text(dio.build_preview_reason)) if loc_p != null else dio.build_preview_reason.replace("_", " ")
 				_draw_pill(cp + Vector2(0.0, -76.0), "× " + b_reason, COL_DANGER, Color.WHITE, 11, COL_OC_GOLD)
 
-		# 5. Curved Slay-the-Spire Style Bezier Targeting Arrow!
+		# 5. Refined Vespera Gothic-Gold / Muted-Aqua Tapered Targeting Arc (replaces harsh thick neon hose!)
 		if dio.active_card_dragging:
 			var start_p: Vector2 = owner_ctrl._active_card_origin_screen
 			var end_p: Vector2 = owner_ctrl._active_pointer_screen
+			var locked_target := false
 			if dio.hover_rail_row != -1:
 				end_p = owner_ctrl.world_to_screen(dio.get_rail_handle_pos(dio.hover_rail_row, dio.hover_rail_dir))
+				locked_target = true
 			elif dio.hover_pivot.x != -1:
 				end_p = owner_ctrl.world_to_screen(dio.get_pivot_handle_pos(dio.hover_pivot.x, dio.hover_pivot.y))
+				locked_target = true
 			elif dio.hover_cell != -1:
 				end_p = owner_ctrl.world_to_screen(dio.cell_center_iso(dio.hover_cell, true))
+				locked_target = dio.build_preview_ok
 
-			var arrow_col := COL_TEAL if dio.active_card_is_shift_mode else (COL_AMBER if dio.build_preview_ok or dio.hover_cell == -1 else COL_DANGER)
-			var mid_p := (start_p + end_p) * 0.5 + Vector2(0.0, -minf(120.0, start_p.distance_to(end_p) * 0.34))
+			var shift_valid := bool(dio.shift_preview.get("valid", false))
+			var shift_oc := shift_valid and bool(dio.shift_preview.get("will_overclock", false))
+			var arrow_col := (Color("#C77DFF").lerp(COL_OC_GOLD, 0.45) if shift_oc else (Color("#5EDAD2") if shift_valid else COL_DANGER)) if dio.active_card_is_shift_mode else (ShiftwardTheme.COL_GOLD_BRIGHT if dio.build_preview_ok or dio.hover_cell == -1 else COL_DANGER)
+			var mid_p := (start_p + end_p) * 0.5 + Vector2(0.0, -minf(96.0, start_p.distance_to(end_p) * 0.28))
 			var steps := 18
 			var prev := start_p
 			for i in range(1, steps + 1):
 				var t := float(i) / float(steps)
 				var u := 1.0 - t
 				var pt := u * u * start_p + 2.0 * u * t * mid_p + t * t * end_p
-				var w := lerpf(4.0, 7.5, t)
+				var w := lerpf(1.6, 3.4, t)
 				if i % 2 == 1 or i == steps:
-					draw_line(prev, pt, Color(arrow_col.r, arrow_col.g, arrow_col.b, 0.30), w + 5.0, true)
-					draw_line(prev, pt, arrow_col, w, true)
+					draw_line(prev, pt, Color(0.03, 0.04, 0.08, 0.65), w + 2.8, true)
+					draw_line(prev, pt, Color(arrow_col.r, arrow_col.g, arrow_col.b, 0.86), w, true)
 				prev = pt
+			# Crisp sculpted gothic arrowhead & subtle diamond snap reticle on locked targets
 			var tan_dir := (end_p - mid_p).normalized()
 			var perp := Vector2(-tan_dir.y, tan_dir.x)
+			if locked_target:
+				var r_snap := 11.0
+				draw_polyline(PackedVector2Array([
+					end_p + Vector2(0.0, -r_snap),
+					end_p + Vector2(r_snap, 0.0),
+					end_p + Vector2(0.0, r_snap),
+					end_p + Vector2(-r_snap, 0.0),
+					end_p + Vector2(0.0, -r_snap),
+				]), Color(arrow_col.r, arrow_col.g, arrow_col.b, 0.62), 1.6, true)
 			draw_colored_polygon(PackedVector2Array([
 				end_p + tan_dir * 4.0,
-				end_p - tan_dir * 16.0 + perp * 11.0,
-				end_p - tan_dir * 16.0 - perp * 11.0,
-			]), COL_OC_GOLD)
+				end_p - tan_dir * 13.0 + perp * 7.5,
+				end_p - tan_dir * 9.5,
+				end_p - tan_dir * 13.0 - perp * 7.5,
+			]), Color(0.03, 0.04, 0.08, 0.85))
 			draw_colored_polygon(PackedVector2Array([
-				end_p + tan_dir * 1.0,
-				end_p - tan_dir * 13.0 + perp * 8.0,
-				end_p - tan_dir * 13.0 - perp * 8.0,
-			]), arrow_col)
+				end_p + tan_dir * 2.5,
+				end_p - tan_dir * 11.0 + perp * 5.8,
+				end_p - tan_dir * 8.0,
+				end_p - tan_dir * 11.0 - perp * 5.8,
+			]), arrow_col.lerp(COL_OC_GOLD, 0.35))
 
 	func _draw_pill(center: Vector2, text: String, bg: Color, txt_col: Color, fsize: int = 12, border_col: Color = Color(1, 1, 1, 0.35)) -> void:
 		if _font == null:
@@ -546,6 +595,11 @@ func _start_shader_prewarm() -> void:
 	if _shader_prewarm_root != null and is_instance_valid(_shader_prewarm_root):
 		_shader_prewarm_root.queue_free()
 	_shader_prewarm_root = null
+	_hand_pos_vel.clear()
+	_hand_rot_vel.clear()
+	_hand_sc_vel.clear()
+	_known_hand_uids.clear()
+	_drag_vel_smooth = Vector2.ZERO
 	_shader_prewarm_done = false
 
 	var container := Control.new()
@@ -639,6 +693,8 @@ func _load_user_prefs() -> void:
 		juice.reduce_flashing = settings.reduce_flashing
 		juice.reduce_camera_motion = settings.reduce_camera_motion
 	_slowmo_setting = settings.slowmo_mode
+	_graphics_quality = settings.graphics_quality
+	CardWidget.global_pom_quality = _graphics_quality
 	_loading_prefs = false
 	_sync_static_hud_locale_labels()
 	_sync_accessibility_to_children()
@@ -674,6 +730,7 @@ func _save_user_prefs() -> void:
 		settings.reduce_flashing = juice.reduce_flashing
 		settings.reduce_camera_motion = juice.reduce_camera_motion
 	settings.slowmo_mode = _slowmo_setting
+	settings.graphics_quality = _graphics_quality
 	settings.save_to_disk()
 
 
@@ -695,14 +752,14 @@ func _detect_cli_capture_mode() -> void:
 
 
 func _build_scene_hierarchy() -> void:
-	# 1. Deep Forest-Slate Fallback Background
+	# 1. Deep Obsidian Sanctuary Fallback Background
 	var bg := ColorRect.new()
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color("#122422")
+	bg.color = Color("#080B13")
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 
-	# 2. Pure-2D Logical Pixel Canvas SubViewport (426x240 Title showcase; 4x exact integer gameplay framing)
+	# 2. Pure-2D Logical Pixel Canvas SubViewport (640x360 exact 2x upscale at 1280x720)
 	_world_viewport = SubViewport.new()
 	_world_viewport.name = "PixelWorldViewport"
 	_world_viewport.size = Vector2i(int(BoardDiorama.WORLD_W), int(BoardDiorama.WORLD_H))
@@ -716,7 +773,7 @@ func _build_scene_hierarchy() -> void:
 	board_diorama.name = "BoardDiorama"
 	_world_viewport.add_child(board_diorama)
 
-	# Full-screen Nearest-Neighbor Display of the dynamic 640x360 Voxel-Slice Highland Diorama!
+	# Full-screen HD-2D Post-Processed Display (pixel-locked 6x6 board + outer Tilt-Shift DOF + selective bloom!)
 	_world_display = TextureRect.new()
 	_world_display.name = "PixelWorldDisplay"
 	_world_display.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -725,6 +782,15 @@ func _build_scene_hierarchy() -> void:
 	_world_display.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_world_display.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_world_display.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_world_post_mat = ShaderMaterial.new()
+	_world_post_mat.shader = Hd2dPostShader
+	_world_post_mat.set_shader_parameter("tex_size", Vector2(BoardDiorama.WORLD_W, BoardDiorama.WORLD_H))
+	_world_post_mat.set_shader_parameter("board_center_uv", Vector2(0.50, 0.43))
+	_world_post_mat.set_shader_parameter("board_radii_uv", Vector2(0.39, 0.31))
+	_world_post_mat.set_shader_parameter("dof_strength", 0.72)
+	_world_post_mat.set_shader_parameter("bloom_strength", 0.42)
+	_world_post_mat.set_shader_parameter("vignette_strength", 0.24)
+	_world_display.material = _world_post_mat
 	add_child(_world_display)
 
 	# 3. Native-Resolution Board-Anchored Tactical Overlay (CanvasLayer 4, below HudRoot Layer 10)
@@ -913,8 +979,8 @@ func _build_top_bar() -> void:
 	var bar := PanelContainer.new()
 	bar.name = "TopBar"
 	bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	bar.offset_bottom = 42.0
-	bar.add_theme_stylebox_override("panel", ShiftwardTheme.make_architectural_bar_style(true, 10.0, 4.0, 5.0))
+	bar.offset_bottom = 38.0
+	bar.add_theme_stylebox_override("panel", ShiftwardTheme.make_architectural_bar_style(true, 10.0, 3.0, 4.0))
 	ShiftwardTheme.attach_double_brass_trim(bar, true)
 	_hud_root.add_child(bar)
 	_top_bar = bar
@@ -1453,6 +1519,10 @@ func _build_right_contextual_ui() -> void:
 	_btn_cam_pitch = _make_cam_chip_btn("CamPitchBtn", "30°", 30.0)
 	_btn_cam_pitch.pressed.connect(_on_cycle_camera_pitch_pressed)
 	cam_hb.add_child(_btn_cam_pitch)
+
+	_btn_gfx_quality = _make_cam_chip_btn("GfxQualityBtn", "HI", 28.0)
+	_btn_gfx_quality.pressed.connect(_on_cycle_graphics_quality_pressed)
+	cam_hb.add_child(_btn_gfx_quality)
 	_sync_camera_controls_ui()
 
 	_log_ticker_panel = PanelContainer.new()
@@ -1494,12 +1564,18 @@ func _build_right_contextual_ui() -> void:
 
 
 func _build_bottom_dock() -> void:
+	# Soft edge-to-edge bottom-up obsidian fade backdrop (replaces opaque SaaS black wall!)
+	var fade_bg := _DockFadeBackdrop.new()
+	fade_bg.name = "DockFadeBackdrop"
+	fade_bg.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	fade_bg.offset_top = -174.0
+	_hud_root.add_child(fade_bg)
+
 	var dock := PanelContainer.new()
 	dock.name = "BottomDock"
 	dock.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	dock.offset_top = -168.0
-	dock.add_theme_stylebox_override("panel", ShiftwardTheme.make_architectural_bar_style(false, 10.0, 6.0, 6.0))
-	ShiftwardTheme.attach_double_brass_trim(dock, false)
+	dock.offset_top = -164.0
+	dock.add_theme_stylebox_override("panel", ShiftwardTheme.make_floating_dock_style(12.0, 4.0, 6.0))
 	_hud_root.add_child(dock)
 	_bottom_dock = dock
 
@@ -1508,23 +1584,25 @@ func _build_bottom_dock() -> void:
 	dock.add_child(row)
 
 	var res_panel := PanelContainer.new()
-	res_panel.custom_minimum_size = Vector2(214, 148)
-	res_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.98, 0.98, 1.0, 0.98), 14.0, 9.0))
+	res_panel.custom_minimum_size = Vector2(214, 142)
+	res_panel.size_flags_vertical = Control.SIZE_SHRINK_END
+	res_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.95, 0.94, 1.0, 0.92), 14.0, 8.0))
 	row.add_child(res_panel)
 
 	var rv := VBoxContainer.new()
-	rv.add_theme_constant_override("separation", 6)
+	rv.add_theme_constant_override("separation", 5)
 	rv.alignment = BoxContainer.ALIGNMENT_CENTER
 	res_panel.add_child(rv)
 
 	_lbl_energy = Label.new()
-	_lbl_energy.add_theme_color_override("font_color", COL_AMBER)
-	_lbl_energy.add_theme_font_size_override("font_size", 17)
+	_lbl_energy.add_theme_color_override("font_color", ShiftwardTheme.COL_GOLD_BRIGHT)
+	_lbl_energy.add_theme_font_override("font", ShiftwardTheme.get_font_bold())
+	_lbl_energy.add_theme_font_size_override("font_size", 16)
 	rv.add_child(_lbl_energy)
 
 	_lbl_shifts = Label.new()
 	_lbl_shifts.add_theme_color_override("font_color", COL_TEAL)
-	_lbl_shifts.add_theme_font_size_override("font_size", 15)
+	_lbl_shifts.add_theme_font_size_override("font_size", 14)
 	rv.add_child(_lbl_shifts)
 
 	_lbl_piles = Label.new()
@@ -1578,29 +1656,30 @@ func _build_bottom_dock() -> void:
 	hand_slot.add_child(_hand_layer)
 
 	var act_vb := VBoxContainer.new()
-	act_vb.custom_minimum_size = Vector2(198, 148)
-	act_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	act_vb.custom_minimum_size = Vector2(198, 120)
+	act_vb.size_flags_vertical = Control.SIZE_SHRINK_END
+	act_vb.alignment = BoxContainer.ALIGNMENT_END
 	act_vb.add_theme_constant_override("separation", 8)
 	row.add_child(act_vb)
 
 	_btn_start_wave = Button.new()
 	_btn_start_wave.name = "StartWaveButton"
-	_btn_start_wave.custom_minimum_size = Vector2(194, 102)
+	_btn_start_wave.custom_minimum_size = Vector2(198, 72)
 	_btn_start_wave.focus_mode = Control.FOCUS_ALL
-	var cta := ShiftwardTheme.make_cta_button_styles(COL_AMBER, ShiftwardTheme.COL_AMBER_LIGHT, false)
+	var cta := ShiftwardTheme.make_gothic_cta_button_styles()
 	for k in cta.keys():
 		_btn_start_wave.add_theme_stylebox_override(k, cta[k])
 	_btn_start_wave.add_theme_color_override("font_color", ShiftwardTheme.COL_OBSIDIAN_INK)
 	_btn_start_wave.add_theme_color_override("font_hover_color", ShiftwardTheme.COL_OBSIDIAN_INK)
 	_btn_start_wave.add_theme_color_override("font_focus_color", ShiftwardTheme.COL_OBSIDIAN_INK)
 	_btn_start_wave.add_theme_color_override("font_pressed_color", ShiftwardTheme.COL_OBSIDIAN_INK)
-	_btn_start_wave.add_theme_color_override("font_disabled_color", Color("#94A3B8"))
-	_btn_start_wave.add_theme_font_size_override("font_size", 17)
+	_btn_start_wave.add_theme_color_override("font_disabled_color", ShiftwardTheme.COL_TEXT)
+	_btn_start_wave.add_theme_font_size_override("font_size", 14)
 	_btn_start_wave.pressed.connect(_on_start_wave_pressed)
 	act_vb.add_child(_btn_start_wave)
 
 	_wave_pb = ProgressBar.new()
-	_wave_pb.custom_minimum_size = Vector2(194, 14)
+	_wave_pb.custom_minimum_size = Vector2(194, 12)
 	_wave_pb.show_percentage = false
 	act_vb.add_child(_wave_pb)
 
@@ -1764,7 +1843,7 @@ func get_core_plaque_center() -> Vector2:
 	if board_diorama == null:
 		return Vector2(844.0, 306.0)
 	var core_p := world_to_screen(board_diorama.cell_center_iso(Board6x6.to_idx(Board6x6.GOAL_CELL.x, Board6x6.GOAL_CELL.y), false))
-	var core_lift := -144.0 if board_diorama.xray_slices_enabled else -86.0
+	var core_lift := -144.0 if board_diorama.xray_slices_enabled else -106.0
 	return core_p + Vector2(0.0, core_lift)
 
 
@@ -2279,6 +2358,11 @@ func _exit_tree() -> void:
 	if _shader_prewarm_root != null and is_instance_valid(_shader_prewarm_root):
 		_shader_prewarm_root.queue_free()
 	_shader_prewarm_root = null
+	_hand_pos_vel.clear()
+	_hand_rot_vel.clear()
+	_hand_sc_vel.clear()
+	_known_hand_uids.clear()
+	_drag_vel_smooth = Vector2.ZERO
 	_flush_pending_user_prefs()
 	if _world_display != null:
 		_world_display.position = Vector2.ZERO
@@ -2333,6 +2417,12 @@ func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 	board_diorama.reset_visuals()
 	board_diorama.xray_slices_enabled = false
 	_clear_board_preview()
+	_hand_pos_vel.clear()
+	_hand_rot_vel.clear()
+	_hand_sc_vel.clear()
+	_known_hand_uids.clear()
+	_drag_vel_smooth = Vector2.ZERO
+	_hand_layout_snapped = false
 	juice.reset_all()
 	clear_toasts()
 	_last_oc_badge_rects.clear()
@@ -2510,6 +2600,23 @@ func _process(delta: float) -> void:
 	_vignette_mat.set_shader_parameter("slowmo_amount", juice.slowmo_vignette)
 	_vignette_mat.set_shader_parameter("danger_pulse", juice.danger_vignette)
 	_vignette_mat.set_shader_parameter("reduce_flashing", 1.0 if juice.reduce_flashing else 0.0)
+
+	# Keep HD-2D Post-Process (outer Tilt-Shift DOF + selective warm/arcane bloom) locked to live 6x6 board bounds!
+	if _world_post_mat != null and _world_viewport != null and board_diorama != null:
+		var vws := Vector2(maxf(64.0, float(_world_viewport.size.x)), maxf(64.0, float(_world_viewport.size.y)))
+		var bc_world := board_diorama.get_board_origin() + Vector2(0.0, 3.0 * board_diorama._cur_tile_h)
+		var vc_w := vws * 0.5
+		var bc_zoomed := vc_w + (bc_world - vc_w) * player_total_zoom
+		var rad_x := (BoardDiorama.TILE_W * 3.25 * player_total_zoom) / vws.x
+		var rad_y := (board_diorama._cur_tile_h * 3.35 * player_total_zoom) / vws.y
+		_world_post_mat.set_shader_parameter("tex_size", vws)
+		_world_post_mat.set_shader_parameter("board_center_uv", bc_zoomed / vws)
+		_world_post_mat.set_shader_parameter("board_radii_uv", Vector2(maxf(0.18, rad_x), maxf(0.16, rad_y)))
+		var dof_q := 0.0 if (juice.reduce_camera_motion or _graphics_quality == 0) else (0.42 if _graphics_quality == 1 else 0.86)
+		var bloom_q := 0.0 if _graphics_quality == 0 else (0.16 if juice.reduce_flashing else (0.30 if _graphics_quality == 1 else 0.46))
+		_world_post_mat.set_shader_parameter("dof_strength", dof_q)
+		_world_post_mat.set_shader_parameter("bloom_strength", bloom_q)
+		_world_post_mat.set_shader_parameter("wave_mood", board_diorama._current_wave_mood)
 
 	if not modal_active and not _paused and not juice.is_hit_stopped() and sim.phase == SimEngine.Phase.WAVE_COMBAT:
 		var effective_dt := delta * _speed_mult * slowmo_scale
@@ -3339,11 +3446,35 @@ func _get_hand_card_def(card_uid: int) -> Dictionary:
 # ARCED COLLECTIBLE CARD FAN MANAGEMENT
 # ==============================================================================
 
+func _step_spring_float(cur: float, target: float, vel: float, stiffness: float, damping: float, dt: float) -> Vector2:
+	var sdt := clampf(dt, 0.0, 0.033)
+	var acc := (target - cur) * stiffness - vel * damping
+	var nvel := vel + acc * sdt
+	var ncur := cur + nvel * sdt
+	if absf(target - ncur) < 0.04 and absf(nvel) < 0.18:
+		return Vector2(target, 0.0)
+	return Vector2(ncur, nvel)
+
+
+func _step_spring_vec2(cur: Vector2, target: Vector2, vel: Vector2, stiffness: float, damping: float, dt: float) -> Array:
+	var sx := _step_spring_float(cur.x, target.x, vel.x, stiffness, damping, dt)
+	var sy := _step_spring_float(cur.y, target.y, vel.y, stiffness, damping, dt)
+	return [Vector2(sx.x, sy.x), Vector2(sx.y, sy.y)]
+
+
 func _rebuild_hand_widgets() -> void:
+	# Preserve existing widget transforms so surviving cards rearrange smoothly instead of teleporting!
+	var prev_state: Dictionary = {}
 	for w in _card_widgets:
-		w.queue_free()
+		if w != null and is_instance_valid(w):
+			prev_state[w.card_uid] = { "pos": w.position, "rot": w.rotation_degrees, "sc": w.scale }
+			w.queue_free()
 	_card_widgets.clear()
 
+	var next_uids: Dictionary = {}
+	var reduce_m := juice.reduce_camera_motion if juice != null else false
+	var animate_draw := _hand_layout_snapped and not reduce_m and _capture_mode == "" and DisplayServer.get_name() != "headless"
+	var newly_drawn_idx := 0
 	for c in sim.deck.hand:
 		var uid := int(c["uid"])
 		var cid := String(c["id"])
@@ -3351,15 +3482,41 @@ func _rebuild_hand_widgets() -> void:
 		var ldef: Dictionary = sim.legend_defs.get(cid, {})
 		var w := CardWidget.new()
 		w.reduce_flashing = juice.reduce_flashing if juice != null else false
-		w.reduce_camera_motion = juice.reduce_camera_motion if juice != null else false
+		w.reduce_camera_motion = reduce_m
 		w.setup(uid, cdef, c, ldef)
 		w.card_pressed.connect(_on_card_pressed)
 		w.card_drag_started.connect(_on_card_drag_started)
 		w.card_hovered.connect(_on_card_hovered)
 		_hand_layer.add_child(w)
 		_card_widgets.append(w)
-	_hand_layout_snapped = false
-	_update_hand_layout(0.0, true)
+		next_uids[uid] = true
+		if prev_state.has(uid):
+			var ps: Dictionary = prev_state[uid]
+			w.position = ps["pos"] as Vector2
+			w.rotation_degrees = float(ps["rot"])
+			w.scale = ps["sc"] as Vector2
+		elif animate_draw and not _known_hand_uids.has(uid):
+			# Balatro-style crisp draw-in entry from left draw pile with damped spring settle!
+			w.position = Vector2(-56.0 - float(newly_drawn_idx) * 18.0, 22.0)
+			w.rotation_degrees = -12.0
+			w.scale = Vector2(0.72, 0.72)
+			_hand_pos_vel[uid] = Vector2(260.0, -90.0)
+			_hand_rot_vel[uid] = 35.0
+			_hand_sc_vel[uid] = 0.8
+			newly_drawn_idx += 1
+
+	# Prune stale spring velocity keys so memory stays strictly bounded
+	for k in _hand_pos_vel.keys().duplicate():
+		if not next_uids.has(k):
+			_hand_pos_vel.erase(k)
+			_hand_rot_vel.erase(k)
+			_hand_sc_vel.erase(k)
+	_known_hand_uids = next_uids
+	if not animate_draw and prev_state.is_empty():
+		_hand_layout_snapped = false
+		_update_hand_layout(0.0, true)
+	else:
+		_update_hand_layout(0.0, not animate_draw)
 
 
 func _update_hand_layout(delta: float, snap_instant: bool = false) -> void:
@@ -3367,17 +3524,24 @@ func _update_hand_layout(delta: float, snap_instant: bool = false) -> void:
 	if n == 0:
 		return
 	var instant := snap_instant or not _hand_layout_snapped
+	var reduce_m := juice.reduce_camera_motion if juice != null else false
 	var hand_w := maxf(480.0, _hand_layer.size.x)
 	var spacing := minf(132.0, (hand_w - 28.0) / maxf(1.0, float(n)))
 	var total_w := float(n - 1) * spacing + CardWidget.CARD_W
 	var start_x := (hand_w - total_w) * 0.5
 	var mpos := _synthetic_mouse_pos if _capture_mode != "" else get_viewport().get_mouse_position()
-	var lerp_t := 1.0 if instant else (1.0 - exp(-15.0 * delta))
+	var lerp_t := 1.0 if instant else (1.0 - exp(-16.0 * delta))
 	var morph_t := 1.0 if instant else (1.0 - exp(-14.0 * delta))
-	var drag_pos_t := 1.0 if instant else (1.0 - exp(-24.0 * delta))
-	var drag_sc_t := 1.0 if instant else (1.0 - exp(-16.0 * delta))
 
-	# Locate hovered card index for silky Balatro-style Neighbor Parting!
+	# Track smoothed pointer velocity for elastic Balatro-style drag rotational sway
+	if _dragging_card_uid != -1 and not instant and not reduce_m and _capture_mode == "" and delta > 0.0005:
+		var inst_vel := (mpos - _drag_prev_mouse) / maxf(0.004, delta)
+		_drag_vel_smooth = _drag_vel_smooth.lerp(inst_vel.clamp(Vector2(-1800.0, -1800.0), Vector2(1800.0, 1800.0)), 1.0 - exp(-18.0 * delta))
+	else:
+		_drag_vel_smooth = _drag_vel_smooth.lerp(Vector2.ZERO, 1.0 if (instant or reduce_m) else (1.0 - exp(-18.0 * delta)))
+	_drag_prev_mouse = mpos
+
+	# Locate hovered card index for silky Balatro-style Neighbor Parting
 	var hovered_idx := -1
 	for i in range(n):
 		var cw := _card_widgets[i]
@@ -3387,28 +3551,48 @@ func _update_hand_layout(delta: float, snap_instant: bool = false) -> void:
 
 	for i in range(n):
 		var w := _card_widgets[i]
-		var cinst := _get_hand_card_inst(w.card_uid)
+		var uid := w.card_uid
+		var cinst := _get_hand_card_inst(uid)
 		w.playable_build = sim.deck.energy >= sim.deck.get_effective_cost(cinst)
 		w.playable_shift = sim.deck.shift_charges > 0
-		w.is_selected = (w.card_uid == _selected_card_uid or w.card_uid == _dragging_card_uid)
+		w.is_selected = (uid == _selected_card_uid or uid == _dragging_card_uid)
 		w.tutorial_pulse = (_tut_step == 0 and w.card_id == "L06") or (_tut_step == 1 and _tut_slowmo_nudge and i == 0)
 
 		var target_morph := 1.0 if (w.is_selected and _drag_in_shift_zone) else 0.0
 		w.shift_morph = target_morph if instant else lerpf(w.shift_morph, target_morph, morph_t)
 
 		var norm_idx := 0.0 if n <= 1 else (float(i) / float(n - 1) * 2.0 - 1.0)
-		var fan_rot_deg := norm_idx * 2.4
-		var arc_y := absf(norm_idx) * absf(norm_idx) * 5.0
+		var fan_rot_deg := 0.0 if reduce_m else (norm_idx * HAND_FAN_ANGLE_MAX_DEG)
+		var arc_y := 0.0 if reduce_m else (absf(norm_idx) * absf(norm_idx) * HAND_FAN_ARC_PX)
 
-		if w.card_uid == _dragging_card_uid:
+		if uid == _dragging_card_uid:
 			var local_m := mpos - _hand_layer.global_position
 			var target_pos := local_m + Vector2(-114.0 + w.reject_jiggle_x, 26.0)
 			var drag_sc := 0.68 * w.get_pop_scale_mult()
-			w.position = target_pos if instant else w.position.lerp(target_pos, drag_pos_t)
-			w.scale = Vector2(drag_sc, drag_sc) if instant else w.scale.lerp(Vector2(drag_sc, drag_sc), drag_sc_t)
-			var drag_rot := -2.86 if _drag_in_shift_zone else 0.0
-			w.rotation_degrees = drag_rot if instant else lerpf(w.rotation_degrees, drag_rot, morph_t)
-			w.modulate.a = 0.92
+			var has_snap_target := (board_diorama != null and (board_diorama.hover_rail_row != -1 or board_diorama.hover_pivot.x != -1 or (board_diorama.hover_cell != -1 and board_diorama.build_preview_ok)))
+			var vel_sway := 0.0 if (reduce_m or _capture_mode != "") else clampf(_drag_vel_smooth.x * DRAG_TILT_VEL_GAIN, -DRAG_TILT_MAX_DEG, DRAG_TILT_MAX_DEG)
+			if has_snap_target:
+				vel_sway *= 0.25
+			var base_drag_rot := (-2.86 if _drag_in_shift_zone else 0.0)
+			var drag_rot := base_drag_rot + vel_sway
+			if instant or reduce_m:
+				w.position = target_pos if instant else w.position.lerp(target_pos, 1.0 - exp(-24.0 * delta))
+				w.scale = Vector2(drag_sc, drag_sc) if instant else w.scale.lerp(Vector2(drag_sc, drag_sc), 1.0 - exp(-18.0 * delta))
+				w.rotation_degrees = drag_rot if instant else lerpf(w.rotation_degrees, drag_rot, morph_t)
+				_hand_pos_vel[uid] = Vector2.ZERO
+				_hand_rot_vel[uid] = 0.0
+				_hand_sc_vel[uid] = 0.0
+			else:
+				var p_step := _step_spring_vec2(w.position, target_pos, _hand_pos_vel.get(uid, Vector2.ZERO) as Vector2, 460.0, 34.0, delta)
+				w.position = p_step[0] as Vector2
+				_hand_pos_vel[uid] = p_step[1] as Vector2
+				var r_step := _step_spring_float(w.rotation_degrees, drag_rot, float(_hand_rot_vel.get(uid, 0.0)), 280.0, 22.0, delta)
+				w.rotation_degrees = r_step.x
+				_hand_rot_vel[uid] = r_step.y
+				var s_step := _step_spring_float(w.scale.x, drag_sc, float(_hand_sc_vel.get(uid, 0.0)), 320.0, 26.0, delta)
+				w.scale = Vector2(s_step.x, s_step.x)
+				_hand_sc_vel[uid] = s_step.y
+			w.modulate.a = 0.94
 			w.z_index = 40
 		else:
 			w.modulate.a = 1.0
@@ -3421,13 +3605,27 @@ func _update_hand_layout(delta: float, snap_instant: bool = false) -> void:
 					part_x = 6.0 * signf(float(dist_h))
 			var base_x := start_x + float(i) * spacing + part_x + w.reject_jiggle_x
 			var lifted := w.is_hovered or w.is_selected
-			var target_y := -50.0 if lifted else (-28.0 + arc_y)
+			var target_y := -52.0 if lifted else (-28.0 + arc_y)
 			var target_pos := Vector2(base_x, target_y)
 			var sc := (1.12 if lifted else 0.88) * w.get_pop_scale_mult()
 			var target_rot_deg := 0.0 if lifted else fan_rot_deg
-			w.position = target_pos if instant else w.position.lerp(target_pos, lerp_t)
-			w.scale = Vector2(sc, sc) if instant else w.scale.lerp(Vector2(sc, sc), lerp_t)
-			w.rotation_degrees = target_rot_deg if instant else lerpf(w.rotation_degrees, target_rot_deg, lerp_t)
+			if instant or reduce_m:
+				w.position = target_pos if instant else w.position.lerp(target_pos, lerp_t)
+				w.scale = Vector2(sc, sc) if instant else w.scale.lerp(Vector2(sc, sc), lerp_t)
+				w.rotation_degrees = target_rot_deg if instant else lerpf(w.rotation_degrees, target_rot_deg, lerp_t)
+				_hand_pos_vel[uid] = Vector2.ZERO
+				_hand_rot_vel[uid] = 0.0
+				_hand_sc_vel[uid] = 0.0
+			else:
+				var p_step := _step_spring_vec2(w.position, target_pos, _hand_pos_vel.get(uid, Vector2.ZERO) as Vector2, HAND_SPRING_STIFFNESS, HAND_SPRING_DAMPING, delta)
+				w.position = p_step[0] as Vector2
+				_hand_pos_vel[uid] = p_step[1] as Vector2
+				var r_step := _step_spring_float(w.rotation_degrees, target_rot_deg, float(_hand_rot_vel.get(uid, 0.0)), HAND_SPRING_STIFFNESS * 0.9, HAND_SPRING_DAMPING * 0.95, delta)
+				w.rotation_degrees = r_step.x
+				_hand_rot_vel[uid] = r_step.y
+				var s_step := _step_spring_float(w.scale.x, sc, float(_hand_sc_vel.get(uid, 0.0)), HAND_SPRING_STIFFNESS, HAND_SPRING_DAMPING * 1.05, delta)
+				w.scale = Vector2(s_step.x, s_step.x)
+				_hand_sc_vel[uid] = s_step.y
 			w.z_index = 20 if lifted else i
 
 	if _hand_layer.size.x > 0.0:
@@ -3451,6 +3649,8 @@ func _on_card_pressed(card_uid: int) -> void:
 func _on_card_drag_started(card_uid: int) -> void:
 	_dragging_card_uid = card_uid
 	_selected_card_uid = card_uid
+	_drag_vel_smooth = Vector2.ZERO
+	_drag_prev_mouse = _synthetic_mouse_pos if _capture_mode != "" else get_viewport().get_mouse_position()
 	_hide_inspector_popover()
 
 
@@ -4180,6 +4380,16 @@ func _on_cycle_camera_pitch_pressed() -> void:
 	_sync_camera_controls_ui()
 
 
+func _on_cycle_graphics_quality_pressed() -> void:
+	_graphics_quality = (_graphics_quality + 1) % 3
+	CardWidget.global_pom_quality = _graphics_quality
+	for cw in _card_widgets:
+		if is_instance_valid(cw):
+			cw.apply_pom_quality()
+	_sync_camera_controls_ui()
+	_save_user_prefs()
+
+
 func _sync_camera_controls_ui() -> void:
 	var loc_n := get_node_or_null("/root/Loc") if is_inside_tree() else null
 	if _btn_cam_zoom_out != null:
@@ -4192,6 +4402,16 @@ func _sync_camera_controls_ui() -> void:
 	if _btn_cam_pitch != null and board_diorama != null:
 		_set_btn_if_changed(_btn_cam_pitch, "%d°" % board_diorama.get_camera_pitch_degrees())
 		_btn_cam_pitch.tooltip_text = String(loc_n.t("tip_cam_pitch")) if loc_n != null else "Cycle Camera Angle (C)"
+	if _btn_gfx_quality != null:
+		var q_lbl := "HI" if _graphics_quality >= 2 else ("MD" if _graphics_quality == 1 else "LO")
+		_set_btn_if_changed(_btn_gfx_quality, q_lbl)
+		var is_vi := (loc_n != null and String(loc_n.lang) == "VI")
+		if is_vi:
+			var q_vi := "Cao" if _graphics_quality >= 2 else ("Vừa" if _graphics_quality == 1 else "Thấp")
+			_btn_gfx_quality.tooltip_text = "Chất lượng hình ảnh: %s" % q_vi
+		else:
+			var q_en := "High" if _graphics_quality >= 2 else ("Medium" if _graphics_quality == 1 else "Low")
+			_btn_gfx_quality.tooltip_text = "Visual Quality: %s" % q_en
 
 
 func _get_barks_dict() -> Dictionary:
