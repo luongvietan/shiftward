@@ -70,19 +70,19 @@ def clean_area_downsample_view(view_rgba: np.ndarray, target_w: int, target_h: i
     return out
 
 
-def build_native_clean_4view_sheet(raw_path: str, target_h: int, width_boost: float, bg_tol: int, order: str, out_path: str) -> tuple[int, int, int]:
+def build_native_clean_4view_sheet(raw_path: str, target_h: int, width_boost: float, bg_tol: int, order: str, out_path: str, max_xy: int = 28, max_z: int = 31) -> tuple[int, int, int, tuple]:
     """Extract 4 views, area-downsample to clean native chibi voxel grid, and pack on flat white."""
     sheet = np.array(Image.open(raw_path).convert("RGBA"))
     clean = ply2d_mod.remove_background(sheet, tol=bg_tol)
     top, side, front, back = ply2d_mod.find_views(clean, order=order)
 
-    # Compute sturdy heroic chibi proportions capped cleanly inside 24x24x26!
+    # Compute sturdy heroic chibi proportions capped cleanly inside max_xy x max_xy x max_z!
     raw_h = max(1, side.shape[0])
     L = int(round(target_h * (side.shape[1] / raw_h) * width_boost))
     W = int(round(target_h * (front.shape[1] / max(1, front.shape[0])) * width_boost))
-    L = max(14, min(22, L))
-    W = max(14, min(22, W))
-    H = max(18, min(25, target_h))
+    L = max(14, min(max_xy, L))
+    W = max(14, min(max_xy, W))
+    H = max(18, min(max_z, target_h))
 
     v_top = clean_area_downsample_view(top, W, L)
     v_side = clean_area_downsample_view(side, L, H)
@@ -132,22 +132,22 @@ TAG_COLORS = {
 }
 
 
-def add_tactical_base_ring(alb_vol: np.ndarray, mat_vol: np.ndarray, tag: str) -> tuple[np.ndarray, np.ndarray]:
+def add_tactical_base_ring(alb_vol: np.ndarray, mat_vol: np.ndarray, tag: str, max_sz: int = 34) -> tuple[np.ndarray, np.ndarray]:
     """Add a crisp 1-slice dark-obsidian + glowing elemental tactical plinth ring at z=0
     so dark-fantasy Legends pop unmistakably on basalt slabs and look epic at 2.15x X-Ray!"""
     sz, sy, sx = alb_vol.shape[:3]
-    if sz >= 26:
-        alb_vol = alb_vol[:25]
-        mat_vol = mat_vol[:25]
-        sz = 25
+    if sz >= max_sz:
+        alb_vol = alb_vol[:max_sz - 1]
+        mat_vol = mat_vol[:max_sz - 1]
+        sz = max_sz - 1
     out_alb = np.zeros((sz + 1, sy, sx, 4), dtype=np.uint8)
     out_mat = np.zeros((sz + 1, sy, sx), dtype=np.uint8)
     out_alb[1:] = alb_vol
     out_mat[1:] = mat_vol
 
     cx, cy = (sx - 1) * 0.5, (sy - 1) * 0.5
-    r_outer = min(sx, sy) * 0.40
-    r_inner = r_outer - 1.5
+    r_outer = min(sx, sy) * 0.43
+    r_inner = r_outer - (1.8 if min(sx, sy) >= 26 else 1.5)
     glow_col = TAG_COLORS.get(tag, (214, 166, 70))
     for y in range(sy):
         for x in range(sx):
@@ -157,7 +157,7 @@ def add_tactical_base_ring(alb_vol: np.ndarray, mat_vol: np.ndarray, tag: str) -
                     out_alb[0, y, x] = (glow_col[0], glow_col[1], glow_col[2], 255)
                     out_mat[0, y, x] = MAT_EMISSIVE
                 else:
-                    out_alb[0, y, x] = (34, 42, 56, 255)
+                    out_alb[0, y, x] = (32, 40, 54, 255)
                     out_mat[0, y, x] = MAT_METAL
     return out_alb, out_mat
 
@@ -188,7 +188,7 @@ def classify_materials(albedo_vol: np.ndarray, emissive_vol: np.ndarray, tag: st
     return mat
 
 
-def fit_slice_pair(alb_strip: np.ndarray, emi_strip: np.ndarray, n_slices: int) -> tuple[np.ndarray, np.ndarray, int, int, int]:
+def fit_slice_pair(alb_strip: np.ndarray, emi_strip: np.ndarray, n_slices: int, max_xy: int = 28, max_z: int = 31) -> tuple[np.ndarray, np.ndarray, int, int, int]:
     h, total_w = alb_strip.shape[:2]
     sx = total_w // n_slices
     sy = h
@@ -203,13 +203,13 @@ def fit_slice_pair(alb_strip: np.ndarray, emi_strip: np.ndarray, n_slices: int) 
         alb_v = alb_v[non_empty_z[0]:non_empty_z[-1] + 1]
         emi_v = emi_v[non_empty_z[0]:non_empty_z[-1] + 1]
 
-    if alb_v.shape[0] > 26:
-        idx = np.linspace(0, alb_v.shape[0] - 1, 26).round().astype(int)
+    if alb_v.shape[0] > max_z:
+        idx = np.linspace(0, alb_v.shape[0] - 1, max_z).round().astype(int)
         alb_v = alb_v[idx]
         emi_v = emi_v[idx]
 
     sz, sy, sx = alb_v.shape[:3]
-    out_d = max(20, min(26, ((max(sx, sy) + 1) // 2) * 2))
+    out_d = max(20, min(max_xy, ((max(sx, sy) + 1) // 2) * 2))
     if max(sx, sy) > out_d:
         scale = float(out_d) / float(max(sx, sy))
         nsx = max(12, int(round(sx * scale)))
@@ -398,9 +398,10 @@ def main() -> int:
     ap.add_argument("four_view_sheet", help="Input 4-view orthographic pixel sheet PNG/JPG")
     ap.add_argument("legend_id", help="Legend ID e.g. L06")
     ap.add_argument("--tag", default="AETHER", help="Element tag")
-    ap.add_argument("--slices", type=int, default=24, help="Target slice height (<=26)")
+    ap.add_argument("--slices", type=int, default=31, help="Target slice height (<=33)")
+    ap.add_argument("--max-xy", type=int, default=28, help="Max XY footprint (<=30)")
     ap.add_argument("--width-boost", type=float, default=1.28, help="Heroic chibi width ratio")
-    ap.add_argument("--colours", type=int, default=14, help="Clean broad-cluster palette size")
+    ap.add_argument("--colours", type=int, default=16, help="Clean broad-cluster palette size")
     ap.add_argument("--bg-tol", type=int, default=32)
     ap.add_argument("--order", default="reading", choices=["auto", "reading"])
     ap.add_argument("--side-nose", default="left", choices=["left", "right"])
@@ -414,7 +415,8 @@ def main() -> int:
 
     clean_native_sheet = os.path.join(tmp_dir, "clean_native_4view.png")
     W, L, H, clean_views = build_native_clean_4view_sheet(
-        args.four_view_sheet, min(25, args.slices), args.width_boost, args.bg_tol, args.order, clean_native_sheet
+        args.four_view_sheet, min(33, args.slices), args.width_boost, args.bg_tol, args.order, clean_native_sheet,
+        max_xy=args.max_xy, max_z=min(33, args.slices),
     )
     print(f"[PRE-FILTER] Native clean 4-view sheet: W={W}, L={L}, H={H} -> {clean_native_sheet}")
 
@@ -452,7 +454,7 @@ def main() -> int:
     emi_img = np.array(Image.open(raw_emissive).convert("RGBA"))
     n_slices = H
     if alb_img.shape[1] % n_slices != 0:
-        for cand in range(26, 8, -1):
+        for cand in range(34, 8, -1):
             if alb_img.shape[1] % cand == 0:
                 n_slices = cand
                 break
@@ -466,9 +468,9 @@ def main() -> int:
     raw_vol = project_4view_surface_colors(raw_vol, clean_views, args.side_nose)
     alb_img = pack_strip(raw_vol)
 
-    alb_vol, emi_vol, sx, sy, sz = fit_slice_pair(alb_img, emi_img, n_slices)
+    alb_vol, emi_vol, sx, sy, sz = fit_slice_pair(alb_img, emi_img, n_slices, max_xy=args.max_xy, max_z=min(33, args.slices))
     mat_vol = classify_materials(alb_vol, emi_vol, args.tag)
-    alb_vol, mat_vol = add_tactical_base_ring(alb_vol, mat_vol, args.tag)
+    alb_vol, mat_vol = add_tactical_base_ring(alb_vol, mat_vol, args.tag, max_sz=34)
     sz = alb_vol.shape[0]
     nrm_vol = compute_smooth_normals_from_vol(alb_vol, mat_vol)
 

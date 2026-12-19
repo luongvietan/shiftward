@@ -95,6 +95,31 @@ func _check_button_text_fits(btn: Button, label_ctx: String) -> String:
 	return ""
 
 
+func _make_padded_board_diamond_poly(ui: Node, pad_px: float = 20.0) -> PackedVector2Array:
+	var b_t: Vector2 = ui.world_to_screen(ui.board_diorama.grid_to_iso(0.0, 0.0, 0.0))
+	var b_r: Vector2 = ui.world_to_screen(ui.board_diorama.grid_to_iso(6.0, 0.0, 0.0))
+	var b_b: Vector2 = ui.world_to_screen(ui.board_diorama.grid_to_iso(6.0, 6.0, 0.0))
+	var b_l: Vector2 = ui.world_to_screen(ui.board_diorama.grid_to_iso(0.0, 6.0, 0.0))
+	var ctr := (b_t + b_r + b_b + b_l) * 0.25
+	var poly := PackedVector2Array()
+	for pt: Vector2 in [b_t, b_r, b_b, b_l]:
+		var dir := (pt - ctr).normalized()
+		poly.append(pt + dir * pad_px)
+	return poly
+
+
+func _rect_intersects_poly(r: Rect2, poly: PackedVector2Array) -> bool:
+	if not r.has_area() or poly.size() < 3:
+		return false
+	var rpoly := PackedVector2Array([
+		r.position,
+		Vector2(r.end.x, r.position.y),
+		r.end,
+		Vector2(r.position.x, r.end.y),
+	])
+	return not Geometry2D.intersect_polygons(rpoly, poly).is_empty()
+
+
 func _initialize() -> void:
 	print("=== SHIFTWARD v0.4 MULTI-RES UI, VI/EN & BINDER LAYOUT AUDIT ===")
 	var failed := 0
@@ -237,11 +262,21 @@ func _initialize() -> void:
 		var b_w := b_right.x - b_left.x
 		var b_h := b_bot.y - b_top.y
 		var diamond_pct := (0.5 * b_w * b_h / maxf(1.0, vp_area)) * 100.0
+		var adj_c0: Vector2 = ui.world_to_screen(ui.board_diorama.grid_to_iso(1.5, 2.5, 0.0))
+		var adj_c1: Vector2 = ui.world_to_screen(ui.board_diorama.grid_to_iso(2.5, 2.5, 0.0))
+		var adj_spacing := adj_c0.distance_to(adj_c1)
 		if open_ratio < 0.65:
 			failed += 1
 			push_error("[FAIL] %s Unobstructed playfield ratio %.3f < 0.65!" % [str(sz), open_ratio])
 		else:
-			print("  [PASS] %s Open playfield: %.1f%% | 6x6 board diamond: %.0fx%.0f (%.1f%% diamond, %.1f%% bbox)" % [str(sz), open_ratio * 100.0, b_w, b_h, diamond_pct, diamond_pct * 2.0])
+			print("  [PASS] %s Open playfield: %.1f%% | 6x6 board diamond: %.0fx%.0f (%.1f%% diamond, %.1f%% bbox) | adj_spacing=%.1fpx | subvp=%s" % [str(sz), open_ratio * 100.0, b_w, b_h, diamond_pct, diamond_pct * 2.0, adj_spacing, str(ui._world_viewport.size)])
+		if sz == Vector2i(1280, 720):
+			if b_w < 880.0 or adj_spacing < 80.0:
+				failed += 1
+				push_error("[FAIL] Panoramic Board & Legend Spacing Check failed at (1280, 720): b_w=%.1fpx (need >=880), adj_spacing=%.1fpx (need >=80)" % [b_w, adj_spacing])
+			else:
+				print("  [PASS] (1280, 720) Panoramic Board & Legend Spacing OK: b_w=%.1fpx >= 880, adj_spacing=%.1fpx >= 80" % [b_w, adj_spacing])
+		var padded_diamond := _make_padded_board_diamond_poly(ui, 20.0)
 
 		# Picking roundtrip invariance under expanded 4x framing
 		var pick_pts: Array[Vector2] = [
@@ -391,6 +426,9 @@ func _initialize() -> void:
 			elif not screen.encloses(syn_panel.get_global_rect()) or syn_panel.size.x > 198.0:
 				failed += 1
 				push_error("[FAIL] SynergyPanel clipped or too wide (>198px) at %s (%s): %s" % [str(sz), lang, str(syn_panel.get_global_rect())])
+			elif _rect_intersects_poly(syn_panel.get_global_rect(), padded_diamond):
+				failed += 1
+				push_error("[FAIL] SynergyPanel intersects padded board diamond at %s (%s): %s" % [str(sz), lang, str(syn_panel.get_global_rect())])
 			if fg_btn == null or not fg_btn.is_visible_in_tree():
 				failed += 1
 				push_error("[FAIL] FieldGuideButton missing or hidden at %s (%s)!" % [str(sz), lang])
@@ -520,6 +558,9 @@ func _initialize() -> void:
 				if log_tk != null and cpr.intersects(log_tk.get_global_rect()):
 					failed += 1
 					push_error("[FAIL] CameraControlPill overlaps CombatLogTicker at %s (%s): %s vs %s" % [str(sz), lang, str(cpr), str(log_tk.get_global_rect())])
+				if _rect_intersects_poly(cpr, padded_diamond):
+					failed += 1
+					push_error("[FAIL] CameraControlPill intersects padded board diamond at %s (%s): %s" % [str(sz), lang, str(cpr)])
 				var orig_pitch_m: int = int(ui.board_diorama.camera_pitch_mode)
 				ui.board_diorama.camera_pitch_mode = 1
 				ui.board_diorama.snap_camera_pitch()
@@ -583,31 +624,79 @@ func _initialize() -> void:
 			ui._refresh_synergy_panel()
 			await process_frame
 
-			# Pass C: LegendBarkToast inside upper-right safe margin, clear of TopBar & Boss HP bar!
+			# Pass 3: Zero-Clip Legend & Boss Bark Toast across ALL L01..L06 + boss_anchor_brute, plus Inspector & Cut-In suppression!
 			var bark_toast := ui.find_child("LegendBarkToast", true, false) as PanelContainer
 			var top_bar_b := ui.find_child("TopBar", true, false) as Control
 			var boss_was_vis: bool = ui._boss_bar_panel.visible
 			ui._boss_bar_panel.visible = true
-			ui.trigger_legend_bark("L02", "boss_slam", true)
+			var barks_all: Dictionary = ui._get_barks_dict()
+			var bark_ok := true
+			var f_bark_reg := ShiftwardTheme.get_font_regular()
+			for b_id_v in barks_all.keys():
+				var b_id := String(b_id_v)
+				var b_entry: Dictionary = barks_all[b_id]
+				for b_ev_v in b_entry.keys():
+					var b_ev := String(b_ev_v)
+					if not (b_entry[b_ev] is Dictionary):
+						continue
+					ui.trigger_legend_bark(b_id, b_ev, true)
+					ui._bark_age = 0.40
+					ui._render_active_legend_bark()
+					await process_frame
+					if bark_toast == null or not bark_toast.is_visible_in_tree():
+						bark_ok = false
+						push_error("[FAIL] LegendBarkToast hidden for %s.%s at %s (%s)!" % [b_id, b_ev, str(sz), lang])
+						continue
+					var btr := bark_toast.get_global_rect()
+					if not screen.encloses(btr) or btr.size.x > 292.0 or btr.size.y < 64.0 or btr.size.y > 124.0:
+						bark_ok = false
+						push_error("[FAIL] LegendBarkToast bounds bad for %s.%s at %s (%s): %s" % [b_id, b_ev, str(sz), lang, str(btr)])
+					if top_bar_b != null and btr.intersects(top_bar_b.get_global_rect()):
+						bark_ok = false
+						push_error("[FAIL] LegendBarkToast overlaps TopBar for %s.%s at %s (%s): %s" % [b_id, b_ev, str(sz), lang, str(btr)])
+					if ui._boss_bar_panel != null and btr.intersects(ui._boss_bar_panel.get_global_rect()):
+						bark_ok = false
+						push_error("[FAIL] LegendBarkToast overlaps Boss HP bar for %s.%s at %s (%s): %s vs %s" % [b_id, b_ev, str(sz), lang, str(btr), str(ui._boss_bar_panel.get_global_rect())])
+					if _rect_intersects_poly(btr, padded_diamond):
+						bark_ok = false
+						push_error("[FAIL] LegendBarkToast intersects padded board diamond for %s.%s at %s (%s): %s" % [b_id, b_ev, str(sz), lang, str(btr)])
+					var q_lbl: Label = ui._bark_quote_lbl
+					if q_lbl != null and f_bark_reg != null:
+						var q_rect: Rect2 = q_lbl.get_global_rect()
+						var ml_req: float = f_bark_reg.get_multiline_string_size(q_lbl.text, HORIZONTAL_ALIGNMENT_LEFT, maxf(10.0, q_rect.size.x), 10, -1, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND).y
+						var bot_pad: float = btr.end.y - q_rect.end.y
+						if q_rect.size.y + 1.0 < ml_req or bot_pad < 8.0:
+							bark_ok = false
+							push_error("[FAIL] LegendBarkToast clips %s.%s at %s (%s): q_h=%.1f req=%.1f bot_pad=%.1f text='%s'" % [b_id, b_ev, str(sz), lang, q_rect.size.y, ml_req, bot_pad, q_lbl.text])
+			# Suppress during InspectorPopover
+			ui.trigger_legend_bark("L01", "deploy", true)
 			ui._bark_age = 0.40
 			ui._render_active_legend_bark()
+			ui._show_inspector_popover("Test Inspector", "CARD")
 			await process_frame
-			if bark_toast == null or not bark_toast.is_visible_in_tree():
-				failed += 1
-				push_error("[FAIL] LegendBarkToast missing or hidden when triggered at %s (%s)!" % [str(sz), lang])
-			else:
-				var btr := bark_toast.get_global_rect()
-				if not screen.encloses(btr) or btr.size.x > 292.0 or btr.size.y > 60.0:
-					failed += 1
-					push_error("[FAIL] LegendBarkToast out of bounds at %s (%s): %s" % [str(sz), lang, str(btr)])
-				if top_bar_b != null and btr.intersects(top_bar_b.get_global_rect()):
-					failed += 1
-					push_error("[FAIL] LegendBarkToast overlaps TopBar at %s (%s): %s" % [str(sz), lang, str(btr)])
-				if ui._boss_bar_panel != null and btr.intersects(ui._boss_bar_panel.get_global_rect()):
-					failed += 1
-					push_error("[FAIL] LegendBarkToast overlaps Boss HP bar at %s (%s): %s vs %s" % [str(sz), lang, str(btr), str(ui._boss_bar_panel.get_global_rect())])
+			if bark_toast != null and bark_toast.visible:
+				bark_ok = false
+				push_error("[FAIL] LegendBarkToast stayed visible while InspectorPopover open at %s (%s)!" % [str(sz), lang])
+			ui._hide_inspector_popover()
+			# Suppress during OverclockCutInBanner + passes bark line
+			ui.trigger_legend_bark("L01", "deploy", true)
+			ui._bark_age = 0.40
+			ui._render_active_legend_bark()
+			ui.cutin_banner.manual_clock = true
+			ui.sim.sim_events.append({ "type": "overclock_cutin", "legend_id": "L02", "tag": "VOLT", "finish_tier": 3, "multiplier": 3.5, "ult_id": "STORM_FENCE", "name": "MORRIGAN" })
+			ui._consume_sim_events()
+			await process_frame
+			if (bark_toast != null and bark_toast.visible) or ui.cutin_banner._bark_line == "":
+				bark_ok = false
+				push_error("[FAIL] OverclockCutIn did not suppress bark toast or dropped signature bark at %s (%s): bark_vis=%s line='%s'" % [str(sz), lang, str(bark_toast.visible if bark_toast else false), ui.cutin_banner._bark_line])
+			ui.cutin_banner.reset_cutin()
+			ui.cutin_banner.manual_clock = false
 			ui.clear_legend_bark()
 			ui._boss_bar_panel.visible = boss_was_vis
+			if not bark_ok:
+				failed += 1
+			else:
+				print("  [PASS] Pass 3 Legend & Boss Bark zero-clip + Inspector/Cut-In suppression at %s (%s) OK!" % [str(sz), lang])
 			await process_frame
 
 			# Forbidden jargon scan on live HUD
@@ -646,11 +735,6 @@ func _initialize() -> void:
 				var tgt_btn := ui.find_child("LegendTargetingBtn", true, false) as Button
 				var rec_btn := ui.find_child("LegendRecallBtn", true, false) as Button
 				var dock := ui.find_child("BottomDock", true, false) as Control
-				var b_l: Vector2 = ui.world_to_screen(ui.board_diorama.grid_to_iso(0.0, 6.0, 0.0))
-				var b_r: Vector2 = ui.world_to_screen(ui.board_diorama.grid_to_iso(6.0, 0.0, 0.0))
-				var b_t: Vector2 = ui.world_to_screen(ui.board_diorama.grid_to_iso(0.0, 0.0, 0.0))
-				var b_b: Vector2 = ui.world_to_screen(ui.board_diorama.grid_to_iso(6.0, 6.0, 0.0))
-				var board_zone := Rect2(b_l.x, b_t.y, b_r.x - b_l.x, b_b.y - b_t.y)
 				if pill == null or not pill.is_visible_in_tree():
 					failed += 1
 					push_error("[FAIL] LegendActionPill not visible for Garrison Legend at %s (%s)!" % [str(sz), lang])
@@ -662,9 +746,9 @@ func _initialize() -> void:
 					if dock != null and pr.intersects(dock.get_global_rect()):
 						failed += 1
 						push_error("[FAIL] LegendActionPill overlaps BottomDock at %s (%s): pill=%s dock=%s" % [str(sz), lang, str(pr), str(dock.get_global_rect())])
-					if pr.intersects(board_zone):
+					if _rect_intersects_poly(pr, padded_diamond):
 						failed += 1
-						push_error("[FAIL] LegendActionPill overlaps board playfield at %s (%s): pill=%s board=%s" % [str(sz), lang, str(pr), str(board_zone)])
+						push_error("[FAIL] LegendActionPill intersects padded board diamond at %s (%s): pill=%s" % [str(sz), lang, str(pr)])
 					var terr := _check_button_text_fits(tgt_btn, "LegendTargetingBtn[%s/%s]" % [str(sz), lang])
 					if terr != "":
 						failed += 1
@@ -1509,7 +1593,7 @@ func _initialize() -> void:
 				else:
 					print("  [PASS] Pass 3 Live Combat Log Locale Switch (VI » EN » VI, 0 stale lines) OK!")
 
-			# Pass 3: Hand Card Bilingual Micro-Plaque Fit Test (C05..C10 VI/EN & L01..L06 VI, <= plaque inner width!)
+			# Pass 3: Hand Card Bilingual Micro-Plaque Fit, 360 Inspector Hide & VI Spell Nameplate Bounds!
 			var f_b_chk := ShiftwardTheme.get_font_bold()
 			var card_fit_ok := true
 			var max_inner_w := CardWidget.CARD_W * 0.792 - 8.0
@@ -1530,6 +1614,9 @@ func _initialize() -> void:
 							l2 = String(loc_node.tf("card_stat_block_fmt", [int(ld_chk.get("atk", 0)), int(ld_chk.get("def", 0)), int(ld_chk.get("block", 0))]))
 						else:
 							l2 = String(loc_node.tf("card_stat_fmt", [int(ld_chk.get("atk", 0)), int(ld_chk.get("def", 0))]))
+					elif lang_cp == "VI":
+						l1 = String(loc_node.t("insp_card_mode_rune" if String(cd_chk.get("category", "")) == "SLAB_RUNE" else "insp_card_mode_spell"))
+						l2 = String(loc_node.card_micro_effect(cd_chk))
 					else:
 						l1 = String(loc_node.card_name(cd_chk)).to_upper()
 						l2 = String(loc_node.card_micro_effect(cd_chk))
@@ -1538,12 +1625,56 @@ func _initialize() -> void:
 					if f1_w > max_inner_w + 1.0 or f2_w > max_inner_w + 1.0:
 						card_fit_ok = false
 						push_error("[FAIL] Hand micro-plaque overflows 134px card (%s/%s): l1='%s'(%.1fpx) l2='%s'(%.1fpx) max=%.1fpx" % [cid_chk, lang_cp, l1, f1_w, l2, f2_w, max_inner_w])
+			# 360° Inspector (>= 220px) hides VI micro-plaque; hand scale (134px) shows it!
+			if CardWidget.should_show_micro_plaque("L02", "VI", 304.0, 0) or not CardWidget.should_show_micro_plaque("L02", "VI", 134.0, 0):
+				card_fit_ok = false
+				push_error("[FAIL] CardWidget micro-plaque width gate broken for L02 VI!")
+			# VI Spell top nameplate clears left mana gem (x<=0.298) & stays inside card bounds
+			var np_r := CardWidget.get_vi_spell_nameplate_rect(Vector2(CardWidget.CARD_W, CardWidget.CARD_H))
+			if np_r.position.x <= CardWidget.CARD_W * 0.298 or np_r.end.x >= CardWidget.CARD_W * 0.90 or np_r.position.y < CardWidget.CARD_H * 0.08 or np_r.end.y > CardWidget.CARD_H * 0.152:
+				card_fit_ok = false
+				push_error("[FAIL] VI Spell top nameplate bounds unsafe: %s" % str(np_r))
 			if loc_node != null:
 				loc_node.set_language("VI")
 			if not card_fit_ok:
 				failed += 1
 			else:
-				print("  [PASS] Pass 3 Hand Card Bilingual Micro-Plaque Fit (C05..C10 VI/EN & L01..L06 VI <= %.1fpx) OK!" % max_inner_w)
+				print("  [PASS] Pass 3 Hand Card Plaque Fit + 360 Hide + VI Spell Nameplate Bounds OK!")
+
+			# Pass 3: Boss World-HP Bar Exclusion & Damage Popup Separation
+			var saved_enemies: Array = ui.sim.enemies.duplicate(true)
+			ui.sim.enemies.clear()
+			ui.sim._spawn_enemy("anchor_brute")
+			var test_boss: Dictionary = ui.sim.enemies.back()
+			test_boss["fx"] = 2.0
+			test_boss["fy"] = 3.0
+			ui.sync_juice_exclusion_rects()
+			var boss_hp_ctr: Vector2 = ui.world_to_screen(ui.board_diorama.get_enemy_hp_bar_world_pos(test_boss))
+			var found_boss_excl: bool = false
+			var boss_excl_rect: Rect2 = Rect2()
+			for ex_r in ui.get_telemetry_exclusion_rects():
+				if ex_r.has_point(boss_hp_ctr) and ex_r.size.x >= 68.0 and ex_r.size.y >= 26.0:
+					found_boss_excl = true
+					boss_excl_rect = ex_r
+					break
+			ui.juice._popups.clear()
+			ui.juice.spawn_damage_popup(9991, boss_hp_ctr, 60, Color("#FFB366"), false, false, Rect2(), false)
+			var dmg_sep_ok: bool = found_boss_excl and ui.juice._popups.size() == 1
+			if dmg_sep_ok:
+				var dp: Dictionary = ui.juice._popups[0]
+				var dp_rect: Rect2 = ui.juice._estimate_popup_rect(Vector2(dp["pos"]), String(dp["text"]), float(dp["scale"]))
+				if dp_rect.intersects(boss_excl_rect):
+					dmg_sep_ok = false
+					push_error("[FAIL] Boss damage popup intersects Boss world-HP bar exclusion: popup=%s excl=%s" % [str(dp_rect), str(boss_excl_rect)])
+			else:
+				push_error("[FAIL] Boss world-HP bar exclusion rect missing or popup dropped: found=%s count=%d" % [str(found_boss_excl), ui.juice._popups.size()])
+			ui.juice._popups.clear()
+			ui.sim.enemies = saved_enemies
+			ui.sync_juice_exclusion_rects()
+			if not dmg_sep_ok:
+				failed += 1
+			else:
+				print("  [PASS] Pass 3 Boss World-HP Bar Exclusion & Damage Separation OK!")
 
 			# Pass 3: Binder Milestones clean pip check (zero "* " or "- " Markdown prefixes!)
 			ui.overlays.show_binder(ui.binder, ui.sim.legend_defs, ui.sim.card_defs, ui.overlays.ScreenId.TITLE)

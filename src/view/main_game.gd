@@ -97,12 +97,19 @@ var _bark_toast_panel: PanelContainer
 var _bark_accent_bar: ColorRect
 var _bark_name_lbl: Label
 var _bark_quote_lbl: Label
+var _bark_style_legend: StyleBox
+var _bark_style_boss: StyleBox
 var _bark_seen_deploys: Dictionary = {}
 var _bark_cooldown_timer: float = 0.0
 var _bark_active: Dictionary = {}
 var _bark_age: float = 0.0
-const BARK_DURATION: float = 2.5
+var _shot6_bark_armed: bool = false
+const BARK_DURATION: float = 2.8
 const BARK_DEPLOY_COOLDOWN: float = 4.0
+const BARK_TOAST_WIDTH: float = 284.0
+const BARK_TOAST_MIN_H: float = 66.0
+const BARK_TOAST_PAD_H: float = 12.0
+const BARK_TOAST_PAD_V: float = 10.0
 var _combat_log_drawer: VBoxContainer
 var _cam_control_pill: PanelContainer
 var _btn_cam_zoom_out: Button
@@ -161,9 +168,9 @@ var _title_wind_timer: float = 0.0
 
 # Camera Smoothing & HUD Dirty-Check Caches
 const PREFS_SAVE_DEBOUNCE_USEC: int = 250_000
-const GAMEPLAY_BASE_ZOOM: float = 1.08
-const CAM_ZOOM_MIN: float = 0.94
-const CAM_ZOOM_MAX: float = 1.28
+const GAMEPLAY_BASE_ZOOM: float = 1.0
+const CAM_ZOOM_MIN: float = 0.85
+const CAM_ZOOM_MAX: float = 1.35
 var _prefs_save_pending: bool = false
 var _prefs_save_due_usec: int = 0
 var _cam_zoom: float = 1.0
@@ -376,7 +383,7 @@ class _ScreenTacticalOverlay extends Node2D:
 			var t_cp: Vector2 = owner_ctrl.world_to_screen(dio.cell_center_iso(dio.tutorial_highlight_cell, true))
 			var calm_chev := dio.reduce_flashing or dio.reduce_camera_motion
 			var bob := 0.0 if calm_chev else sin(float(Time.get_ticks_msec()) * 0.0052) * 5.0
-			var tip := t_cp + Vector2(0.0, -24.0 + bob)
+			var tip := t_cp + Vector2(0.0, -28.0 + bob)
 			# Dark obsidian backing chevron for crisp contrast against meadow/stone
 			draw_colored_polygon(PackedVector2Array([
 				tip + Vector2(0.0, 2.5),
@@ -446,10 +453,10 @@ class _ScreenTacticalOverlay extends Node2D:
 			if dio.build_preview_ok:
 				var cname := String(loc_p.card_name(dio.active_card_def)).to_upper() if loc_p != null else String(dio.active_card_def.get("name", "")).to_upper()
 				var lbl := String(loc_p.t("awaken_arrow_lbl")) if (dio.build_preview_merge and loc_p != null) else (String(loc_p.tf("call_cast_prefix", [cname])) if loc_p != null else ("CAST " + cname))
-				_draw_pill(cp + Vector2(0.0, -56.0), lbl, Color(0.14, 0.09, 0.03, 0.95), Color("#FFF0BC"), 12, ShiftwardTheme.COL_GOLD_BRIGHT)
+				_draw_pill(cp + Vector2(0.0, -76.0), lbl, Color(0.14, 0.09, 0.03, 0.95), Color("#FFF0BC"), 12, ShiftwardTheme.COL_GOLD_BRIGHT)
 			elif dio.build_preview_reason != "":
 				var b_reason := String(loc_p.reason_text(dio.build_preview_reason)) if loc_p != null else dio.build_preview_reason.replace("_", " ")
-				_draw_pill(cp + Vector2(0.0, -56.0), "× " + b_reason, COL_DANGER, Color.WHITE, 11, COL_OC_GOLD)
+				_draw_pill(cp + Vector2(0.0, -76.0), "× " + b_reason, COL_DANGER, Color.WHITE, 11, COL_OC_GOLD)
 
 		# 5. Curved Slay-the-Spire Style Bezier Targeting Arrow!
 		if dio.active_card_dragging:
@@ -632,13 +639,13 @@ func _build_scene_hierarchy() -> void:
 	board_diorama.name = "BoardDiorama"
 	_world_viewport.add_child(board_diorama)
 
-	# Full-screen Nearest-Neighbor Display of the 426x240 Voxel-Slice Highland Diorama!
+	# Full-screen Nearest-Neighbor Display of the dynamic 640x360 Voxel-Slice Highland Diorama!
 	_world_display = TextureRect.new()
 	_world_display.name = "PixelWorldDisplay"
 	_world_display.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_world_display.texture = _world_viewport.get_texture()
 	_world_display.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_world_display.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_world_display.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_world_display.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_world_display.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_world_display)
@@ -759,8 +766,10 @@ func _update_world_camera_framing(force: bool = false) -> void:
 	if _world_viewport == null:
 		return
 	var is_title := (board_diorama != null and board_diorama.title_showcase_mode)
-	var vw := int(BoardDiorama.WORLD_W)
-	var vh := int(BoardDiorama.WORLD_H)
+	var vp := get_viewport_rect().size
+	var fit_s := maxf(0.5, minf(vp.x / BoardDiorama.WORLD_W, vp.y / BoardDiorama.WORLD_H)) if (vp.x > 1.0 and vp.y > 1.0) else 2.0
+	var vw := maxi(int(BoardDiorama.WORLD_W), int(round(vp.x / fit_s)))
+	var vh := maxi(int(BoardDiorama.WORLD_H), int(round(vp.y / fit_s)))
 	var sig := "%d|%d|%d" % [int(is_title), vw, vh]
 	if not force and sig == _last_framing_sig:
 		return
@@ -768,11 +777,13 @@ func _update_world_camera_framing(force: bool = false) -> void:
 	_view_origin = Vector2.ZERO
 	_world_viewport.size = Vector2i(vw, vh)
 	_world_viewport.canvas_transform = Transform2D.IDENTITY
+	if board_diorama != null:
+		board_diorama.set_world_size(Vector2(vw, vh))
 
 
 func _get_player_total_zoom() -> float:
 	var is_title := (board_diorama != null and board_diorama.title_showcase_mode)
-	return (1.0 if is_title else GAMEPLAY_BASE_ZOOM) * _camera_zoom
+	return (0.86 if is_title else GAMEPLAY_BASE_ZOOM) * _camera_zoom
 
 
 func _get_world_display_transform() -> Dictionary:
@@ -780,8 +791,8 @@ func _get_world_display_transform() -> Dictionary:
 	var vw := float(_world_viewport.size.x) if (_world_viewport != null and _world_viewport.size.x > 0) else BoardDiorama.WORLD_W
 	var vh := float(_world_viewport.size.y) if (_world_viewport != null and _world_viewport.size.y > 0) else BoardDiorama.WORLD_H
 	if vp.x <= 1.0 or vp.y <= 1.0:
-		return { "scale": 3.0, "offset": Vector2.ZERO, "origin": _view_origin }
-	var base_s := maxf(vp.x / vw, vp.y / vh)
+		return { "scale": 2.0, "offset": Vector2.ZERO, "origin": _view_origin }
+	var base_s := minf(vp.x / vw, vp.y / vh)
 	var drawn := Vector2(vw * base_s, vh * base_s)
 	var base_off := (vp - drawn) * 0.5
 	var view_center := Vector2(vw, vh) * 0.5
@@ -1189,13 +1200,15 @@ func _build_right_contextual_ui() -> void:
 	_bark_toast_panel.anchor_top = 0.0
 	_bark_toast_panel.anchor_bottom = 0.0
 	_bark_toast_panel.offset_right = -14.0
-	_bark_toast_panel.offset_left = -304.0
+	_bark_toast_panel.offset_left = -14.0 - BARK_TOAST_WIDTH
 	_bark_toast_panel.offset_top = 56.0
-	_bark_toast_panel.offset_bottom = 104.0
+	_bark_toast_panel.offset_bottom = 56.0 + BARK_TOAST_MIN_H
 	_bark_toast_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_bark_toast_panel.grow_vertical = Control.GROW_DIRECTION_END
-	_bark_toast_panel.custom_minimum_size = Vector2(276, 42)
-	_bark_toast_panel.add_theme_stylebox_override("panel", ShiftwardTheme.make_obsidian_pill_panel(Color(0.98, 0.96, 1.0, 0.95), 9.0, 6.0))
+	_bark_toast_panel.custom_minimum_size = Vector2(BARK_TOAST_WIDTH, BARK_TOAST_MIN_H)
+	_bark_style_legend = ShiftwardTheme.make_obsidian_pill_panel(Color(0.98, 0.96, 1.0, 0.96), BARK_TOAST_PAD_H, BARK_TOAST_PAD_V)
+	_bark_style_boss = ShiftwardTheme.make_obsidian_pill_panel(Color(1.18, 0.74, 0.78, 0.98), BARK_TOAST_PAD_H, BARK_TOAST_PAD_V)
+	_bark_toast_panel.add_theme_stylebox_override("panel", _bark_style_legend)
 	_hud_root.add_child(_bark_toast_panel)
 
 	var bark_hb := HBoxContainer.new()
@@ -1205,14 +1218,14 @@ func _build_right_contextual_ui() -> void:
 
 	_bark_accent_bar = ColorRect.new()
 	_bark_accent_bar.name = "LegendBarkAccentBar"
-	_bark_accent_bar.custom_minimum_size = Vector2(3, 30)
+	_bark_accent_bar.custom_minimum_size = Vector2(3, 36)
 	_bark_accent_bar.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_bark_accent_bar.color = ShiftwardTheme.COL_GOLD_BRIGHT
 	_bark_accent_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bark_hb.add_child(_bark_accent_bar)
 
 	var bark_vb := VBoxContainer.new()
-	bark_vb.add_theme_constant_override("separation", 1)
+	bark_vb.add_theme_constant_override("separation", 2)
 	bark_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bark_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bark_hb.add_child(bark_vb)
@@ -1228,8 +1241,8 @@ func _build_right_contextual_ui() -> void:
 	_bark_quote_lbl = Label.new()
 	_bark_quote_lbl.name = "LegendBarkQuoteLabel"
 	_bark_quote_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_bark_quote_lbl.max_lines_visible = 2
-	_bark_quote_lbl.custom_minimum_size = Vector2(246, 14)
+	_bark_quote_lbl.max_lines_visible = -1
+	_bark_quote_lbl.custom_minimum_size = Vector2(BARK_TOAST_WIDTH - BARK_TOAST_PAD_H * 2.0 - 11.0, 20.0)
 	_bark_quote_lbl.add_theme_font_override("font", ShiftwardTheme.get_font_regular())
 	_bark_quote_lbl.add_theme_font_size_override("font_size", 10)
 	_bark_quote_lbl.add_theme_color_override("font_color", Color("#EADFC9"))
@@ -1647,7 +1660,7 @@ func get_spawn_plaque_center() -> Vector2:
 	if board_diorama == null:
 		return Vector2(504.0, 172.0)
 	var sp_p := world_to_screen(board_diorama.cell_center_iso(Board6x6.to_idx(Board6x6.SPAWN_CELL.x, Board6x6.SPAWN_CELL.y), false))
-	return sp_p + Vector2(0.0, -42.0)
+	return sp_p + Vector2(0.0, -48.0)
 
 
 func get_spawn_plaque_rect() -> Rect2:
@@ -1663,7 +1676,7 @@ func get_core_plaque_center() -> Vector2:
 	if board_diorama == null:
 		return Vector2(844.0, 306.0)
 	var core_p := world_to_screen(board_diorama.cell_center_iso(Board6x6.to_idx(Board6x6.GOAL_CELL.x, Board6x6.GOAL_CELL.y), false))
-	var core_lift := -128.0 if board_diorama.xray_slices_enabled else -78.0
+	var core_lift := -144.0 if board_diorama.xray_slices_enabled else -86.0
 	return core_p + Vector2(0.0, core_lift)
 
 
@@ -1692,6 +1705,26 @@ func get_telemetry_exclusion_rects() -> Array[Rect2]:
 	for br in _last_oc_badge_rects:
 		if br.has_area():
 			rects.append(br.grow(4.0))
+	if sim != null and board_diorama != null:
+		var tr_s := float(_get_world_display_transform()["scale"])
+		var boss_bar_w := maxf(68.0, 34.0 * tr_s)
+		var boss_bar_h := maxf(26.0, 13.0 * tr_s)
+		var std_enemies: Array[Dictionary] = []
+		for enemy in sim.enemies:
+			if not bool(enemy["alive"]):
+				continue
+			if bool(enemy["is_boss"]):
+				var hp_ctr := world_to_screen(board_diorama.get_enemy_hp_bar_world_pos(enemy))
+				rects.append(Rect2(hp_ctr - Vector2(boss_bar_w * 0.5, boss_bar_h * 0.65), Vector2(boss_bar_w, boss_bar_h)))
+			else:
+				std_enemies.append(enemy)
+		if not std_enemies.is_empty():
+			std_enemies.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["max_hp"]) > float(b["max_hp"]))
+			var std_bar_w := maxf(44.0, 20.0 * tr_s)
+			var std_bar_h := maxf(16.0, 6.0 * tr_s)
+			for i in range(mini(4, std_enemies.size())):
+				var se_ctr := world_to_screen(board_diorama.get_enemy_hp_bar_world_pos(std_enemies[i]))
+				rects.append(Rect2(se_ctr - Vector2(std_bar_w * 0.5, std_bar_h * 0.5), Vector2(std_bar_w, std_bar_h)))
 	return rects
 
 
@@ -1723,7 +1756,7 @@ func compute_overclock_badge_layout(sim_ref: SimEngine, dio: BoardDiorama, font_
 		return results
 	tids.sort()
 
-	var lift_y := -132.0 if dio.xray_slices_enabled else -90.0
+	var lift_y := -148.0 if dio.xray_slices_enabled else -102.0
 	var raw_items: Array[Dictionary] = []
 	for tid in tids:
 		var t: Dictionary = sim_ref.towers[tid]
@@ -2225,7 +2258,7 @@ func _start_fresh_run(seed_val: int, show_title: bool = false) -> void:
 		overlays.show_title_screen()
 		_set_hud_modal_locked(true)
 		# Give the live Title Diorama a gentle opening breeze wind eye!
-		board_diorama.spawn_wind_eye(Vector2(180.0, 128.0), 96.0, 0.85, 1.6)
+		board_diorama.spawn_wind_eye(Vector2(266.0, 178.0), 145.0, 0.85, 1.6)
 	else:
 		overlays.current_run_seed = _run_seed
 		_hud_root.visible = true
@@ -2269,7 +2302,7 @@ func _process(delta: float) -> void:
 	var vp_sz := get_viewport_rect().size
 	if juice.shake_enabled and juice.shake_strength > 0.0 and not juice.reduce_camera_motion and _capture_mode == "" and vp_sz.x > 1.0 and vp_sz.y > 1.0:
 		var m_norm := ((get_viewport().get_mouse_position() / vp_sz) - Vector2(0.5, 0.5)) * 2.0
-		_parallax_target = Vector2(clampf(m_norm.x, -1.0, 1.0) * -4.5, clampf(m_norm.y, -1.0, 1.0) * -2.8)
+		_parallax_target = Vector2(clampf(m_norm.x, -1.0, 1.0) * -6.8, clampf(m_norm.y, -1.0, 1.0) * -4.2)
 	else:
 		_parallax_target = Vector2.ZERO
 	_parallax_cur = _parallax_cur.lerp(_parallax_target, 1.0 - exp(-8.0 * cam_dt))
@@ -2315,7 +2348,7 @@ func _process(delta: float) -> void:
 		_title_wind_timer += delta
 		if _title_wind_timer >= 2.8:
 			_title_wind_timer = 0.0
-			board_diorama.spawn_wind_eye(Vector2(randf_range(130.0, 265.0), randf_range(76.0, 156.0)), 86.0, 0.78, 1.5)
+			board_diorama.spawn_wind_eye(Vector2(randf_range(190.0, 410.0), randf_range(110.0, 235.0)), 130.0, 0.78, 1.5)
 
 	var is_targeting_in_combat := (not modal_active) and (sim.phase == SimEngine.Phase.WAVE_COMBAT) and (_selected_card_uid != -1 or _dragging_card_uid != -1 or _tut_slowmo_nudge)
 	var slowmo_scale := 1.0
@@ -2509,10 +2542,16 @@ func _consume_sim_events() -> void:
 					_sync_tutorial_highlights()
 				need_hand_rebuild = true
 			"overclock_cutin":
+				clear_legend_bark()
 				if cutin_banner != null:
-					cutin_banner.trigger_cutin(ev)
-				trigger_legend_bark(String(ev.get("legend_id", "")), "overclock")
+					var oc_lid := String(ev.get("legend_id", ""))
+					var oc_bark := _get_bark_line(oc_lid, "overclock")
+					cutin_banner.trigger_cutin(ev, oc_bark)
 				juice.begin_cutin_freeze(OverclockCutIn.TOTAL_DURATION, JuiceController.DEFAULT_CUTIN_SLOW)
+			"enemy_spawned":
+				if bool(ev.get("is_boss", false)) and not _bark_seen_deploys.has("boss_spawn"):
+					_bark_seen_deploys["boss_spawn"] = true
+					trigger_legend_bark("boss_anchor_brute", "spawn", true)
 			"vanguard_dragged_foes":
 				var cnt := int(ev.get("count", 1))
 				var drag_center := world_to_screen(board_diorama.grid_to_iso(3.0, 3.0, 1.5))
@@ -2620,7 +2659,7 @@ func _consume_sim_events() -> void:
 				board_diorama.notify_enemy_death(int(ev["enemy_id"]), efx, efy, COL_AMBER if is_boss else COL_DANGER, is_boss)
 				board_diorama.notify_enemy_shatter(efx, efy, shatter_col, is_boss)
 				if is_boss:
-					board_diorama.spawn_wind_eye(wp, 110.0, 1.35, 1.1)
+					board_diorama.spawn_wind_eye(wp, 168.0, 1.35, 1.1)
 					juice.feedback(JuiceController.FeedbackTier.LARGE, sp, COL_AMBER)
 					AudioManager.duck_bgm(0.75, -8.5)
 					juice.spawn_big_callout(Vector2(get_viewport_rect().size.x * 0.5, 175.0), Loc.t("call_boss_shattered"), ShiftwardTheme.COL_AMBER_LIGHT, 1.45, 36.0, 1.5, true)
@@ -2686,17 +2725,12 @@ func _consume_sim_events() -> void:
 				var warn_msg := Loc.tf("boss_telegraph_warn", [r])
 				juice.spawn_big_callout(Vector2(get_viewport_rect().size.x * 0.5, 134.0), warn_msg, COL_DANGER, 1.18, 20.0, 1.65)
 				_push_log_key("boss_telegraph_warn", [r], "#E63946", true)
-				if sim != null and not sim.towers.is_empty():
-					var t_keys := sim.towers.keys()
-					var rand_tid: Variant = t_keys[randi() % t_keys.size()]
-					var bark_lid := String(sim.towers[rand_tid].get("def_id", ""))
-					if bark_lid != "":
-						trigger_legend_bark(bark_lid, "boss_slam")
+				trigger_legend_bark("boss_anchor_brute", "phase_lock_50", true)
 			"boss_row_locked":
 				var r := int(ev["row"])
 				var rp := board_diorama.grid_to_iso(3.0, float(r) + 0.5, 2.0)
 				var row_screen_pos := world_to_screen(rp)
-				board_diorama.spawn_wind_eye(rp, 95.0, 1.2, 0.95)
+				board_diorama.spawn_wind_eye(rp, 146.0, 1.2, 0.95)
 				juice.feedback(
 					JuiceController.FeedbackTier.LARGE,
 					row_screen_pos,
@@ -2756,6 +2790,7 @@ func _consume_sim_events() -> void:
 				overlays.show_relic_offer(sim.current_relic_offers, sim.relic_defs)
 				_set_hud_modal_locked(true)
 			"wave_prep_ready":
+				_bark_seen_deploys.erase("boss_spawn")
 				_cancel_card_selection()
 				AudioManager.play_sfx("card_draw", "SFX_Tactile", -1.0)
 				_push_log_key("log_wave_prep_ready", [int(ev["wave"])])
@@ -2931,24 +2966,22 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
-	if event is InputEventKey and event.pressed and not event.echo:
-		var kc := (event as InputEventKey).keycode
-		if kc == KEY_EQUAL or kc == KEY_KP_ADD:
-			_adjust_camera_zoom(0.10)
-			get_viewport().set_input_as_handled()
-			return
-		if kc == KEY_MINUS or kc == KEY_KP_SUBTRACT:
-			_adjust_camera_zoom(-0.10)
-			get_viewport().set_input_as_handled()
-			return
-		if kc == KEY_0 or kc == KEY_KP_0:
-			_set_camera_zoom(1.0)
-			get_viewport().set_input_as_handled()
-			return
-		if kc == KEY_C and board_diorama != null:
-			_on_cycle_camera_pitch_pressed()
-			get_viewport().set_input_as_handled()
-			return
+	if event.is_action_pressed(&"camera_zoom_in", false):
+		_adjust_camera_zoom(0.10)
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed(&"camera_zoom_out", false):
+		_adjust_camera_zoom(-0.10)
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed(&"camera_zoom_reset", false):
+		_set_camera_zoom(1.0)
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed(&"camera_toggle_pitch", false) and board_diorama != null:
+		_on_cycle_camera_pitch_pressed()
+		get_viewport().set_input_as_handled()
+		return
 
 	if event is InputEventMouseMotion:
 		_handle_board_hover(event.position)
@@ -3018,11 +3051,11 @@ func _find_hovered_enemy(world_pos: Vector2) -> Dictionary:
 	if sim == null or board_diorama == null:
 		return {}
 	var best: Dictionary = {}
-	var best_d := 13.0
+	var best_d := 20.0
 	for e in sim.enemies:
 		if not bool(e.get("alive", false)):
 			continue
-		var ep := board_diorama.grid_to_iso(float(e["fx"]), float(e["fy"]), 4.0)
+		var ep := board_diorama.grid_to_iso(float(e["fx"]), float(e["fy"]), 6.0)
 		var d := world_pos.distance_to(ep)
 		if d < best_d:
 			best_d = d
@@ -3586,6 +3619,8 @@ func _show_inspector_popover(bbcode: String, kind: String) -> void:
 	_inspector_kind = kind
 	_lbl_inspector.text = bbcode
 	_inspector_popover.visible = true
+	if _bark_toast_panel != null:
+		_bark_toast_panel.visible = false
 	_fit_inspector_popover_height()
 	call_deferred("_fit_inspector_popover_height")
 
@@ -4034,6 +4069,19 @@ func _get_barks_dict() -> Dictionary:
 	return {}
 
 
+func _get_bark_line(legend_id: String, event_key: String) -> String:
+	var barks := _get_barks_dict()
+	if not barks.has(legend_id):
+		return ""
+	var entry: Dictionary = barks[legend_id]
+	var lines_v: Variant = entry.get(event_key, {})
+	if not (lines_v is Dictionary):
+		return ""
+	var lines := lines_v as Dictionary
+	var lang_k := Loc.lang if Loc != null else "VI"
+	return String(lines.get(lang_k, lines.get("EN", ""))).strip_edges()
+
+
 func trigger_legend_bark(legend_id: String, event_key: String, force: bool = false) -> bool:
 	if _bark_toast_panel == null or legend_id == "" or event_key == "":
 		return false
@@ -4086,22 +4134,36 @@ func _render_active_legend_bark() -> void:
 		clear_legend_bark()
 		return
 	var ldef: Dictionary = sim.legend_defs.get(lid, {}) if sim != null else {}
-	var elem_col := Color(String(ldef.get("color", "#FFE28A")))
-	var disp_name := String(ldef.get("name", entry.get("name", lid)))
+	var is_boss_bark := (lid == "boss_anchor_brute")
+	var elem_col := Color("#E63946") if is_boss_bark else Color(String(ldef.get("color", "#FFE28A")))
+	var disp_name := (Loc.enemy_short_name("anchor_brute", "Anchor Brute").to_upper() if Loc != null else String(entry.get("name", "ANCHOR BRUTE"))) if is_boss_bark else String(ldef.get("name", entry.get("name", lid)))
+	var name_col := Color("#FFD0B5") if is_boss_bark else elem_col.lightened(0.22)
+	if _bark_style_boss != null and _bark_style_legend != null:
+		_bark_toast_panel.add_theme_stylebox_override("panel", _bark_style_boss if is_boss_bark else _bark_style_legend)
 	if _bark_accent_bar != null:
 		_bark_accent_bar.color = elem_col
 	if _bark_name_lbl != null:
 		_bark_name_lbl.text = disp_name
-		_bark_name_lbl.add_theme_color_override("font_color", elem_col.lightened(0.22))
+		_bark_name_lbl.add_theme_color_override("font_color", name_col)
 	if _bark_quote_lbl != null:
 		_bark_quote_lbl.text = "“%s”" % quote
-	var min_h := _bark_toast_panel.get_combined_minimum_size().y
-	_bark_toast_panel.offset_left = -304.0
+		_bark_quote_lbl.max_lines_visible = -1
+	var inner_w := BARK_TOAST_WIDTH - BARK_TOAST_PAD_H * 2.0 - 11.0
+	var f_reg := ShiftwardTheme.get_font_regular()
+	var f_bold := ShiftwardTheme.get_font_bold()
+	var name_h := f_bold.get_height(10) if f_bold != null else 14.0
+	var ml_sz := f_reg.get_multiline_string_size(_bark_quote_lbl.text, HORIZONTAL_ALIGNMENT_LEFT, inner_w, 10, -1, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND) if f_reg != null else Vector2(inner_w, 32.0)
+	var quote_h := ceilf(ml_sz.y) + 4.0
+	if _bark_quote_lbl != null:
+		_bark_quote_lbl.custom_minimum_size = Vector2(inner_w, quote_h)
+	var target_h := maxf(BARK_TOAST_MIN_H, BARK_TOAST_PAD_V * 2.0 + name_h + 2.0 + quote_h)
+	_bark_toast_panel.offset_left = -14.0 - BARK_TOAST_WIDTH
 	_bark_toast_panel.offset_right = -14.0
 	_bark_toast_panel.offset_top = 56.0
-	_bark_toast_panel.offset_bottom = 56.0 + clampf(min_h, 42.0, 58.0)
-	_bark_toast_panel.size = Vector2(290.0, clampf(min_h, 42.0, 58.0))
-	var hide_bark := (overlays != null and overlays.visible) or (_inspector_popover != null and _inspector_popover.visible)
+	_bark_toast_panel.offset_bottom = 56.0 + target_h
+	_bark_toast_panel.custom_minimum_size = Vector2(BARK_TOAST_WIDTH, target_h)
+	_bark_toast_panel.size = Vector2(BARK_TOAST_WIDTH, target_h)
+	var hide_bark := (overlays != null and overlays.visible) or (_inspector_popover != null and _inspector_popover.visible) or (cutin_banner != null and cutin_banner.visible)
 	_bark_toast_panel.visible = not hide_bark
 	_bark_toast_panel.modulate.a = 1.0 if _bark_age >= 0.16 else clampf(_bark_age / 0.16, 0.05, 1.0)
 
@@ -4111,7 +4173,7 @@ func _sync_legend_bark_toast(real_dt: float) -> void:
 		_bark_cooldown_timer = maxf(0.0, _bark_cooldown_timer - maxf(0.0, real_dt))
 	if _bark_toast_panel == null or _bark_active.is_empty():
 		return
-	if (overlays != null and overlays.visible) or (_inspector_popover != null and _inspector_popover.visible):
+	if (overlays != null and overlays.visible) or (_inspector_popover != null and _inspector_popover.visible) or (cutin_banner != null and cutin_banner.visible):
 		_bark_toast_panel.visible = false
 		return
 	_bark_age += maxf(0.0, real_dt)
@@ -4566,10 +4628,14 @@ func _tick_capture_driver(delta: float) -> void:
 					_capture_stage = 6
 					_capture_timer = 0.0
 			6:
-				if _capture_timer >= 0.45:
-					trigger_legend_bark("L02", "boss_slam", true)
+				if not _shot6_bark_armed and _capture_timer >= 0.35:
+					_shot6_bark_armed = true
+					trigger_legend_bark("boss_anchor_brute", "phase_lock_50", true)
 					_bark_age = 0.40
 					_render_active_legend_bark()
+					_capture_timer = 0.0
+				elif _shot6_bark_armed and _capture_timer >= 0.12:
+					_shot6_bark_armed = false
 					_save_viewport_png("shot_06_boss_combat.png")
 					var demo_pack: Array[Dictionary] = [
 						{ "id": "L01", "finish_tier": 1, "seal_id": "BULWARK", "serial_tag": "001/006", "bonus_atk": 16, "bonus_def": 20, "awaken_lv": 1, "battle_mark": "" },

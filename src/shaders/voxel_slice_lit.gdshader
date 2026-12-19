@@ -55,8 +55,8 @@ void fragment() {
 	float hit_mat = 1.0;
 	int hit_z = 0;
 
-	// Scan slices top-down (sz-1 -> 0) with strict constant upper bound (WebGL2 safe!)
-	for (int i = 0; i < 28; i++) {
+	// Scan slices top-down (sz-1 -> 0) with strict constant upper bound (WebGL2 safe, supports up to 34-slice Legends!)
+	for (int i = 0; i < 36; i++) {
 		int z = slice_sz - 1 - i;
 		if (z < 0) {
 			break;
@@ -156,11 +156,14 @@ void fragment() {
 		final_col += vec3(0.95, 0.64, 0.20) * v * 0.26;
 	}
 
-	// Crisp upper-rim hero silhouette highlight so deployed Legends pop on dark basalt slabs
+	// Crisp upper-rim hero silhouette highlight + subtle lower-grazing ink contrast so Legends read sharply
 	if (hero_rim_boost > 0.01) {
-		float hero_fresnel = pow(max(0.0001, 1.0 - ndotv), 2.4);
-		float upper_mask = smoothstep(0.25, 0.92, h_norm);
-		final_col += rim_tint * (hero_fresnel * upper_mask * hero_rim_boost * 0.28);
+		float grazing = clamp(1.0 - ndotv, 0.0, 1.0);
+		float hero_fresnel = pow(max(0.0001, grazing), 2.2);
+		float upper_mask = smoothstep(0.22, 0.88, h_norm);
+		float lower_edge = (1.0 - upper_mask) * smoothstep(0.55, 0.92, grazing) * step(0.36, hit_mat);
+		final_col *= mix(1.0, 0.78, lower_edge * min(hero_rim_boost, 1.0));
+		final_col += rim_tint * (hero_fresnel * upper_mask * hero_rim_boost * 0.34);
 	}
 
 	// Gameplay Status Tints (Cryo Slow, Overclock Gold Rim, Crisp Hit-Flash)

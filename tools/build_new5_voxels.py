@@ -29,7 +29,7 @@ MAT_METAL = 192
 MAT_GLASS = 128
 MAT_EMISSIVE = 64
 
-SX, SY, SZ_BODY = 20, 20, 23  # +1 tactical plinth slice at z=0 -> final 20x20x24!
+SX, SY, SZ_BODY = 28, 28, 31  # +1 tactical plinth slice at z=0 -> final 28x28x32 (+145% voxel volume!)
 
 
 class VoxelCanvas:
@@ -57,8 +57,7 @@ class VoxelCanvas:
                     d = ((x - cx) / max(rx, 0.1)) ** 2 + ((y - cy) / max(ry, 0.1)) ** 2 + ((z - cz) / max(rz, 0.1)) ** 2
                     if d <= 1.0:
                         if overwrite or self.alb[z, y, x, 3] == 0:
-                            # Subtle vertical shading variation for rich voxel texture
-                            shade = 0.92 + 0.12 * ((z - cz) / max(rz, 1.0) * 0.5 + 0.5)
+                            shade = 0.90 + 0.14 * ((z - cz) / max(rz, 1.0) * 0.5 + 0.5)
                             c = tuple(int(np.clip(ch * shade, 0, 255)) for ch in rgb)
                             self.put(x, y, z, c, mat)
 
@@ -82,7 +81,7 @@ class VoxelCanvas:
         rad: float,
         rgb: tuple[int, int, int],
         mat: int = MAT_MATTE,
-        steps: int = 24,
+        steps: int = 32,
     ) -> None:
         for i in range(steps + 1):
             t = i / max(1, steps)
@@ -100,232 +99,294 @@ class VoxelCanvas:
         outfit_main: tuple[int, int, int],
         outfit_trim: tuple[int, int, int],
         boots: tuple[int, int, int],
-        cx: float = 9.5,
-        cy: float = 10.5,
+        cx: float = 13.5,
+        cy: float = 14.5,
+        z_off: float = 0.0,
     ) -> None:
-        # Boots & legs (z=0..4)
-        self.ellipsoid(cx - 2.0, cy, 1.8, 1.3, 1.5, 2.2, boots, MAT_MATTE)
-        self.ellipsoid(cx + 2.0, cy, 1.8, 1.3, 1.5, 2.2, boots, MAT_MATTE)
-        # Skirt / lower robe / armor waist (z=3..8)
-        self.ellipsoid(cx, cy, 5.5, 3.8, 3.2, 3.2, outfit_main, MAT_MATTE)
-        # Torso & bust (z=7..12)
-        self.ellipsoid(cx, cy, 9.6, 3.1, 2.6, 3.0, outfit_main, MAT_MATTE)
-        self.ellipsoid(cx, cy + 1.4, 9.6, 2.2, 1.4, 1.8, outfit_trim, MAT_MATTE)
-        # Shoulders & arms
-        self.ellipsoid(cx - 3.6, cy + 0.3, 9.8, 1.3, 1.3, 2.1, outfit_trim, MAT_MATTE)
-        self.ellipsoid(cx + 3.6, cy + 0.3, 9.8, 1.3, 1.3, 2.1, outfit_trim, MAT_MATTE)
-        # Heroic 2-head chibi head (z=12..19)
-        self.ellipsoid(cx, cy + 0.4, 15.5, 3.5, 3.2, 3.5, skin, MAT_MATTE)
-        # Hair cap (top, sides, back)
-        self.ellipsoid(cx, cy - 0.5, 16.7, 3.9, 3.5, 3.2, hair, MAT_MATTE)
-        # Bangs + crown highlight
-        self.box(int(cx - 3), int(cx + 3), int(cy + 2), int(cy + 3), 17, 19, hair)
-        self.box(int(cx - 2), int(cx + 2), int(cy - 1), int(cy + 2), 19, 19, hair_hi)
-        # Crisp glowing anime eyes on front face (+Y)
-        ey = int(round(cy + 3.1))
-        self.put(int(cx - 1.5), ey, 15, eye, MAT_EMISSIVE)
-        self.put(int(cx - 1.5), ey, 14, eye, MAT_EMISSIVE)
-        self.put(int(cx + 1.5), ey, 15, eye, MAT_EMISSIVE)
-        self.put(int(cx + 1.5), ey, 14, eye, MAT_EMISSIVE)
+        # Boots & articulated legs (z=0..6)
+        self.ellipsoid(cx - 2.6, cy, 2.3 + z_off, 1.65, 1.85, 2.7, boots, MAT_MATTE)
+        self.ellipsoid(cx + 2.6, cy, 2.3 + z_off, 1.65, 1.85, 2.7, boots, MAT_MATTE)
+        # Knee cuffs / trim
+        self.ellipsoid(cx - 2.6, cy + 0.6, 4.4 + z_off, 1.4, 1.4, 0.9, outfit_trim, MAT_MATTE)
+        self.ellipsoid(cx + 2.6, cy + 0.6, 4.4 + z_off, 1.4, 1.4, 0.9, outfit_trim, MAT_MATTE)
+        # Layered skirt / lower battle coat (z=4..11)
+        self.ellipsoid(cx, cy, 7.2 + z_off, 5.1, 4.3, 4.1, outfit_main, MAT_MATTE)
+        self.ellipsoid(cx, cy + 1.4, 6.2 + z_off, 3.6, 2.2, 2.4, outfit_trim, MAT_MATTE)
+        # Belt / sash accent separating waist & torso
+        self.ellipsoid(cx, cy + 0.2, 10.6 + z_off, 4.2, 3.4, 1.1, outfit_trim, MAT_METAL)
+        # Torso & chest emblem (z=10..16)
+        self.ellipsoid(cx, cy, 13.0 + z_off, 4.1, 3.4, 3.8, outfit_main, MAT_MATTE)
+        self.ellipsoid(cx, cy + 1.9, 13.2 + z_off, 2.8, 1.8, 2.3, outfit_trim, MAT_MATTE)
+        # Shoulders & expressive arms
+        self.ellipsoid(cx - 4.7, cy + 0.5, 13.2 + z_off, 1.7, 1.7, 2.7, outfit_trim, MAT_MATTE)
+        self.ellipsoid(cx + 4.7, cy + 0.5, 13.2 + z_off, 1.7, 1.7, 2.7, outfit_trim, MAT_MATTE)
+        # Heroic 2-head chibi head (z=16..26)
+        self.ellipsoid(cx, cy + 0.6, 20.6 + z_off, 4.6, 4.2, 4.5, skin, MAT_MATTE)
+        # Lush sculpted hair dome & side locks
+        self.ellipsoid(cx, cy - 0.7, 22.1 + z_off, 5.2, 4.6, 4.1, hair, MAT_MATTE)
+        self.ellipsoid(cx - 4.3, cy + 0.2, 19.6 + z_off, 1.6, 1.8, 3.4, hair, MAT_MATTE)
+        self.ellipsoid(cx + 4.3, cy + 0.2, 19.6 + z_off, 1.6, 1.8, 3.4, hair, MAT_MATTE)
+        # Layered bangs + bright anime crown highlight
+        self.box(int(cx - 4), int(cx + 4), int(cy + 2), int(cy + 4), int(23 + z_off), int(25 + z_off), hair)
+        self.box(int(cx - 3), int(cx + 3), int(cy - 1), int(cy + 3), int(25 + z_off), int(26 + z_off), hair_hi)
+        # Crisp luminous 2x2 anime eyes + white specular catchlight on front face (+Y)
+        ey = int(round(cy + 4.4))
+        ez = int(round(19.6 + z_off))
+        for side_dx in (-2, 1):
+            self.put(int(cx + side_dx), ey, ez, eye, MAT_EMISSIVE)
+            self.put(int(cx + side_dx + 1), ey, ez, eye, MAT_EMISSIVE)
+            self.put(int(cx + side_dx), ey, ez + 1, eye, MAT_EMISSIVE)
+            self.put(int(cx + side_dx + 1), ey, ez + 1, (255, 250, 245), MAT_EMISSIVE)
 
 
 def build_L01_kazura() -> tuple[np.ndarray, np.ndarray]:
-    """L01 KAZURA — Crimson Wyrmblade (PYRO | PATH): Charcoal-crimson warrior + coiled crimson dragon & katana."""
+    """L01 KAZURA — Crimson Wyrmblade (PYRO | PATH): 28x28x32 warrior + coiled obsidian-crimson dragon & blazing katana."""
     v = VoxelCanvas()
-    # Coiled obsidian-slate wyrm curving around back & flanks
+    # Grand coiled obsidian-slate wyrm wrapping around her back & soaring above left shoulder
     wyrm_pts = [
-        (3.5, 6.0, 2.0), (2.5, 8.0, 6.0), (4.0, 5.0, 11.0),
-        (9.5, 4.2, 14.5), (15.5, 6.0, 13.0), (16.5, 9.5, 8.0), (15.5, 7.0, 3.5),
+        (4.8, 8.2, 2.5), (3.4, 11.0, 8.0), (5.2, 6.8, 15.0),
+        (13.5, 5.6, 20.0), (21.5, 8.0, 17.8), (23.2, 13.0, 10.5), (21.5, 9.6, 4.5),
     ]
     for i in range(len(wyrm_pts) - 1):
-        v.segment(wyrm_pts[i], wyrm_pts[i + 1], 1.7, (68, 72, 78), MAT_MATTE)
-        # Crimson dorsal mane running along the dragon's outer spine
-        p0 = (wyrm_pts[i][0], wyrm_pts[i][1] - 0.8, wyrm_pts[i][2] + 1.1)
-        p1 = (wyrm_pts[i + 1][0], wyrm_pts[i + 1][1] - 0.8, wyrm_pts[i + 1][2] + 1.1)
-        v.segment(p0, p1, 1.05, (206, 36, 42), MAT_EMISSIVE)
-    # Dragon head hovering top-left behind her shoulder with glowing gold eye
-    v.ellipsoid(4.2, 7.2, 16.5, 2.5, 2.2, 2.1, (62, 66, 74), MAT_MATTE)
-    v.put(3, 9, 17, (255, 198, 60), MAT_EMISSIVE)
-    v.segment((3.2, 6.8, 18.2), (1.8, 6.2, 21.2), 0.75, (218, 42, 36), MAT_EMISSIVE)
-    v.segment((5.5, 6.5, 18.2), (5.0, 5.5, 21.2), 0.75, (218, 42, 36), MAT_EMISSIVE)
+        v.segment(wyrm_pts[i], wyrm_pts[i + 1], 2.25, (64, 68, 76), MAT_MATTE)
+        p0 = (wyrm_pts[i][0], wyrm_pts[i][1] - 1.1, wyrm_pts[i][2] + 1.5)
+        p1 = (wyrm_pts[i + 1][0], wyrm_pts[i + 1][1] - 1.1, wyrm_pts[i + 1][2] + 1.5)
+        v.segment(p0, p1, 1.35, (218, 38, 44), MAT_EMISSIVE)
+    # Fierce dragon head hovering top-left behind her shoulder with glowing gold eye & crimson antlers
+    v.ellipsoid(5.6, 10.2, 22.8, 3.4, 3.0, 2.7, (58, 62, 72), MAT_MATTE)
+    v.box(4, 5, 12, 13, 23, 24, (255, 204, 62), MAT_EMISSIVE)
+    v.segment((4.2, 9.4, 25.2), (2.2, 8.6, 29.5), 1.0, (230, 44, 36), MAT_EMISSIVE)
+    v.segment((7.4, 9.0, 25.2), (6.6, 7.6, 29.5), 1.0, (230, 44, 36), MAT_EMISSIVE)
 
-    # Kazura chibi body
     v.chibi_base(
-        skin=(246, 224, 210),
-        hair=(36, 34, 42),
-        hair_hi=(72, 68, 82),
-        eye=(255, 180, 42),
-        outfit_main=(194, 38, 44),
-        outfit_trim=(238, 232, 224),  # White fur trim
-        boots=(46, 44, 54),
-        cx=10.0, cy=11.0,
+        skin=(248, 226, 212),
+        hair=(36, 34, 44),
+        hair_hi=(82, 76, 96),
+        eye=(255, 184, 44),
+        outfit_main=(198, 36, 44),
+        outfit_trim=(242, 236, 228),
+        boots=(46, 44, 56),
+        cx=14.0, cy=15.0,
     )
-    # Gold shoulder pauldrons & knee armor
-    v.ellipsoid(6.5, 11.2, 10.6, 1.4, 1.4, 1.3, (222, 182, 86), MAT_METAL)
-    v.ellipsoid(13.5, 11.2, 10.6, 1.4, 1.4, 1.3, (222, 182, 86), MAT_METAL)
+    # Brushed gold shoulder pauldrons & chest clasp
+    v.ellipsoid(9.0, 15.4, 14.4, 1.9, 1.9, 1.7, (232, 190, 88), MAT_METAL)
+    v.ellipsoid(19.0, 15.4, 14.4, 1.9, 1.9, 1.7, (232, 190, 88), MAT_METAL)
     # High sweeping obsidian ponytail + twin scarlet oni horns
-    v.segment((10.0, 9.0, 19.2), (13.8, 6.5, 21.0), 1.35, (38, 36, 46), MAT_MATTE)
-    v.segment((8.0, 12.0, 18.8), (7.0, 13.0, 21.3), 0.7, (235, 58, 44), MAT_EMISSIVE)
-    v.segment((11.8, 12.0, 18.8), (12.8, 13.0, 21.3), 0.7, (235, 58, 44), MAT_EMISSIVE)
-    # Gleaming glowing steel-ember katana sweeping forward-right
-    v.segment((13.2, 12.0, 9.8), (17.2, 15.8, 15.5), 0.75, (242, 244, 250), MAT_METAL)
-    v.segment((14.4, 13.2, 11.5), (17.5, 16.2, 16.0), 0.55, (255, 108, 42), MAT_EMISSIVE)
+    v.segment((14.0, 12.2, 25.8), (19.6, 8.8, 28.6), 1.85, (38, 36, 48), MAT_MATTE)
+    v.segment((11.2, 16.4, 25.2), (9.6, 17.8, 29.2), 0.95, (242, 60, 44), MAT_EMISSIVE)
+    v.segment((16.8, 16.4, 25.2), (18.4, 17.8, 29.2), 0.95, (242, 60, 44), MAT_EMISSIVE)
+    # Gleaming long steel-ember katana sweeping diagonally forward-right!
+    v.segment((18.4, 16.2, 13.0), (24.6, 22.2, 21.8), 1.0, (244, 246, 252), MAT_METAL)
+    v.segment((20.0, 17.8, 15.4), (25.2, 22.8, 22.6), 0.72, (255, 114, 42), MAT_EMISSIVE)
     return v.alb, v.mat
 
 
 def build_L02_morrigan() -> tuple[np.ndarray, np.ndarray]:
-    """L02 MORRIGAN — Abyssal Sovereign (VOLT | HIGH): Twin-dragon dark throne + cobalt mantle + horned crown + scepter."""
+    """L02 MORRIGAN — Abyssal Sovereign (VOLT | HIGH): 28x28x32 twin-dragon crystal throne, cobalt mantle, ram horns & lightning scepter."""
     v = VoxelCanvas()
-    # Floating crystal obsidian spear-throne beneath her feet (z=0..6)
-    v.segment((9.5, 10.0, 0.5), (9.5, 10.0, 6.5), 1.6, (56, 78, 224), MAT_GLASS)
-    v.ellipsoid(9.5, 10.0, 5.8, 4.8, 2.8, 1.7, (44, 40, 58), MAT_METAL)
-    # Twin dragon heads flanking throne
-    v.ellipsoid(4.8, 11.0, 6.2, 1.7, 1.8, 1.5, (52, 46, 72), MAT_MATTE)
-    v.ellipsoid(14.2, 11.0, 6.2, 1.7, 1.8, 1.5, (52, 46, 72), MAT_MATTE)
-    v.put(4, 12, 6, (186, 98, 255), MAT_EMISSIVE)
-    v.put(15, 12, 6, (186, 98, 255), MAT_EMISSIVE)
+    # Floating crystal obsidian spear-throne beneath her feet (z=0..8)
+    v.segment((13.5, 14.0, 0.5), (13.5, 14.0, 8.5), 2.1, (62, 86, 236), MAT_GLASS)
+    v.ellipsoid(13.5, 14.0, 7.6, 6.6, 3.8, 2.2, (46, 42, 62), MAT_METAL)
+    # Twin sculpted dragon heads flanking throne
+    v.ellipsoid(6.8, 15.4, 8.2, 2.3, 2.4, 2.0, (56, 48, 78), MAT_MATTE)
+    v.ellipsoid(20.2, 15.4, 8.2, 2.3, 2.4, 2.0, (56, 48, 78), MAT_MATTE)
+    v.box(5, 6, 17, 17, 8, 9, (192, 108, 255), MAT_EMISSIVE)
+    v.box(21, 22, 17, 17, 8, 9, (192, 108, 255), MAT_EMISSIVE)
 
-    # Billowing electric-cobalt & violet-white royal cape spreading wide
-    v.ellipsoid(9.5, 7.6, 9.2, 6.8, 2.4, 4.0, (42, 52, 214), MAT_MATTE)
-    v.ellipsoid(9.5, 6.2, 11.8, 6.2, 1.8, 2.5, (226, 222, 240), MAT_MATTE)
-    # Spectral amethyst-obsidian dragon jaw looming over her back (z=14..22)
-    v.segment((4.5, 5.2, 14.0), (9.5, 4.5, 20.5), 2.1, (76, 56, 118), MAT_MATTE)
-    v.segment((9.5, 4.5, 20.5), (15.5, 5.5, 19.2), 2.1, (76, 56, 118), MAT_MATTE)
-    v.ellipsoid(14.0, 6.2, 17.5, 2.2, 1.6, 1.9, (188, 92, 255), MAT_EMISSIVE)
+    # Billowing electric-cobalt & silver-white royal mantle spreading wide
+    v.ellipsoid(13.5, 10.4, 12.6, 9.4, 3.2, 5.4, (44, 58, 222), MAT_MATTE)
+    v.ellipsoid(13.5, 8.6, 16.0, 8.4, 2.4, 3.2, (230, 226, 246), MAT_MATTE)
+    # Spectral amethyst-obsidian dragon jaw looming behind her crown (z=19..29)
+    v.segment((6.2, 7.0, 19.2), (13.5, 6.0, 28.0), 2.8, (82, 60, 128), MAT_MATTE)
+    v.segment((13.5, 6.0, 28.0), (21.6, 7.5, 26.2), 2.8, (82, 60, 128), MAT_MATTE)
+    v.ellipsoid(19.6, 8.6, 24.0, 2.9, 2.1, 2.4, (194, 98, 255), MAT_EMISSIVE)
 
-    # Morrigan chibi body (elevated slightly on her throne)
     v.chibi_base(
-        skin=(250, 232, 230),
-        hair=(58, 52, 66),
-        hair_hi=(112, 102, 128),
-        eye=(82, 236, 255),
-        outfit_main=(236, 232, 244),
-        outfit_trim=(122, 68, 212),
-        boots=(44, 40, 56),
-        cx=9.5, cy=10.6,
+        skin=(252, 234, 232),
+        hair=(60, 54, 70),
+        hair_hi=(122, 110, 140),
+        eye=(84, 240, 255),
+        outfit_main=(240, 236, 248),
+        outfit_trim=(128, 72, 220),
+        boots=(46, 42, 60),
+        cx=13.5, cy=14.6, z_off=0.8,
     )
     # Iconic large curved dark-ram horns arching left & right from head
-    v.segment((7.2, 10.6, 17.8), (4.6, 10.6, 19.0), 1.15, (58, 50, 66), MAT_MATTE)
-    v.segment((4.6, 10.6, 19.0), (4.0, 11.4, 16.2), 0.9, (58, 50, 66), MAT_MATTE)
-    v.segment((11.8, 10.6, 17.8), (14.4, 10.6, 19.0), 1.15, (58, 50, 66), MAT_MATTE)
-    v.segment((14.4, 10.6, 19.0), (15.0, 11.4, 16.2), 0.9, (58, 50, 66), MAT_MATTE)
-    # Ornate golden royal scepter held high-left with glowing cyan-violet crown gem
-    v.segment((5.2, 12.0, 9.0), (3.0, 13.0, 18.8), 0.65, (226, 194, 106), MAT_METAL)
-    v.ellipsoid(2.8, 13.2, 19.5, 1.6, 1.5, 1.7, (112, 238, 255), MAT_EMISSIVE)
+    v.segment((10.0, 14.8, 24.8), (6.2, 14.8, 26.4), 1.5, (58, 50, 68), MAT_MATTE)
+    v.segment((6.2, 14.8, 26.4), (5.4, 15.8, 22.4), 1.15, (58, 50, 68), MAT_MATTE)
+    v.segment((17.0, 14.8, 24.8), (20.8, 14.8, 26.4), 1.5, (58, 50, 68), MAT_MATTE)
+    v.segment((20.8, 14.8, 26.4), (21.6, 15.8, 22.4), 1.15, (58, 50, 68), MAT_MATTE)
+    # Ornate golden royal scepter held high-left with radiant cyan-violet crown orb
+    v.segment((7.2, 16.8, 12.2), (3.8, 18.2, 26.0), 0.9, (234, 198, 108), MAT_METAL)
+    v.ellipsoid(3.6, 18.4, 27.2, 2.2, 2.0, 2.3, (118, 242, 255), MAT_EMISSIVE)
     return v.alb, v.mat
 
 
 def build_L03_qingling() -> tuple[np.ndarray, np.ndarray]:
-    """L03 QINGLING — Jadefang Gunner (CORRODE | HIGH): Rose-haired dragon gunner with cyan horns, emerald coat, dual cannons & pink-jade arcs."""
+    """L03 QINGLING — Jadefang Gunner (CORRODE | HIGH): 28x28x32 rose-haired dragon gunner with cyan horns, jade tailcoat & dual railguns."""
     v = VoxelCanvas()
-    # Swirling rose-magenta & jade energy ribbon arcs behind her
-    arc_pts = [(3.0, 7.5, 4.0), (2.2, 8.5, 11.0), (5.5, 6.2, 18.0), (12.5, 5.8, 20.5), (17.2, 8.0, 15.0)]
+    # Sweeping rose-magenta & emerald energy arc framing her silhouette
+    arc_pts = [(4.0, 10.2, 5.5), (3.0, 11.6, 15.2), (7.5, 8.4, 25.0), (17.5, 8.0, 28.4), (24.2, 11.2, 20.6)]
     for i in range(len(arc_pts) - 1):
-        v.segment(arc_pts[i], arc_pts[i + 1], 1.15, (238, 112, 164), MAT_EMISSIVE)
-    v.segment((13.0, 7.5, 4.5), (17.0, 8.0, 9.5), 1.3, (46, 128, 108), MAT_MATTE)  # Flowing jade tailcoat
+        v.segment(arc_pts[i], arc_pts[i + 1], 1.55, (242, 118, 170), MAT_EMISSIVE)
+    # Flowing emerald-jade tailcoat flaring right
+    v.segment((17.8, 10.4, 6.2), (23.8, 11.0, 13.2), 1.8, (46, 134, 112), MAT_MATTE)
 
-    # Qingling chibi body
     v.chibi_base(
-        skin=(252, 230, 222),
-        hair=(242, 198, 206),
-        hair_hi=(255, 226, 232),
-        eye=(236, 78, 118),
-        outfit_main=(206, 46, 76),   # Crimson corset
-        outfit_trim=(38, 116, 98),   # Deep jade shorts/stockings
-        boots=(34, 86, 74),
-        cx=9.5, cy=10.5,
+        skin=(252, 232, 224),
+        hair=(244, 198, 208),
+        hair_hi=(255, 228, 234),
+        eye=(240, 82, 124),
+        outfit_main=(210, 46, 78),
+        outfit_trim=(38, 122, 102),
+        boots=(34, 90, 76),
+        cx=13.5, cy=14.6,
     )
-    # Flowing peach hair waves on sides
-    v.ellipsoid(6.2, 9.5, 13.5, 1.5, 1.7, 2.8, (238, 190, 200), MAT_MATTE)
-    v.ellipsoid(12.8, 9.5, 13.5, 1.5, 1.7, 2.8, (238, 190, 200), MAT_MATTE)
-    # Iconic bright cerulean-jade branching dragon horns
-    v.segment((7.4, 11.4, 18.6), (6.4, 12.2, 21.8), 0.78, (54, 178, 214), MAT_EMISSIVE)
-    v.segment((11.6, 11.4, 18.6), (12.6, 12.2, 21.8), 0.78, (54, 178, 214), MAT_EMISSIVE)
-    # Dual heavy brass-and-emerald rail-pistols held wide left & right!
-    v.box(2, 6, 11, 15, 9, 12, (82, 126, 86), MAT_METAL)
-    v.box(2, 4, 14, 16, 10, 11, (124, 242, 138), MAT_EMISSIVE)
-    v.box(13, 17, 11, 15, 12, 15, (186, 152, 92), MAT_METAL)
-    v.box(15, 17, 14, 16, 13, 14, (124, 242, 138), MAT_EMISSIVE)
+    # Full flowing rose-peach hair waves cascading past shoulders
+    v.ellipsoid(8.5, 13.2, 18.4, 2.1, 2.3, 3.8, (240, 192, 204), MAT_MATTE)
+    v.ellipsoid(18.5, 13.2, 18.4, 2.1, 2.3, 3.8, (240, 192, 204), MAT_MATTE)
+    # Iconic branching cerulean-jade dragon antlers
+    v.segment((10.4, 15.8, 25.2), (8.8, 17.0, 29.8), 1.05, (56, 186, 224), MAT_EMISSIVE)
+    v.segment((16.6, 15.8, 25.2), (18.2, 17.0, 29.8), 1.05, (56, 186, 224), MAT_EMISSIVE)
+    # Dual heavy brass-and-emerald rail-pistols held wide left & right with glowing emerald cores!
+    v.box(2, 8, 15, 21, 12, 16, (82, 132, 88), MAT_METAL)
+    v.box(2, 5, 19, 23, 13, 15, (128, 248, 144), MAT_EMISSIVE)
+    v.box(19, 25, 15, 21, 15, 19, (198, 160, 96), MAT_METAL)
+    v.box(22, 25, 19, 23, 16, 18, (128, 248, 144), MAT_EMISSIVE)
     return v.alb, v.mat
 
 
 def build_L04_lingxia() -> tuple[np.ndarray, np.ndarray]:
-    """L04 LINGXIA — Azure Wyrmsage (CRYO | HIGH): White-robed sage with midnight hair, azure crystal dragon halo, 3 floating ice swords & gold lantern."""
+    """L04 LINGXIA — Azure Wyrmsage (CRYO | HIGH): 28x28x32 white-robed sage, azure crystal dragon halo, 3 ice swords & golden lantern."""
     v = VoxelCanvas()
-    # Coiling luminescent Azure Crystal Dragon arching over her back & head!
+    # Coiling luminescent Azure Crystal Dragon arching majestically over her back & head
     dragon_pts = [
-        (4.0, 6.2, 2.5), (3.0, 7.0, 8.5), (4.2, 6.2, 16.0),
-        (9.5, 5.2, 20.6), (15.0, 6.2, 19.0), (16.2, 7.5, 13.0),
+        (5.5, 8.6, 3.5), (4.2, 9.6, 11.8), (5.8, 8.6, 22.0),
+        (13.5, 7.2, 28.6), (21.2, 8.6, 26.2), (22.8, 10.6, 18.0),
     ]
     for i in range(len(dragon_pts) - 1):
-        v.segment(dragon_pts[i], dragon_pts[i + 1], 1.75, (64, 204, 232), MAT_GLASS)
+        v.segment(dragon_pts[i], dragon_pts[i + 1], 2.35, (66, 210, 238), MAT_GLASS)
         v.segment(
-            (dragon_pts[i][0], dragon_pts[i][1] - 0.7, dragon_pts[i][2] + 0.9),
-            (dragon_pts[i + 1][0], dragon_pts[i + 1][1] - 0.7, dragon_pts[i + 1][2] + 0.9),
-            0.85, (128, 236, 255), MAT_EMISSIVE,
+            (dragon_pts[i][0], dragon_pts[i][1] - 0.9, dragon_pts[i][2] + 1.2),
+            (dragon_pts[i + 1][0], dragon_pts[i + 1][1] - 0.9, dragon_pts[i + 1][2] + 1.2),
+            1.15, (138, 242, 255), MAT_EMISSIVE,
         )
-    # Dragon head top-left
-    v.ellipsoid(4.2, 7.8, 17.5, 2.3, 2.2, 1.9, (52, 178, 214), MAT_GLASS)
-    v.put(3, 10, 18, (220, 252, 255), MAT_EMISSIVE)
+    # Sculpted crystal dragon head top-left
+    v.ellipsoid(5.8, 10.8, 24.0, 3.1, 2.9, 2.5, (54, 184, 220), MAT_GLASS)
+    v.box(4, 5, 13, 14, 24, 25, (226, 254, 255), MAT_EMISSIVE)
 
-    # Lingxia chibi body
     v.chibi_base(
-        skin=(252, 230, 222),
-        hair=(32, 46, 78),
-        hair_hi=(76, 114, 172),
-        eye=(134, 204, 255),
-        outfit_main=(236, 240, 246),  # White scholar coat
-        outfit_trim=(38, 48, 72),     # Dark ink-blue inner sleeves/boots
-        boots=(44, 52, 70),
-        cx=9.5, cy=10.8,
+        skin=(252, 232, 224),
+        hair=(32, 48, 82),
+        hair_hi=(82, 122, 184),
+        eye=(140, 212, 255),
+        outfit_main=(240, 244, 250),
+        outfit_trim=(38, 50, 76),
+        boots=(44, 54, 74),
+        cx=13.5, cy=15.0,
     )
-    # Flowing midnight-blue silk hair sweeping right
-    v.segment((11.5, 9.5, 16.5), (15.2, 8.2, 14.5), 1.4, (32, 46, 78), MAT_MATTE)
-    # Small blue dragon horns
-    v.segment((7.8, 11.4, 18.8), (7.2, 12.0, 21.2), 0.65, (64, 148, 242), MAT_EMISSIVE)
-    v.segment((11.2, 11.4, 18.8), (11.8, 12.0, 21.2), 0.65, (64, 148, 242), MAT_EMISSIVE)
-    # Warm glowing golden lantern hanging on her right side!
-    v.ellipsoid(14.8, 12.4, 8.0, 1.5, 1.5, 1.9, (255, 216, 74), MAT_EMISSIVE)
-    v.box(14, 15, 12, 13, 9, 10, (194, 156, 68), MAT_METAL)
-    # Floating crystal-jade swords hovering upright on her right flank
-    v.segment((17.0, 11.0, 3.0), (17.0, 11.0, 12.5), 0.65, (148, 228, 255), MAT_GLASS)
-    v.segment((15.4, 10.2, 1.5), (15.4, 10.2, 6.2), 0.60, (148, 228, 255), MAT_GLASS)
+    # Flowing midnight-blue silk hair sweeping gracefully right
+    v.segment((16.0, 13.0, 22.6), (21.4, 11.2, 19.8), 1.9, (32, 48, 82), MAT_MATTE)
+    # Twin sapphire dragon horns
+    v.segment((10.8, 15.8, 25.4), (9.8, 16.8, 29.0), 0.9, (68, 156, 248), MAT_EMISSIVE)
+    v.segment((16.2, 15.8, 25.4), (17.2, 16.8, 29.0), 0.9, (68, 156, 248), MAT_EMISSIVE)
+    # Warm glowing golden lantern suspended at her right hip!
+    v.ellipsoid(20.6, 17.2, 10.8, 2.0, 2.0, 2.5, (255, 218, 76), MAT_EMISSIVE)
+    v.box(19, 22, 16, 18, 13, 14, (206, 164, 70), MAT_METAL)
+    # Three distinct floating crystal-ice swords hovering upright on her right flank
+    v.segment((24.2, 15.2, 4.2), (24.2, 15.2, 17.5), 0.88, (152, 232, 255), MAT_GLASS)
+    v.segment((22.0, 14.0, 2.0), (22.0, 14.0, 9.5), 0.82, (152, 232, 255), MAT_GLASS)
+    v.segment((24.8, 12.6, 10.0), (24.8, 12.6, 21.0), 0.75, (192, 246, 255), MAT_EMISSIVE)
     return v.alb, v.mat
 
 
 def build_L05_rosalyn() -> tuple[np.ndarray, np.ndarray]:
-    """L05 ROSALYN — Mirror Keymaster (KINETIC | PATH): Crimson-haired keymaster framed by a crystal mirror portal & giant silver keys."""
+    """L05 ROSALYN — Mirror Keymaster (KINETIC | PATH): 28x28x32 crimson keymaster, gothic mirror portal & giant silver keys."""
     v = VoxelCanvas()
-    # Rectangular gothic silver-framed mirror monolith standing behind her (z=2..19)
-    v.box(4, 15, 5, 6, 2, 19, (124, 132, 144), MAT_METAL)
-    v.box(5, 14, 6, 7, 3, 18, (186, 208, 228), MAT_GLASS)
-    # Mirror prism sparkle diagonal
-    v.segment((6.0, 7.2, 5.0), (13.0, 7.2, 16.5), 0.7, (255, 164, 196), MAT_EMISSIVE)
-    # Giant ornate metallic silver skeleton keys flanking left & right (break-frame silhouettes!)
-    v.segment((2.2, 10.2, 2.0), (2.2, 10.2, 15.5), 0.85, (182, 186, 194), MAT_METAL)
-    v.ellipsoid(2.2, 10.2, 4.0, 1.6, 1.3, 1.8, (196, 200, 208), MAT_METAL)
-    v.segment((17.2, 10.2, 2.0), (17.2, 10.2, 15.5), 0.85, (182, 186, 194), MAT_METAL)
-    v.ellipsoid(17.2, 10.2, 4.0, 1.6, 1.3, 1.8, (196, 200, 208), MAT_METAL)
+    # Tall gothic silver-framed mirror monolith standing behind her (z=2..27)
+    v.box(5, 22, 7, 9, 2, 27, (132, 140, 154), MAT_METAL)
+    v.box(7, 20, 9, 10, 4, 25, (192, 214, 236), MAT_GLASS)
+    # Shimmering rose-gold prism reflection slash across mirror face
+    v.segment((8.2, 10.2, 7.0), (18.6, 10.2, 23.0), 0.95, (255, 168, 202), MAT_EMISSIVE)
+    # Giant ornate metallic silver skeleton keys flanking left & right
+    v.segment((3.0, 14.2, 2.8), (3.0, 14.2, 21.8), 1.15, (190, 194, 204), MAT_METAL)
+    v.ellipsoid(3.0, 14.2, 5.4, 2.2, 1.8, 2.4, (206, 210, 218), MAT_METAL)
+    v.segment((24.4, 14.2, 2.8), (24.4, 14.2, 21.8), 1.15, (190, 194, 204), MAT_METAL)
+    v.ellipsoid(24.4, 14.2, 5.4, 2.2, 1.8, 2.4, (206, 210, 218), MAT_METAL)
 
-    # Rosalyn chibi body
     v.chibi_base(
-        skin=(252, 232, 232),
-        hair=(206, 36, 68),
-        hair_hi=(252, 92, 120),
-        eye=(255, 118, 164),
-        outfit_main=(34, 34, 42),    # Dark gothic coat
-        outfit_trim=(232, 234, 240), # Crisp white pleated dress
-        boots=(42, 38, 48),
-        cx=9.6, cy=11.4,
+        skin=(252, 234, 234),
+        hair=(212, 36, 68),
+        hair_hi=(254, 98, 126),
+        eye=(255, 124, 170),
+        outfit_main=(34, 34, 44),
+        outfit_trim=(236, 238, 246),
+        boots=(42, 38, 50),
+        cx=13.6, cy=15.8,
     )
     # Blazing crimson windswept hair plume streaming up-right
-    v.segment((10.8, 10.2, 17.5), (15.5, 9.0, 20.8), 1.8, (206, 36, 68), MAT_MATTE)
-    # Golden keyhole crown hovering directly above her forehead!
-    v.segment((9.6, 11.4, 19.0), (9.6, 11.4, 22.2), 0.85, (244, 198, 72), MAT_METAL)
-    v.put(9, 12, 21, (255, 224, 110), MAT_EMISSIVE)
-    v.put(10, 12, 21, (255, 224, 110), MAT_EMISSIVE)
+    v.segment((15.2, 14.2, 24.0), (22.0, 12.2, 28.6), 2.4, (212, 36, 68), MAT_MATTE)
+    # Tall glowing golden keyhole crown hovering above her forehead!
+    v.segment((13.6, 15.8, 25.8), (13.6, 15.8, 30.2), 1.15, (248, 204, 76), MAT_METAL)
+    v.box(13, 14, 16, 17, 28, 29, (255, 228, 118), MAT_EMISSIVE)
     # Glowing rose-gold arcane key burst in her outstretched left hand
-    v.ellipsoid(5.5, 13.5, 11.5, 1.3, 1.3, 1.3, (255, 174, 208), MAT_EMISSIVE)
+    v.ellipsoid(7.4, 18.6, 15.6, 1.8, 1.8, 1.8, (255, 180, 214), MAT_EMISSIVE)
+    return v.alb, v.mat
+
+
+def build_L06_vespera() -> tuple[np.ndarray, np.ndarray]:
+    """L06 VESPERA — Obsidian Eclipse (AETHER | HIGH): 28x28x32 pale gothic sovereign, glowing violet-crimson eclipse halo, ivory-obsidian mantle & giant crescent scythe."""
+    v = VoxelCanvas()
+    # Iconic hollow dark-eclipse ring with radiant violet-crimson corona floating behind her head (z=14..30)
+    cx_h, cy_h, cz_h = 13.5, 7.6, 22.0
+    for deg in range(0, 360, 8):
+        rad = math.radians(deg)
+        hx = cx_h + math.cos(rad) * 8.4
+        hz = cz_h + math.sin(rad) * 7.6
+        # Outer luminous violet-crimson corona
+        v.ellipsoid(hx, cy_h - 0.6, hz, 1.25, 0.95, 1.25, (196, 72, 245) if (deg % 24 != 0) else (244, 72, 118), MAT_EMISSIVE)
+        # Inner obsidian eclipse core rim
+        ix = cx_h + math.cos(rad) * 6.8
+        iz = cz_h + math.sin(rad) * 6.0
+        v.ellipsoid(ix, cy_h + 0.3, iz, 1.05, 0.9, 1.05, (28, 22, 40), MAT_METAL)
+
+    # Flowing dramatic obsidian-and-crimson royal cloak sweeping behind legs (z=2..15)
+    v.ellipsoid(13.5, 10.6, 8.8, 7.2, 2.6, 6.2, (34, 28, 46), MAT_MATTE)
+    v.ellipsoid(13.5, 9.6, 6.2, 6.2, 2.0, 3.8, (158, 28, 56), MAT_MATTE)
+
+    # Vespera pale gothic chibi body — crisp ivory-white & obsidian ornate sovereign mantle
+    v.chibi_base(
+        skin=(252, 238, 240),
+        hair=(188, 28, 54),
+        hair_hi=(246, 82, 114),
+        eye=(232, 92, 255),
+        outfit_main=(238, 236, 244),  # Crisp ivory-white mantle
+        outfit_trim=(42, 32, 58),     # Deep obsidian corset/trim
+        boots=(34, 26, 44),
+        cx=13.5, cy=14.6,
+    )
+    # Long flowing crimson twin-tail / back hair plumes cascading down both sides
+    v.segment((9.2, 12.6, 21.8), (6.4, 10.8, 12.2), 1.9, (186, 26, 52), MAT_MATTE)
+    v.segment((17.8, 12.6, 21.8), (20.6, 10.8, 12.2), 1.9, (186, 26, 52), MAT_MATTE)
+    # Ornate antique-gold shoulder clasps & gothic tiara
+    v.ellipsoid(8.8, 15.0, 14.4, 1.7, 1.7, 1.5, (232, 194, 96), MAT_METAL)
+    v.ellipsoid(18.2, 15.0, 14.4, 1.7, 1.7, 1.5, (232, 194, 96), MAT_METAL)
+    v.box(11, 16, 17, 18, 25, 26, (238, 198, 96), MAT_METAL)
+    v.box(13, 14, 18, 18, 26, 27, (224, 108, 255), MAT_EMISSIVE)
+
+    # Signature oversized curved Obsidian-Crimson Crescent Scythe held boldly diagonally across right flank!
+    v.segment((19.5, 16.5, 3.0), (22.6, 19.6, 25.2), 0.9, (52, 44, 68), MAT_METAL)
+    # Dramatic curved crescent scythe blade sweeping across upper-right to front-center!
+    blade_pts = [
+        (22.6, 19.8, 25.0), (24.4, 21.8, 26.2), (22.0, 23.8, 24.4),
+        (17.5, 24.4, 20.6), (13.0, 23.6, 16.4),
+    ]
+    for i in range(len(blade_pts) - 1):
+        v.segment(blade_pts[i], blade_pts[i + 1], 1.15, (44, 34, 62), MAT_METAL)
+        # Razor glowing crimson-violet edge along inner crescent curve
+        e0 = (blade_pts[i][0], blade_pts[i][1] + 0.6, blade_pts[i][2] - 0.9)
+        e1 = (blade_pts[i + 1][0], blade_pts[i + 1][1] + 0.6, blade_pts[i + 1][2] - 0.9)
+        v.segment(e0, e1, 0.72, (242, 74, 146), MAT_EMISSIVE)
     return v.alb, v.mat
 
 
@@ -335,6 +396,7 @@ SPECS = [
     ("legend_L03", "CORRODE", "L03 QINGLING", build_L03_qingling),
     ("legend_L04", "CRYO",    "L04 LINGXIA",  build_L04_lingxia),
     ("legend_L05", "KINETIC", "L05 ROSALYN",  build_L05_rosalyn),
+    ("legend_L06", "AETHER",  "L06 VESPERA",  build_L06_vespera),
 ]
 
 

@@ -27,6 +27,11 @@ var slice_sz: int = 14
 var quad_w: float = 48.0
 var quad_h: float = 80.0
 var anchor_local: Vector2 = Vector2(24.0, 64.0)
+var base_pixel_scale: float = 1.0:
+	set(v):
+		if not is_equal_approx(base_pixel_scale, v):
+			base_pixel_scale = v
+			queue_redraw()
 var _mat: ShaderMaterial
 var _has_state_cache: bool = false
 var _c_yaw: float = 0.0
@@ -127,11 +132,13 @@ func setup_model(mname: String) -> void:
 
 func _draw() -> void:
 	# UV spans [0,1]x[0,1] cleanly across the drawn quad using a 1x1 UV-mapped primitive.
+	# Scale ONLY the drawn quad vertices by base_pixel_scale so UV, quad_size, base_anchor,
+	# and Node2D.scale (squash_scale resting at exact Vector2.ONE) remain completely intact.
 	var pts := PackedVector2Array([
-		Vector2(-anchor_local.x, -anchor_local.y),
-		Vector2(quad_w - anchor_local.x, -anchor_local.y),
-		Vector2(quad_w - anchor_local.x, quad_h - anchor_local.y),
-		Vector2(-anchor_local.x, quad_h - anchor_local.y),
+		Vector2(-anchor_local.x, -anchor_local.y) * base_pixel_scale,
+		Vector2(quad_w - anchor_local.x, -anchor_local.y) * base_pixel_scale,
+		Vector2(quad_w - anchor_local.x, quad_h - anchor_local.y) * base_pixel_scale,
+		Vector2(-anchor_local.x, quad_h - anchor_local.y) * base_pixel_scale,
 	])
 	var uvs := PackedVector2Array([
 		Vector2(0.0, 0.0),

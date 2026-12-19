@@ -6,14 +6,15 @@ shader_type canvas_item;
 // 2.5D Depth Parallax, and Sanctuary Framing Vignette.
 // 100% WebGL2 / GL Compatibility safe (no unguarded pow(), no dynamic loops, edge0 < edge1).
 
-uniform vec2 world_size = vec2(426.0, 240.0);
+uniform vec2 world_size = vec2(640.0, 360.0);
 uniform float sim_time = 0.0;
 // 0.0 = Sunlit Morning (W1-2), 1.0 = Golden Tectonic Dusk (W3-4), 2.0 = Obsidian Crimson Eclipse (W5/Boss)
 uniform float wave_mood = 0.0;
 
-// Dynamic camera/viaduct projection uniforms (keeps flagstone & rim glow locked to pitch angle!)
-uniform vec2 board_origin = vec2(213.0, 32.5);
-uniform float tile_h = 19.5;
+// Dynamic camera/viaduct projection uniforms (keeps flagstone, stream & rim glow locked to pitch angle!)
+uniform vec2 board_origin = vec2(320.0, 39.5);
+uniform float tile_w = 78.0;
+uniform float tile_h = 35.0;
 // Subtle integer-snapped 2.5D depth parallax offset (shifts valley behind viaduct cleanly!)
 uniform vec2 camera_parallax = vec2(0.0, 0.0);
 
@@ -75,18 +76,22 @@ float bayer4(vec2 px) {
 	return 5.0 / 16.0;
 }
 
-// Scenic diagonal highland mountain stream centerline (flows from upper-right under the viaduct to lower-left)
-float stream_center_x(float y) {
-	return 118.0 + (240.0 - y) * 0.66 + sin(y * 0.036 + 0.4) * 14.0 + cos(y * 0.019) * 7.0;
+// Scenic diagonal highland mountain stream centerline locked dynamically beneath the viaduct waterfall culvert
+float stream_center_x(float y, vec2 bo, float tw, float th) {
+	float wf_x = bo.x - tw * 1.475;
+	float wf_y = bo.y + th * 4.525 + 53.0;
+	float wave_off = sin(y * 0.024 + 0.4) * 20.0 + cos(y * 0.013) * 10.0;
+	float wave_ref = sin(wf_y * 0.024 + 0.4) * 20.0 + cos(wf_y * 0.013) * 10.0;
+	return wf_x + (wf_y - y) * 0.66 + (wave_off - wave_ref);
 }
 
 float stream_half_width(float y) {
-	return 18.5 + sin(y * 0.062) * 3.0 + cos(y * 0.029) * 1.6;
+	return 27.0 + sin(y * 0.041) * 4.5 + cos(y * 0.019) * 2.4;
 }
 
 // Stepped drifting highland cloud shadow field (0.0 = sunlit, 1.0 = inside crisp cloud shadow)
 float cloud_shadow_at(vec2 px, float t) {
-	vec2 cp = px * 0.0105 + vec2(-t * 0.042, t * 0.016);
+	vec2 cp = px * 0.0070 + vec2(-t * 0.042, t * 0.016);
 	float n = value_noise(cp) * 0.68 + value_noise(cp * 2.05 + vec2(4.7, 1.9)) * 0.32;
 	return step(0.62, n);
 }
@@ -115,9 +120,9 @@ vec3 eval_wind_eye(vec2 px, vec4 eye, float t) {
 	vec2 dir = dist > 0.01 ? (iso_d / dist) : vec2(1.0, 0.0);
 	vec2 swirl = vec2(-dir.y, dir.x) * 0.42 + dir * 0.88;
 	float inner_depress = (1.0 - smoothstep(r * 0.20, r * 0.92, dist)) * eye.w;
-	float w_u = (dist - r * 0.82) / max(3.5, r * 0.22);
+	float w_u = (dist - r * 0.82) / max(5.2, r * 0.22);
 	float ring_band = exp(-(w_u * w_u)) * eye.w;
-	float ripple = sin(dist * 0.72 - t * 14.0) * 0.5 + 0.5;
+	float ripple = sin(dist * 0.48 - t * 14.0) * 0.5 + 0.5;
 	return vec3(swirl * (inner_depress + ring_band * 1.25), ring_band * 1.15 - inner_depress * 0.85 + ring_band * ripple * 0.35);
 }
 
@@ -164,10 +169,11 @@ void fragment() {
 	float m1 = clamp(wave_mood, 0.0, 1.0);
 	float m2 = clamp(wave_mood - 1.0, 0.0, 1.0);
 	float half_th = max(4.0, tile_h * 0.5);
+	float half_tw = max(4.0, tile_w * 0.5);
 
 	// 1. Unified Vector Wind Field (Rolling Highland Breeze + 4 Live Shockwave Wind Eyes)
-	float breeze_phase = px.x * 0.032 + px.y * 0.024 - t * 2.15;
-	float breeze_wave = 0.5 + 0.5 * sin(breeze_phase + value_noise(px * 0.036) * 2.0);
+	float breeze_phase = px.x * 0.021 + px.y * 0.016 - t * 2.15;
+	float breeze_wave = 0.5 + 0.5 * sin(breeze_phase + value_noise(px * 0.024) * 2.0);
 	vec2 wind_vec = vec2(1.0, 0.28) * (0.42 + 0.68 * breeze_wave);
 	float eye_crest = 0.0;
 	float eye_energy = 0.0;
@@ -181,13 +187,13 @@ void fragment() {
 	eye_energy = clamp(length(e0.xy) + length(e1.xy) + length(e2.xy) + length(e3.xy), 0.0, 1.5);
 
 	// 2. Strict Water Mask: Zero grass in water, zero water on banks!
-	float scx = stream_center_x(px.y);
+	float scx = stream_center_x(px.y, board_origin, tile_w, tile_h);
 	float shw = stream_half_width(px.y);
-	float bank_jitter = (value_noise(floor(px * 0.16) + vec2(1.7, 3.3)) - 0.5) * 4.4;
+	float bank_jitter = (value_noise(floor(px * 0.107) + vec2(1.7, 3.3)) - 0.5) * 6.6;
 	float sdist = abs(px.x - scx) + bank_jitter;
 	float in_water = step(sdist, shw);
 	float water_depth = clamp(1.0 - sdist / max(1.0, shw), 0.0, 1.0);
-	float on_bank = step(shw, sdist) * step(sdist, shw + 4.5);
+	float on_bank = step(shw, sdist) * step(sdist, shw + 6.5);
 
 	// 3. Stepped Drifting Cloud Shadow
 	float cloud = cloud_shadow_at(px, t);
@@ -196,9 +202,9 @@ void fragment() {
 
 	if (in_water > 0.5) {
 		// === 5-LAYER MOONLIT MOUNTAIN STREAM WITH CONCENTRIC SHORELINE FOAM ===
-		vec2 peb_cell = floor(px / vec2(5.0, 3.0));
+		vec2 peb_cell = floor(px / vec2(7.5, 4.5));
 		float peb_h = hash21(peb_cell + vec2(2.3, 4.1));
-		vec2 peb_local = fract(px / vec2(5.0, 3.0)) - 0.5;
+		vec2 peb_local = fract(px / vec2(7.5, 4.5)) - 0.5;
 		float is_pebble = step(length(peb_local), 0.34) * step(0.56, peb_h);
 
 		vec3 col_deep = mix(mix(vec3(0.039, 0.102, 0.141), vec3(0.055, 0.064, 0.102), m1), vec3(0.028, 0.032, 0.078), m2);
@@ -215,27 +221,27 @@ void fragment() {
 		col = mix(col, peb_col, is_pebble * mix(0.36, 0.22, water_depth));
 
 		// Smooth silky downstream moonlit ripples
-		float flow_x = (px.x - scx) * 0.26;
-		float flow_y = px.y * 0.095 - t * 1.35;
+		float flow_x = (px.x - scx) * 0.175;
+		float flow_y = px.y * 0.064 - t * 1.35;
 		float streak_a = value_noise(vec2(flow_x, flow_y));
 		float streak_b = value_noise(vec2(flow_x * 1.7 + 4.3, flow_y * 1.3 - 1.9));
 		float streak_line = smoothstep(0.68, 0.90, streak_a * 0.65 + streak_b * 0.35);
-		float fine_ripple = step(0.68, sin(px.y * 0.34 - t * 1.9 + streak_a * 4.8 + (px.x - scx) * 0.07));
+		float fine_ripple = step(0.68, sin(px.y * 0.23 - t * 1.9 + streak_a * 4.8 + (px.x - scx) * 0.047));
 		vec3 streak_col = mix(mix(vec3(0.36, 0.56, 0.62), vec3(0.62, 0.44, 0.26), m1), vec3(0.36, 0.24, 0.44), m2);
 		float in_stream_body = smoothstep(0.14, 0.32, water_depth);
 		col = mix(col, streak_col, streak_line * in_stream_body * 0.32);
 		col = mix(col, streak_col, fine_ripple * streak_line * in_stream_body * 0.20);
 
 		// Soft pale-gold moonlit reflection on the upper gorge bend
-		float moon_v = (1.0 - smoothstep(10.0, 92.0, px.y)) * smoothstep(0.24, 0.72, water_depth);
-		float moon_wave = value_noise(vec2((px.x - scx) * 0.16, px.y * 0.14 - t * 0.8));
+		float moon_v = (1.0 - smoothstep(15.0, 138.0, px.y)) * smoothstep(0.24, 0.72, water_depth);
+		float moon_wave = value_noise(vec2((px.x - scx) * 0.11, px.y * 0.095 - t * 0.8));
 		float moon_band = smoothstep(0.58, 0.84, moon_wave) * moon_v;
 		vec3 moon_col = mix(mix(vec3(0.68, 0.76, 0.72), vec3(0.76, 0.56, 0.32), m1), vec3(0.44, 0.32, 0.54), m2);
 		col = mix(col, moon_col, moon_band * 0.28);
 
 		// Bad North concentric shoreline foam ripples along mossy basalt banks!
-		float shore_n = value_noise(vec2(px.y * 0.12, px.x * 0.08 - t * 0.25)) * 0.08;
-		float foam_outer = step(water_depth, 0.095 + 0.025 * sin(px.y * 0.26 - t * 2.1));
+		float shore_n = value_noise(vec2(px.y * 0.08, px.x * 0.055 - t * 0.25)) * 0.08;
+		float foam_outer = step(water_depth, 0.095 + 0.025 * sin(px.y * 0.175 - t * 2.1));
 		float ripple_phase = sin((water_depth + shore_n) * 30.0 + t * 1.9);
 		float foam_ring1 = smoothstep(0.78, 0.96, ripple_phase) * step(0.10, water_depth) * (1.0 - smoothstep(0.18, 0.30, water_depth));
 		float foam_ring2 = smoothstep(0.84, 0.98, sin((water_depth + shore_n) * 26.0 + t * 1.5 - 2.1)) * step(0.20, water_depth) * (1.0 - smoothstep(0.32, 0.44, water_depth));
@@ -248,7 +254,7 @@ void fragment() {
 		// Dynamic Wind-Eye Concentric Silky Ripples
 		vec3 ripple_col = mix(mix(vec3(0.48, 0.72, 0.78), vec3(0.82, 0.64, 0.40), m1), vec3(0.60, 0.46, 0.72), m2);
 		if (eye_energy > 0.08) {
-			float ripple_wave = 0.5 + 0.5 * sin((px.x * 0.45 + px.y * 0.75) + eye_crest * 6.0 - t * 14.0);
+			float ripple_wave = 0.5 + 0.5 * sin((px.x * 0.30 + px.y * 0.50) + eye_crest * 6.0 - t * 14.0);
 			float ripple_mask = step(0.62, ripple_wave * eye_energy);
 			col = mix(col, ripple_col, ripple_mask * 0.54);
 		}
@@ -257,10 +263,10 @@ void fragment() {
 		col *= mix(vec3(1.0), water_cloud_tint, cloud);
 	} else if (on_bank > 0.5) {
 		// Sculpted dark mossy basalt cliff banks
-		float bank_t = clamp((sdist - shw) / 4.5, 0.0, 1.0);
-		vec2 boulder_id = floor(px / vec2(4.0, 3.0));
+		float bank_t = clamp((sdist - shw) / 6.5, 0.0, 1.0);
+		vec2 boulder_id = floor(px / vec2(6.0, 4.5));
 		float bh = hash21(boulder_id + vec2(3.1, 8.7));
-		float rock_n = value_noise(px * 0.22 + vec2(1.4, 5.9));
+		float rock_n = value_noise(px * 0.145 + vec2(1.4, 5.9));
 		vec3 b_slate = mix(mix(vec3(0.078, 0.102, 0.138), vec3(0.106, 0.094, 0.102), m1), vec3(0.052, 0.050, 0.094), m2);
 		vec3 b_hi = mix(mix(vec3(0.142, 0.184, 0.230), vec3(0.198, 0.162, 0.136), m1), vec3(0.102, 0.088, 0.150), m2);
 		vec3 b_moss = mix(mix(vec3(0.102, 0.205, 0.182), vec3(0.150, 0.126, 0.098), m1), vec3(0.064, 0.058, 0.114), m2);
@@ -273,14 +279,14 @@ void fragment() {
 		col *= mix(vec3(1.0), bank_cloud_tint, cloud);
 	} else {
 		// === CALM TWILIGHT EMERALD-SLATE SANCTUARY MEADOW (Low-Frequency Organic Contours!) ===
-		float col_phase = floor(hash21(vec2(floor(px.x * 0.5), 1.0)) * 3.0);
+		float col_phase = floor(hash21(vec2(floor(px.x * 0.34), 1.0)) * 3.0);
 		float blade_row = mod(px.y + col_phase, 3.0);
-		vec2 sway_px = px - floor(wind_vec * (blade_row * 0.42));
+		vec2 sway_px = px - floor(wind_vec * (blade_row * 0.62));
 
-		float macro_hill = value_noise(px * 0.016 + vec2(3.1, 7.4));
-		float med_contour = value_noise(px * 0.042 + vec2(11.3, 2.7));
-		float soft_patch = value_noise(sway_px * 0.095 + vec2(5.2, 8.9));
-		float micro_tuft = hash21(floor(sway_px / vec2(2.0, 1.0)) + vec2(17.1, 4.3));
+		float macro_hill = value_noise(px * 0.0107 + vec2(3.1, 7.4));
+		float med_contour = value_noise(px * 0.028 + vec2(11.3, 2.7));
+		float soft_patch = value_noise(sway_px * 0.064 + vec2(5.2, 8.9));
+		float micro_tuft = hash21(floor(sway_px / vec2(3.0, 1.5)) + vec2(17.1, 4.3));
 
 		vec3 c_root_dark = mix(mix(vec3(0.052, 0.106, 0.112), vec3(0.066, 0.072, 0.092), m1), vec3(0.034, 0.038, 0.074), m2);
 		vec3 c_teal_back = mix(mix(vec3(0.046, 0.094, 0.118), vec3(0.056, 0.064, 0.094), m1), vec3(0.028, 0.034, 0.070), m2);
@@ -300,13 +306,13 @@ void fragment() {
 		float tuft_lit = step(0.88, micro_tuft) * step(1.5, blade_row);
 		col = mix(col, c_lit_green, tuft_lit * 0.10);
 
-		float bank_ao = smoothstep(shw + 4.5, shw + 22.0, sdist);
+		float bank_ao = smoothstep(shw + 6.5, shw + 33.0, sdist);
 		col *= mix(0.76, 1.0, bank_ao);
 
-		// Ancient Weathered Mossy Flagstone Viaduct Approaches (locked to live board_origin & tile_h!)
+		// Ancient Weathered Mossy Flagstone Viaduct Approaches (locked to live board_origin, tile_w & tile_h!)
 		vec2 rel_b = px_board - board_origin;
-		float g_fx = (rel_b.x / 17.0 + rel_b.y / half_th) * 0.5;
-		float g_fy = (rel_b.y / half_th - rel_b.x / 17.0) * 0.5;
+		float g_fx = (rel_b.x / half_tw + rel_b.y / half_th) * 0.5;
+		float g_fy = (rel_b.y / half_th - rel_b.x / half_tw) * 0.5;
 		float app_noise = (value_noise(vec2(g_fx, g_fy) * 1.25 + vec2(3.7, 9.2)) - 0.5) * 0.90;
 		float nw_away = max(0.0, -g_fx);
 		float se_away = max(0.0, g_fx - 6.0);
@@ -354,10 +360,10 @@ void fragment() {
 		}
 
 		// Very sparse muted wildflower tufts strictly in outer meadow banks (zero confetti!)
-		vec2 flw_cell = floor(sway_px / vec2(6.0, 5.0));
+		vec2 flw_cell = floor(sway_px / vec2(9.0, 7.5));
 		float flw_seed = hash21(flw_cell + vec2(19.3, 47.1));
-		vec2 in_cl = mod(sway_px, vec2(6.0, 5.0));
-		if (on_approach < 0.25 && flw_seed > 0.986 && in_cl.x >= 2.0 && in_cl.x <= 3.0 && in_cl.y == 2.0) {
+		vec2 in_cl = mod(sway_px, vec2(9.0, 7.5));
+		if (on_approach < 0.25 && flw_seed > 0.986 && in_cl.x >= 3.0 && in_cl.x <= 5.0 && in_cl.y >= 2.0 && in_cl.y < 4.0) {
 			vec3 flw_col = vec3(0.56, 0.48, 0.34);
 			if (flw_seed > 0.994) {
 				flw_col = vec3(0.68, 0.62, 0.54);
@@ -372,15 +378,15 @@ void fragment() {
 	}
 
 	// 4. Broad Volumetric Drifting Twilight Mist / Cloud Banks (Isle of Arrows atmospheric depth!)
-	// Computes board diamond distance dynamically from live board_origin & tile_h!
+	// Computes board diamond distance dynamically from live board_origin, tile_w & tile_h!
 	vec2 board_center = board_origin + vec2(0.0, 3.0 * tile_h);
-	vec2 bd = (px_board - board_center) / vec2(106.0, max(36.0, tile_h * 3.1));
+	vec2 bd = (px_board - board_center) / vec2(max(20.0, tile_w * 3.08), max(36.0, tile_h * 3.1));
 	float board_d = abs(bd.x) + abs(bd.y);
 	float outside_board = smoothstep(0.84, 1.32, board_d);
 
 	// 2 gentle stepped pixel-art drifting mist ribbons strongest in outer chasm & under viaduct base
-	float mist_a = eval_mist_bank(px, t, vec2(0.011, 0.024), vec2(-0.048, -0.008), vec2(2.1, 7.4), 0.50, 0.82);
-	float mist_b = eval_mist_bank(px, t, vec2(0.018, 0.036), vec2(0.034, -0.012), vec2(15.7, 3.2), 0.56, 0.86);
+	float mist_a = eval_mist_bank(px, t, vec2(0.0074, 0.016), vec2(-0.048, -0.008), vec2(2.1, 7.4), 0.50, 0.82);
+	float mist_b = eval_mist_bank(px, t, vec2(0.012, 0.024), vec2(0.034, -0.012), vec2(15.7, 3.2), 0.56, 0.86);
 	// Quantize softly into broad painterly steps (zero noisy grain!)
 	float mist_q_a = floor(mist_a * 4.0) / 4.0;
 	float mist_q_b = floor(mist_b * 3.0) / 3.0;
@@ -424,18 +430,18 @@ void fragment() {
 	// 6. Restrained Dusk / Eclipse Viaduct Rim Glow
 	float b_u = (board_d - 1.06) / 0.22;
 	float rim_band = exp(-(b_u * b_u));
-	float rim_pulse = 0.88 + 0.12 * sin(t * 1.8 + px_board.x * 0.042 + px_board.y * 0.028);
+	float rim_pulse = 0.88 + 0.12 * sin(t * 1.8 + px_board.x * 0.028 + px_board.y * 0.019);
 	float rim_dither = step(bayer * 0.68, rim_band * rim_pulse);
 	vec3 dusk_rim = vec3(0.76, 0.48, 0.18) * (m1 * (1.0 - m2) * 0.16 * rim_band);
 	vec3 eclipse_rim = mix(vec3(0.58, 0.12, 0.18), vec3(0.82, 0.34, 0.16), rim_dither) * (m2 * 0.36 * rim_band * rim_pulse);
 	col += dusk_rim + eclipse_rim;
 
 	// 7. Outer-Corner Sanctuary Glints ONLY (4-6 ultra-soft gold glints far outside the 6x6 board!)
-	vec2 vig_uv = (UV - vec2(0.5)) * 2.0;
+	vec2 vig_uv = clamp((UV - vec2(0.5)) * 2.0, vec2(-1.0), vec2(1.0));
 	float corner_d = length(vig_uv) * 0.72;
 	float outer_only = smoothstep(0.68, 0.96, corner_d) * smoothstep(1.36, 1.75, board_d);
 	if (outer_only > 0.01) {
-		float glint_a = eval_outer_glint(px, t, vec2(96.0, 76.0), vec2(-2.2, -0.8), vec2(5.1, 13.7), 0.76);
+		float glint_a = eval_outer_glint(px, t, vec2(144.0, 114.0), vec2(-3.3, -1.2), vec2(5.1, 13.7), 0.76);
 		vec3 glint_col = mix(mix(vec3(0.82, 0.72, 0.44), vec3(0.86, 0.62, 0.30), m1), vec3(0.76, 0.36, 0.42), m2);
 		col = mix(col, glint_col, glint_a * outer_only * 0.42);
 	}
